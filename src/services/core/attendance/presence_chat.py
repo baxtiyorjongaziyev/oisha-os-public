@@ -253,11 +253,12 @@ async def record_answer(db, *, telegram_id: int, name: str, asked: str, text: st
     return f"{reply}\n{LOCATION_HOWTO if needed == OFFICE else LOCATION_ON_WAY}", True
 
 
-async def notes(db, day: str) -> dict[int, str]:
-    """Kechki hisobot uchun: telegram_id -> xodimning oʻz gapi."""
+async def notes(db, day: str, *, public: bool = False) -> dict[int, str]:
+    """Hisobot uchun: telegram_id -> xodimning oʻz gapi. ``public`` — guruhda kasallik aytilmaydi."""
     await init_table(db)
     rows = await db.execute("SELECT telegram_id, status FROM attendance_presence_chat WHERE day = ?", [day])
-    result = {int(r["telegram_id"]): NOTES[r["status"]] for r in rows if r["status"] in NOTES}
+    texts = {**NOTES, SICK: NOTES[OFF]} if public else NOTES
+    result = {int(r["telegram_id"]): texts[r["status"]] for r in rows if r["status"] in texts}
     from src.services.core.attendance import presence_others
 
     remote = presence_others.remote_staff()
