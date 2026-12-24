@@ -54,6 +54,7 @@ body[data-view="board"] #notice.warn{color:#8a5a00}
 .lead-card .amount{display:block;margin-bottom:5px;font-size:13px}
 .card-tags{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;min-height:18px;overflow:hidden}
 .tag{flex:0 1 auto;min-width:22px;border:1px solid var(--line);border-radius:3px;padding:0 5px;font-size:12px;line-height:17px;color:#6b727b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag-more{flex:none}
 .card-dot{flex:none;width:6px;height:6px;margin-left:auto;border-radius:50%}
 .dot-late{background:#f7467c}.dot-none{background:#f5a623}.dot-today{background:#4caf50}
 .lead-card .card-meta{display:block;margin-top:6px;font-size:12px;color:var(--muted)}

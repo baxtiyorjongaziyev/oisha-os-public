@@ -38,6 +38,12 @@ function taskDot(details){
   dot.title=text;dot.setAttribute("role","img");dot.setAttribute("aria-label",text);
   return dot;
 }
+// Karta bir qatoriga butun sigʻadigan teglar. Qolgani "+N" boʻladi, amoCRMʼdagi kabi.
+function fittingTags(tags){
+  let room=34;
+  const end=tags.findIndex(name=>(room-=name.length+3)<0);
+  return tags.slice(0,end===-1?tags.length:Math.max(end,1));
+}
 function leadCard(lead){
   const card=el("button",undefined,"lead-card"), details=data.cards?.[lead.id];card.type="button";
   const top=el("span",undefined,"card-top");
@@ -45,8 +51,9 @@ function leadCard(lead){
   card.append(top,el("strong",lead.name,"card-title"));
   if(hasPrice(lead))card.append(el("span",amountText(lead.price),"amount"));
   const tags=(lead._embedded?.tags || []).map(t=>t.name).filter(Boolean), foot=el("span",undefined,"card-tags");
-  foot.append(...tags.slice(0,5).map(name=>el("span",name,"tag")));
-  if(tags.length>5)foot.append(el("span","+"+(tags.length-5),"tag"));
+  const shown=fittingTags(tags);
+  foot.append(...shown.map(name=>el("span",name,"tag")));
+  if(tags.length>shown.length)foot.append(el("span","+"+(tags.length-shown.length),"tag tag-more"));
   const dot=taskDot(details);if(dot)foot.append(dot);
   card.append(foot);
   if(gapsOnly)card.append(el("span",sellerLabel(lead),"card-meta"));
