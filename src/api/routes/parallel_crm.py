@@ -15,7 +15,7 @@ from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
 )
-from src.services.core.crm.parallel import assignment_review, followup as task_review, runtime, write_scope
+from src.services.core.crm.parallel import assignment_review, board_cards, followup as task_review, runtime, write_scope
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel import journal as history
 from src.services.core.crm.parallel.journal import public_operation
@@ -93,6 +93,7 @@ async def checks(principal: Principal = manage_access):
 @router.get("/assets/{asset}", dependencies=[read_access])
 async def asset(asset: str):
     if asset not in {"parallel_crm.css", "parallel_callbacks.css", "parallel_callbacks.js",
+                     "parallel_board.css", "parallel_board.js", "parallel_card.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),
@@ -133,6 +134,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     if (sales_gaps or sales_access or followup != "all") and not manager:
         raise HTTPException(403, "Manager access required")
     active = await asyncio.to_thread(assignment_review.active_seller_enums) if manager else None
+    limit = board_cards.BOARD_LIMIT if pipeline is not None and not sales_gaps and not sales_access else 200
     if sales_access:
         leads, total, deadlines = await task_review.manager_page(store, active, q, followup, offset)
     elif followup != "all":
@@ -141,14 +143,14 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         # Bitta voronka, ochiq bitimlar; qidiruvda yopilganlar ham chiqadi.
         board = pipeline is not None and not sales_gaps
         leads, total = await store.entities(
-            "leads", field_enum=scope, limit=200, offset=offset, query=q, sales_gaps=sales_gaps,
+            "leads", field_enum=scope, limit=limit, offset=offset, query=q, sales_gaps=sales_gaps,
             pipeline_id=pipeline if board else None, open_only=board and not q,
         )
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
-    from src.services.core.crm.parallel.reports import coverage_fresh, freshness_keys
+    from src.services.core.crm.parallel.reports import coverage_fresh
     kinds = ("leads",)
-    metadata = await store.metadata(("sync", "account", *freshness_keys(kinds)))
+    metadata = await store.metadata(("sync", "account", *board_cards.CARD_META))
     sync = metadata.get("sync", {"state": "never_synced"})
     account = metadata.get("account")
     fresh = coverage_fresh(metadata, kinds)
@@ -172,7 +174,8 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
                    **({"assignment_status": assignment_review.assignment_status(lead, active)}
                       if manager else {})}
                   for lead in leads],
-        "loaded_total": total, "offset": offset, "limit": 200,
+        "cards": await board_cards.card_details(store, leads, metadata),
+        "loaded_total": total, "offset": offset, "limit": limit,
         "pipelines": pipelines, "users": [{"id": u["id"], "name": u.get("name")}
                                          for u in users],
         **await history.board(store, principal, write_scope.journal(principal, scope), leads,

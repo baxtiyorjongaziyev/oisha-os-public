@@ -9,6 +9,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+# Whole currency units, as amoCRM stores them. The cap only stops typing accidents.
+MAX_PRICE = 10**12
+
+
 class RemoteLead(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: int = Field(gt=0, strict=True)
@@ -31,7 +35,7 @@ class LeadPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     name: str | None = Field(default=None, min_length=1, max_length=256)
     status_id: int | None = Field(default=None, gt=0)
-
+    price: int | None = Field(default=None, ge=0, le=MAX_PRICE)
     responsible_user_id: int | None = Field(default=None, gt=0)
     note: str | None = Field(default=None, min_length=1, max_length=5000, pattern=r"\S")
     task: NewTask | None = None
@@ -65,7 +69,7 @@ def revision(lead: dict[str, Any]) -> str:
 def baseline(lead: dict[str, Any]) -> dict[str, Any]:
     from ..seller_field import lead_seller_enum
     # Several sellers share one responsible_user_id. Changes can share a timestamp.
-    fields = ("name", "status_id", "pipeline_id", "responsible_user_id", "updated_at")
+    fields = ("name", "status_id", "pipeline_id", "responsible_user_id", "price", "updated_at")
     return {**{key: lead.get(key) for key in fields}, "seller_enum": lead_seller_enum(lead)}
 
 

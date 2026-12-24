@@ -4,11 +4,14 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oisha CRM</title>
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_crm.css">
+  <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_board.css">
   <script src="/api/crm/parallel/assets/parallel_receipts.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_followup.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_sales.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_tasks.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_journal.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_board.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_card.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_crm.js" defer></script>
 </head>
 <body data-view="board">
@@ -20,29 +23,25 @@
     <div class="rail-foot">JonBranding</div>
   </aside>
   <main>
-    <header class="topbar"><span>Oisha / Sotuv</span><span class="mode">amoCRM bilan birga</span></header>
-    <section class="heading"><div><h1>Sotuv doskasi</h1><p>Mijozlar, suhbatlar va keyingi qadamlar bir joyda.</p></div><!-- view-heading -->
-      <button id="add-lead" class="primary" hidden>Yangi mijoz</button>
-      <button id="sync" class="primary" hidden>Yangilash</button>
-    </section>
+    <header class="topbar">
+      <label class="funnel board-only"><span class="sr">Voronka</span><select id="pipeline"></select></label>
+      <label class="search board-only"><span class="sr">Qidiruv</span><input id="search" type="search" placeholder="Qidiruv: mijoz yoki bitim nomi"></label>
+      <details class="menu board-only"><summary>Filtr</summary>
+        <div class="menu-body">
+          <label>Sotuvchi<select id="seller"><option value="">Barcha sotuvchilar</option></select></label>
+          <label class="empty-toggle"><input id="show-empty" type="checkbox" checked> Bo‘sh bosqichlarni ko‘rsatish</label>
+          <button type="button" id="sales-gaps" hidden aria-pressed="false">Mas’ulsiz bitimlarni tekshirish</button>
+        </div>
+      </details>
+      <div class="totals board-only"><span><strong id="metric-visible">—</strong> ta bitim: <strong id="metric-amount">—</strong></span>
+        <small id="metric-amount-note"></small>
+        <small id="metric-assignment-card" hidden>Sotuvchisiz: <span id="metric-assignment">—</span></small></div>
+      <button id="sync" hidden>Yangilash</button>
+      <button id="add-lead" class="primary" hidden>+ Yangi bitim</button>
+    </header>
+    <section class="heading"><div><h1>Sotuv doskasi</h1><p>Mijozlar, suhbatlar va keyingi qadamlar bir joyda.</p></div><!-- view-heading --></section>
     <div id="notice" role="status" aria-live="polite">CRM ma’lumotlari yuklanmoqda…</div>
     <!-- owner-callbacks -->
-    <section class="board-metrics board-only" aria-label="Joriy sahifadagi ko‘rsatkichlar">
-      <div class="board-metric"><div><span>Ko‘rinayotgan bitimlar</span><strong id="metric-visible">—</strong><small>Joriy filtr va sahifa</small></div><span class="metric-symbol metric-count" aria-hidden="true"></span></div>
-      <div class="board-metric"><div><span>Ma’lum bitim summalari</span><strong id="metric-amount">—</strong><small id="metric-amount-note">Tushum emas</small></div><span class="metric-symbol metric-money" aria-hidden="true"></span></div>
-      <div class="board-metric" id="metric-assignment-card" hidden><div><span>Mas’ul ko‘rsatilmagan</span><strong id="metric-assignment">—</strong><small>Joriy sahifada</small></div><span class="metric-symbol metric-assignment" aria-hidden="true"></span></div>
-    </section>
-    <section class="toolbar board-only" aria-label="Bitimlarni saralash">
-      <label class="search">Qidiruv<input id="search" type="search" placeholder="Mijoz yoki bitim nomi"></label>
-      <label>Voronka<select id="pipeline"></select></label>
-      <label>Sotuvchi<select id="seller"><option value="">Barcha sotuvchilar</option></select></label>
-      <span id="count"></span>
-    </section>
-    <section class="board-tools board-only" aria-label="Doska ko‘rinishi">
-      <div><strong id="board-scope">Sotuv bo‘limi</strong><p>Son va chiziq shu sahifadagi bitimlarni ko‘rsatadi.</p></div>
-      <label class="empty-toggle"><input id="show-empty" type="checkbox"> Bo‘sh bosqichlar</label>
-      <button type="button" id="sales-gaps" hidden aria-pressed="false">Mas’ulsiz bitimlarni tekshirish</button>
-    </section>
     <section class="checks" aria-label="Tekshiruvlar">
       <details id="sales-report" hidden>
         <summary>Sotuv hisoboti</summary>
@@ -112,7 +111,7 @@
     </section>
     <div id="error" role="alert" hidden></div>
     <div id="board" class="board board-only" aria-label="Sotuv bosqichlari"></div>
-    <div class="paging board-only"><button id="prev" disabled>Oldingi</button><span id="page"></span><button id="next" disabled>Keyingi</button></div>
+    <div class="paging board-only"><strong id="board-scope">Sotuv bo‘limi</strong><span id="count"></span><button id="prev" disabled>Oldingi</button><span id="page"></span><button id="next" disabled>Keyingi</button></div>
     <details class="journal"><summary>O‘zgarishlar holati</summary><div class="section-title"><p>“Tasdiqlandi” — amoCRM’dan qayta tekshirilgan o‘zgarish.</p></div>
       <p id="journal-summary" class="subtle" role="status"></p>
       <nav id="journal-nav" hidden aria-label="Oʻzgarishlar sahifalari">
@@ -135,23 +134,38 @@
         <button class="primary" id="submit-intake">Saqlash</button></div>
     </form>
   </dialog>
-  <dialog id="detail" aria-labelledby="detail-heading">
+  <dialog id="detail" class="lead-dialog" aria-label="Bitim kartasi">
     <form id="edit">
-      <div class="drawer-head"><span id="lead-id"></span><button type="button" id="close" aria-label="Kartani yopish">Yopish ✕</button></div>
-      <h2 id="detail-heading">Mijoz kartasi</h2>
-      <label>Bitim nomi<input id="name" maxlength="256" required></label>
-      <div class="fields"><label>Bosqich<select id="stage"></select></label><label>amoCRM masʼuli<select id="owner" disabled></select></label></div>
-      <div class="facts"><span>Kelishilgan summa</span><strong id="price"></strong></div>
-      <section><h3>Mijoz ma’lumotlari</h3><div id="fields"></div></section>
-      <section><h3>Kontaktlar</h3><div id="contacts"></div></section>
-      <section><h3>Keyingi vazifalar</h3><div id="tasks"></div></section>
-      <section><h3>So‘nggi izohlar</h3><div id="notes"></div></section>
-      <section id="activity">
-        <label>Yangi izoh yoki vazifa<input id="activity-text" maxlength="1000"></label>
-        <label>Vazifa muddati (izoh uchun boʻsh qoldiring)<input type="datetime-local" id="due"></label>
-      </section>
-      <p id="edit-status" role="status" aria-live="polite"></p>
-      <div class="drawer-actions"><a id="source" target="_blank" rel="noopener noreferrer">amoCRM’da ochish</a><button id="save" class="primary">O‘zgarishni saqlash</button></div>
+      <div class="card-side">
+        <header class="card-head">
+          <div class="card-name"><button type="button" id="close" aria-label="Kartani yopish">‹</button>
+            <input id="name" maxlength="256" required aria-label="Bitim nomi"></div>
+          <div class="card-ids"><span id="lead-id"></span><span id="lead-tags"></span></div>
+          <span id="lead-funnel"></span>
+          <select id="stage" aria-label="Bosqich"></select>
+          <div id="stage-line" aria-hidden="true"></div>
+        </header>
+        <div class="card-fields">
+          <label class="field-row"><span class="field-name">Masʼul</span><select id="owner" disabled></select></label>
+          <label class="field-row"><span class="field-name">Byudjet</span><span class="price-box"><input id="price" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="0"><span id="price-currency"></span></span></label>
+          <div id="fields"></div>
+          <div id="contacts"></div>
+          <a id="source" target="_blank" rel="noopener noreferrer">amoCRM’da ochish</a>
+        </div>
+        <div class="card-save">
+          <p id="edit-status" role="status" aria-live="polite"></p>
+          <button type="button" id="edit-reset" hidden>Kartani yangilash</button>
+          <button id="save" class="primary">Saqlash</button>
+        </div>
+      </div>
+      <div class="card-main">
+        <div id="feed"><div id="notes"></div><h3>Ochiq vazifalar</h3><div id="tasks"></div></div>
+        <div id="activity">
+          <textarea id="activity-text" maxlength="1000" rows="2" aria-label="Yangi izoh yoki vazifa" placeholder="Izoh yozing. Muddat qoʻysangiz, vazifa boʻladi."></textarea>
+          <div class="activity-actions"><label>Vazifa muddati<input type="datetime-local" id="due"></label>
+            <button id="activity-save" class="primary">Yuborish</button></div>
+        </div>
+      </div>
     </form>
   </dialog>
 </body>

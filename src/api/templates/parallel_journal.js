@@ -29,11 +29,35 @@ function operationText(op){
   const reason=reasons[op.reason];
   return (labels[op.state] || op.state)+(reason?" — "+reason:"");
 }
-function lockEdit(message){
-  $("name").readOnly=true;
-  $("save").disabled=$("stage").disabled=$("owner").disabled=true;
+let blockedOp=null;
+function lockEdit(message,op){
+  $("name").readOnly=$("price").readOnly=true;
+  $("save").disabled=$("activity-save").disabled=$("stage").disabled=$("owner").disabled=true;
   $("activity-text").readOnly=$("due").readOnly=true;
   $("edit-status").textContent=message;
+  blockedOp=op?.state==="conflict"?op.id:null;
+  $("edit-reset").hidden=!!pendingEdit?.saving;
+  $("edit-reset").textContent=blockedOp?"Oʻzgarishni bekor qilib, davom etish":"Kartani yangilash";
+}
+async function resetCard(){
+  const id=selected?.id, operation=blockedOp;
+  if(!id)return;
+  $("edit-reset").disabled=true;
+  try{
+    if(operation)await request("/operations/"+operation+"/discard",{method:"POST"});
+    if(selected?.id===id)await openLead(id);
+    await load();
+  }catch(e){if(selected?.id===id)$("edit-status").textContent=e.message;}
+  finally{$("edit-reset").disabled=false;}
+}
+// Natija odatda 15 soniyada keladi. Bir daqiqalik umumiy yangilanish kutilmaydi.
+function followEdit(key,left=10){
+  if(!left)return;
+  setTimeout(async()=>{
+    if(pendingEdit?.request_id!==key)return;
+    await load();
+    if(pendingEdit?.request_id===key && !blockedOp)followEdit(key,left-1);
+  },4000);
 }
 function startEdit(result){
   const active="active_operation" in result ? result.active_operation : activeOp(selected.id);
@@ -42,9 +66,14 @@ function startEdit(result){
   $("activity-text").readOnly=$("due").readOnly=!editable;
   $("activity").hidden=!editable;
   $("owner").disabled=!editable||!data.can_manage;
-  $("name").readOnly=$("stage").disabled=$("save").disabled=!editable;
-  if(active)pendingEdit={request_id:active.id};
-  $("edit-status").textContent=active?operationText(active):editable?
+  $("name").readOnly=$("price").readOnly=$("stage").disabled=$("save").disabled=$("activity-save").disabled=!editable;
+  $("edit-reset").hidden=true;blockedOp=null;
+  if(active){
+    pendingEdit={request_id:active.id};
+    lockEdit(operationText(active),active);
+    return;
+  }
+  $("edit-status").textContent=editable?
     "Saqlash amoCRMʼdagi shu bitimni ham oʻzgartiradi.":"Hozir koʻrish rejimi.";
 }
 function updateEdit(watch){
@@ -56,15 +85,16 @@ function updateEdit(watch){
     if(active && active.id!==watch.key && !pendingEdit.saving){
       const previous=op?.id===watch.key && op.lead_id===watch.id ? operationText(op)+". " : "";
       pendingEdit={request_id:active.id};
-      lockEdit(previous+"Joriy oʻzgarish — "+operationText(active));
+      lockEdit(previous+"Joriy oʻzgarish — "+operationText(active),active);
     }else if(op && op.id===watch.key && op.lead_id===watch.id){
-      lockEdit(operationText(op)+(["applied","discarded"].includes(op.state)?" Kartani qayta oching.":""));
+      lockEdit(operationText(op),op);
+      if(["applied","discarded"].includes(op.state))openLead(watch.id,operationText(op));
     }else if(!pendingEdit.saving){
       lockEdit("Oʻzgarish holatini aniqlab boʻlmadi. Jurnalni tekshiring.");
     }
   }else if(active){
     pendingEdit={request_id:active.id};
-    lockEdit(operationText(active));
+    lockEdit(operationText(active),active);
   }else if(!data.writeback || !data.can_write){
     lockEdit("Hozir koʻrish rejimi.");
   }
@@ -78,13 +108,14 @@ async function sendEdit(patch){
       request_id:watch.key,revision:selected.revision,patch})});
     if(!sameCard(watch))return;
     pendingEdit.saving=false;
-    lockEdit(operationText(op));
+    lockEdit(operationText(op),op);
+    followEdit(watch.key);
     await load();
   }catch(e){
     if(!sameCard(watch))return;
     pendingEdit.saving=false;
     if([401,403].includes(e.status))return resetConsole();
-    lockEdit(e.message+" Jurnalni tekshiring va kartani qayta oching.");
+    lockEdit(e.message);
   }
 }
 function deliverySummary(stats){

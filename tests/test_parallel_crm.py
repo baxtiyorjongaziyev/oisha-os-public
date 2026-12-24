@@ -377,12 +377,57 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
 
 
 @pytest.mark.parametrize("patch", [{}, {"name": None}, {"name": " "}, {"status_id": 0},
-                                    {"price": 1}, {"responsible_user_id": 0}])
+                                    {"price": -1}, {"price": True}, {"price": 1.5}, {"price": "100"},
+                                    {"price": None}, {"price": 10**12 + 1}, {"price": 1, "note": "x"},
+                                    {"unknown": 1}, {"responsible_user_id": 0}])
 def test_patch_rejects_unsupported_or_invalid_changes(patch):
     from pydantic import ValidationError
     from src.services.core.crm.parallel.schema import LeadPatch
     with pytest.raises(ValidationError):
         LeadPatch.model_validate(patch)
+
+
+@pytest.mark.asyncio
+async def test_price_is_sent_and_read_back(store):
+    remote = FakeRemote()
+    remote.item["price"] = 500
+    op = await queue(store, remote, {"price": 1500})
+    await Sync(store, remote, writeback=True).run()
+    assert remote.patches == [(101, {"price": 1500})]
+    assert (await store.operation(op["id"]))["state"] == "applied"
+    assert (await store.get("leads", 101))["price"] == 1500
+
+
+@pytest.mark.asyncio
+async def test_price_changed_in_amocrm_is_not_overwritten_even_with_same_timestamp(store):
+    remote = FakeRemote()
+    remote.item["price"] = 500
+    op = await queue(store, remote, {"price": 1500})
+    remote.item["price"] = 900
+    await Sync(store, remote, writeback=True).run()
+    current = await store.operation(op["id"])
+    assert not remote.patches
+    assert (current["state"], current["reason"]) == ("conflict", "remote_changed")
+
+
+@pytest.mark.asyncio
+async def test_board_cards_show_main_contact_and_only_trusted_deadlines(store):
+    import time
+    from src.services.core.crm.parallel.board_cards import card_details
+    now = int(time.time())
+    refs = {"contacts": [{"id": 1}, {"id": 2, "is_main": True}]}
+    leads = [lead(101, _embedded=refs), lead(102)]
+    await store.upsert("contacts", {"id": 2, "name": "SYNTHETIC contact"}, now)
+    for number, (due, done) in enumerate([(300, False), (200, False), (100, True)]):
+        await store.upsert("tasks", {"id": number + 1, "entity_id": 101, "entity_type": "leads",
+                                     "complete_till": due, "is_completed": done}, now)
+    stale = await card_details(store, leads, {})
+    assert stale == {"101": {"contact": "SYNTHETIC contact"}, "102": {"contact": None}}
+    meta = {"sync": {"state": "ready"}}
+    for kind in ("leads", "tasks"):
+        meta.update({"cursor_" + kind: now - 1, "checked_" + kind: now - 1})
+    fresh = await card_details(store, leads, meta)
+    assert fresh["101"]["due_at"] == 200 and fresh["102"]["due_at"] is None
 
 
 @pytest.mark.asyncio

@@ -9,14 +9,14 @@ SETUP = r"""
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm");
 const html = fs.readFileSync("parallel_crm.html", "utf8");
 function element() {
-    return {value:"", parentElement:{}, children:[], addEventListener(){}, setAttribute(){},
+    return {value:"", style:{}, parentElement:{}, children:[], addEventListener(){}, setAttribute(){},
             append(...args){this.children.push(...args)}, replaceChildren(...args){this.children=args}};
 }
 const nodes = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],element()]));
 const document = {body:element(),getElementById:id=>nodes.get(id), createElement:element};
 let poll, requests = 0, state = "unavailable", redirect;
 const context = vm.createContext({
-    document, location:{replace:path=>{redirect=path}}, clearTimeout, Option:function(){}, setInterval:fn=>{poll=fn},
+    document, location:{replace:path=>{redirect=path}}, clearTimeout, setTimeout(){}, Option:function(){}, setInterval:fn=>{poll=fn},
     fetch: async path => {
         assert.ok(path.startsWith("/api/crm/parallel/snapshot?"));
         requests++;
@@ -48,13 +48,10 @@ setImmediate(()=>{
     assert.equal(nodes.get("sales-gaps").hidden,false);
     const column=()=>nodes.get("board").children[0];
     const card=()=>column().children.find(x=>x.className==="lead-card");
-    const label=()=>card().children.find(x=>x.className==="card-meta").children[0].textContent;
-    const share=column().children.find(x=>x.className==="stage-share");
-    assert.equal(share.value,1);
-    assert.equal(share.max,1);
+    const label=()=>card().children.find(x=>x.className==="card-meta")?.textContent;
     assert.equal(card().children.some(x=>x.className==="amount"),false);
     assert.equal(card().children.some(x=>x.className?.startsWith("task-deadline")),false);
-    assert.equal(label(),"Sotuvchi belgilanmagan");
+    assert.equal(label(),undefined);
     assert.equal(nodes.get("notice").className,"warn");
     assert.match(nodes.get("notice").textContent,/Sinxronlash tugamadi/);
     assert.equal(vm.runInContext("typeof reasons.quiet_hours_deferred",context),"string");
@@ -101,7 +98,7 @@ def test_console_boots_and_recovers_without_reloading():
     if not node:
         pytest.skip("Node runtime unavailable")
     templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
-    subprocess.run([node, "-"], input=SCRIPT, text=True, cwd=templates, timeout=10, check=True)
+    subprocess.run([node, "-"], input=SCRIPT, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
 def test_read_block_does_not_offer_an_unchecked_duplicate_override():
@@ -126,7 +123,7 @@ setImmediate(async()=>{
     assert.equal(requests,2);
 });
 """
-    subprocess.run([node, "-"], input=script, text=True, cwd=templates, timeout=10, check=True)
+    subprocess.run([node, "-"], input=script, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
 def test_console_requires_deliberate_choice_for_visible_website_request():
@@ -168,7 +165,7 @@ setImmediate(async()=>{
     assert.equal(sent[0].confirm_separate,true);
 });
 """
-    subprocess.run([node, "-"], input=script, text=True, cwd=templates, timeout=10, check=True)
+    subprocess.run([node, "-"], input=script, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
 def test_simple_crm_uses_website_warning_and_does_not_send_on_cancel():
@@ -211,7 +208,7 @@ setImmediate(async()=>{
     assert.equal(sent[0].confirm_separate,true);
 });
 """
-    subprocess.run([node, "-"], input=script, text=True, timeout=10, check=True)
+    subprocess.run([node, "-"], input=script, text=True, encoding="utf8", timeout=10, check=True)
 
 def test_visual_board_metrics_match_only_filtered_visible_leads():
     node = shutil.which("node")
@@ -222,7 +219,8 @@ def test_visual_board_metrics_match_only_filtered_visible_leads():
 setImmediate(()=>{
     vm.runInContext(`
         data={...data,can_manage:true,seller_view:false,account:{currency:"UZS"},
-           pipelines:[{id:3,name:"Synthetic",_embedded:{statuses:[{id:2,name:"First"},{id:4,name:"Second"}]}}],
+           cards:{1:{contact:"Synthetic contact",due_at:1}},
+           pipelines:[{id:3,name:"Synthetic",_embedded:{statuses:[{id:2,name:"First",color:"#98cbff"},{id:4,name:"Second"}]}}],
            leads:[{id:1,name:"A One",price:1000,seller:"A",status_id:2,pipeline_id:3,assignment_status:"assigned"},
            {id:2,name:"Unassigned",price:null,status_id:4,pipeline_id:3,assignment_status:"absent"},
            {id:3,name:"B Two",price:"2500",seller:"B",status_id:2,pipeline_id:3,assignment_status:"assigned"},
@@ -233,19 +231,21 @@ setImmediate(()=>{
     `,context);
     const find=id=>nodes.get(id);
     assert.equal(find("metric-visible").textContent,"3");
-    assert.match(find("metric-amount").textContent,/3[\s\u00a0\u202f]?500 UZS/);
-    assert.match(find("metric-amount-note").textContent,/2 ta bitim/);
+    assert.match(find("metric-amount").textContent,/3[\s\u00a0\u202f]?500 soʻm/);
+    assert.equal(find("metric-amount-note").textContent,"shu sahifada");
     assert.equal(find("metric-assignment").textContent,"1");
     assert.equal(find("metric-assignment-card").hidden,false);
-    const first=find("board").children[0], stage=first.children.find(x=>x.className==="stage-amount");
-    assert.match(stage.textContent,/3[\s\u00a0\u202f]?500 UZS/);
+    const first=find("board").children[0], head=first.children[0];
+    assert.match(head.children[1].textContent,/2 ta bitim: 3[\s\u00a0\u202f]?500 soʻm/);
+    assert.equal(head.style.borderBottomColor,"#98cbff");
     const card=first.children.find(x=>x.className==="lead-card");
-    assert.equal(card.children[0].children[0].textContent,"AO");
-    assert.equal(card.children[0].children[1].textContent,"A One");
+    assert.equal(card.children[0].children[0].textContent,"Synthetic contact");
+    assert.equal(card.children[1].textContent,"A One");
+    assert.ok(card.children.find(x=>x.className==="card-tags").children.some(x=>x.className==="card-dot dot-late"));
     find("seller").value="B";
     vm.runInContext("renderBoard()",context);
     assert.equal(find("metric-visible").textContent,"1");
-    assert.match(find("metric-amount").textContent,/2[\s\u00a0\u202f]?500 UZS/);
+    assert.match(find("metric-amount").textContent,/2[\s\u00a0\u202f]?500 soʻm/);
     assert.equal(find("metric-assignment").textContent,"0");
     vm.runInContext("data.can_manage=false; data.seller_view=true; data.account={}; renderBoard()",context);
     assert.equal(find("metric-assignment-card").hidden,true);
@@ -254,8 +254,7 @@ setImmediate(()=>{
     find("seller").value="Other";
     vm.runInContext("renderBoard()",context);
     assert.equal(find("metric-visible").textContent,"0");
-    assert.equal(find("metric-amount").textContent,"—");
 });
 """
-    subprocess.run([node, "-"], input=script, text=True, cwd=templates, timeout=10, check=True)
+    subprocess.run([node, "-"], input=script, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 

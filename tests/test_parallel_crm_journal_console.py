@@ -89,13 +89,35 @@ setImmediate(async()=>{
   assert.equal(prop("save").disabled,true);
   assert.match(prop("edit-status").textContent,/Tekshirish/);
   await submit();assert.equal(writes,0);
-  locks=[];tracked={...change(saved,"applied"),reason:"lead_verified_after_send"};
+  // A refused edit can be dropped from the card itself.
+  assert.equal(prop("edit-reset").hidden,false);
+  assert.match(prop("edit-reset").textContent,/bekor/);
+  locks=[];current=null;
+  await prop("edit-reset").onclick();
+  assert.ok(urls.some(url=>url.endsWith("/operations/"+saved+"/discard")));
+  assert.equal(prop("save").disabled,false);
+  assert.equal(prop("edit-reset").hidden,true);
+  // A verified edit reopens the card ready for the next change.
+  run("pendingEdit={request_id:"+JSON.stringify(saved)+"}");
+  tracked={...change(saved,"applied"),reason:"lead_verified_after_send"};
   await run("load()");
-  assert.ok(urls.at(-1).includes("focus_id=1&tracked="+saved));
+  assert.ok(urls.some(url=>url.includes("focus_id=1&tracked="+saved)));
+  await tick();await tick();
   assert.match(prop("edit-status").textContent,/Bitim.*yuborildi/);
-  assert.equal(prop("save").disabled,true);
-  locks=[change("replacement","conflict")];await run("load()");
-  assert.match(prop("edit-status").textContent,/Bitim.*yuborildi/);
+  assert.equal(prop("save").disabled,false);
+  // Only whole, non-negative amounts reach the server.
+  for(const [typed,expected] of [["1 500 000",1500000],["1,500,000",1500000],["1500",1500],["0",0]]){
+    prop("price").value=typed;
+    assert.equal(run("cardPatch().price"),expected);
+  }
+  for(const typed of ["-5","1.5","1,5","15 00","12a"]){
+    prop("price").value=typed;
+    assert.throws(()=>run("cardPatch()"),/butun son/);
+  }
+  assert.equal(run("priceInput(1500000)"),"1 500 000");
+  assert.equal(run("priceInput(null)"),"");
+  prop("price").value="";
+  tracked=null;locks=[change("replacement","conflict")];await run("load()");
   assert.match(prop("edit-status").textContent,/Tekshirish/);
   assert.equal(run("pendingEdit.request_id"),"replacement");
   locks=[];tracked=null;await run("load()");

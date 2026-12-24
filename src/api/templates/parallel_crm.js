@@ -11,11 +11,11 @@ const reasons = {seller_changed:"Bitim sotuvchisi oʻzgargan. Kartani qayta teks
   remote_changed:"amoCRM’da bitim o‘zgargan",readback_mismatch:"Qayta tekshiruvda farq bor",
   remote_deleted:"amoCRM’da o‘chirilgan",ambiguous_write_review_required:"Natijani tekshirib, qayta tahrirlang",
   write_outcome_unknown:"Aloqa uzilgan, qayta tekshiriladi",interrupted_write:"Yuborish vaqtida tizim to‘xtagan",
-  quiet_hours_deferred:"07:00 dan keyin yuboriladi",remote_read_unavailable:"amoCRM bilan aloqa kutilmoqda"};
+  quiet_hours_deferred:"07:00 dan keyin yuboriladi",remote_read_unavailable:"amoCRM bilan aloqa kutilmoqda",
+  task_not_allowed:"Yopiq yoki mijoz boʻlmagan bitimga vazifa qoʻyilmaydi",
+  manual_review_required:"Yuborilgani nomaʼlum, amoCRMʼda tekshiring"};
 function el(tag, text, cls) { const node = document.createElement(tag); if(text !== undefined)node.textContent=text; if(cls)node.className=cls;return node; }
 function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ", {timeZone:"Asia/Tashkent"}) : "Hali tekshirilmagan";}
-function money(lead) {return lead.price === null || lead.price === undefined ? "Summa kiritilmagan" :
-  Number(lead.price).toLocaleString("uz-UZ") + (data?.account?.currency ? " "+data.account.currency : " (valyuta noma’lum)");}
 function resetConsole(){
   clearTaskLinks();
   boardVersion++;detailVersion++;clearSales();receiptVersion++;deliveryVersion++;intakeRevision++;clearTimeout(searchTimer);
@@ -170,171 +170,22 @@ async function load(review=requestedGaps) {
     if(version===boardVersion)boardLoading=false;
   }
 }
-function visibleBoardAmount(leads) {
-  const priced=leads.filter(l=>Number.isFinite(Number(l.price)) && Number(l.price)>0);
-  const value=priced.reduce((sum,l)=>sum+Number(l.price),0);
-  return {count:priced.length,text:priced.length && data?.account?.currency && Number.isFinite(value) ?
-    Number(value).toLocaleString("uz-UZ")+" "+data.account.currency : null};
-}
-function renderBoardMetrics(leads) {
-  const amount=visibleBoardAmount(leads);
-  $("metric-visible").textContent=String(leads.length);
-  $("metric-amount").textContent=amount.text || "—";
-  $("metric-amount-note").textContent=amount.text ? amount.count+" ta bitim · tushum emas" :
-    amount.count ? "Valyuta yoki jami miqdor nomaʼlum" : "Summa kiritilmagan";
-  const manager=data.can_manage && !data.seller_view;
-  $("metric-assignment-card").hidden=!manager;
-  $("metric-assignment").textContent=manager && leads.every(l=>typeof l.assignment_status==="string") ?
-    String(leads.filter(l=>l.assignment_status==="absent").length) : "—";
-}
-function leadInitials(name) {
-  return String(name||"").trim().split(/\s+/).filter(Boolean).slice(0,2)
-    .map(part=>Array.from(part)[0].toLocaleUpperCase("uz")).join("") || "—";
-}
-function renderBoard() {
-  if(!data)return;
-  const pipeline=gapsOnly?"":$("pipeline").value, seller=$("seller").value, searching=!!$("search").value;
-  // Voronka boʻyicha server saralaydi.
-  const leads=data.leads.filter(l=>(!seller || l.seller===seller) && !l.is_deleted);
-  $("count").textContent=leads.length+" ta shu sahifada";
-  renderBoardMetrics(leads);
-  $("board-scope").textContent=gapsOnly?"Mas’ulni tekshirish":
-    (data.pipelines.find(p=>String(p.id)===pipeline)?.name || "Sotuv bo‘limi");
-  $("show-empty").disabled=gapsOnly;
-  const stages=[];
-  for(const p of data.pipelines.filter(p=>!pipeline||String(p.id)===pipeline))
-    for(const s of p._embedded?.statuses || [])
-      if(searching || gapsOnly || ![142,143].includes(s.id))
-        stages.push({...s,pipeline_id:p.id,title:pipeline?stageName(s.name):p.name+" / "+stageName(s.name)});
-  const known=new Set(stages.map(s=>s.pipeline_id+":"+s.id));
-  for(const l of leads)if(!known.has(l.pipeline_id+":"+l.status_id)){
-    stages.push({id:l.status_id,pipeline_id:l.pipeline_id,title:"Bosqich #"+l.status_id});
-    known.add(l.pipeline_id+":"+l.status_id);
-  }
-  const board=$("board");board.replaceChildren();
-  if(gapsOnly && !leads.length){
-    board.append(el("p","Bu sahifada filtrga mos bitim yoʻq.","empty"));
-    return;
-  }
-  if(!stages.length){board.append(el("p",data.enabled?"Hali bitim yoki voronka yuklanmagan.":"Sinxronlash yoqilgach bitimlar shu yerda ko‘rinadi.","empty"));return;}
-  if(gapsOnly && data.followup)sortFollowupStages(stages,leads);
-
-  if (!leads.length && !$("show-empty").checked) {
-    board.append(el("p","Bu sahifada filtrga mos bitim yo‘q. Qidiruvni yoki sahifani o‘zgartirib ko‘ring.","empty board-empty"));
-    return;
-  }
-  for(const [stageIndex,stage] of stages.entries()){
-    const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&l.status_id===stage.id);
-    if(!items.length && (gapsOnly || !$("show-empty").checked))continue;
-    const col=el("section",undefined,"column"),head=el("div",undefined,"column-head");
-    col.setAttribute("data-stage-tone",String(stageIndex%5));
-    head.append(el("h2",stage.title),el("span",String(items.length)));
-    // The denominator is the visible page after the existing seller/deleted filters.
-    // Never imply pipeline-wide totals when a subsequent page may have more leads.
-    const share=el("progress",undefined,"stage-share");
-    share.max=Math.max(leads.length,1);
-    share.value=items.length;
-    share.setAttribute("aria-label",stage.title+": joriy sahifadagi ulush");
-    col.append(head,share,el("p",visibleBoardAmount(items).text || "Jami summa ko‘rsatilmagan","stage-amount"));
-    for(const lead of items){
-      const card=el("button",undefined,"lead-card");card.type="button";
-      const title=el("div",undefined,"card-title"),avatar=el("span",leadInitials(lead.name),"card-avatar");
-      avatar.setAttribute("aria-hidden","true");
-      title.append(avatar,el("strong",lead.name));
-      card.append(title);
-      if (Number.isFinite(Number(lead.price)) && Number(lead.price)>0) card.append(el("span",money(lead),"amount"));
-      else card.append(el("span","Summa kiritilmagan","amount-unknown"));
-      const meta=el("div",undefined,"card-meta");meta.append(el("span",sellerLabel(lead)),el("span","#"+lead.id));card.append(meta);
-      addFollowup(card,lead);
-      const op=activeOp(lead.id);if(op)card.append(el("span",labels[op.state],"pending"));
-      card.addEventListener("click",()=>openLead(lead.id));col.append(card);
-    }
-    if(!items.length)col.append(el("div","Bitim yoʻq","empty"));
-    board.append(col);
-  }
-}
-function phones(contact) {return (contact.custom_fields_values || []).filter(f=>f.field_code==="PHONE")
-  .flatMap(f=>f.values || []).map(v=>v.value).filter(Boolean);}
-function fieldRow(f) {const row=el("div",undefined,"field-row");row.append(el("span",f.name,"field-name"),el("span",f.value,"field-value"));return row;}
-function renderFields(fields) {
-  const root=$("fields");root.replaceChildren(...fields.main.map(fieldRow));
-  if(!fields.main.length)root.append(el("p","Qoʻshimcha maʼlumot kiritilmagan.","subtle"));
-  if(fields.tracking.length){
-    const more=el("details",undefined,"tracking");more.append(el("summary","Reklama izlari ("+fields.tracking.length+")"),...fields.tracking.map(fieldRow));
-    root.append(more);
-  }
-}
-const noteKinds={sms_in:"Kiruvchi SMS",sms_out:"Chiquvchi SMS",attachment:"Fayl biriktirilgan",
-  service_message:"Tizim xabari",extended_service_message:"Tizim xabari",geolocation:"Joylashuv"};
-function duration(sec){if(!Number.isFinite(sec))return "davomiyligi nomaʼlum";
-  const m=Math.floor(sec/60),s=sec%60;return (m?m+" daq ":"")+s+" s";}
-function noteText(n){
-  if(n.call){const head="Qoʻngʻiroq ("+(n.call.direction==="in"?"kiruvchi":"chiquvchi")+"), "+duration(n.call.duration);
-    return n.text?head+"\n"+n.text:head;}
-  return n.text || noteKinds[n.type] || "Hodisa";
-}
-async function openLead(id) {
-  const version=++detailVersion;
-  try {
-    const result=await request("/leads/"+id);
-    if(version!==detailVersion)return;
-    selected=result.lead;pendingEdit=null;
-    $("lead-id").textContent="Bitim #"+id;$("name").value=selected.name;
-    $("owner").replaceChildren(...data.users.map(u=>new Option(u.name,String(u.id))));
-    $("owner").value=String(selected.responsible_user_id);
-    $("price").textContent=money(selected);
-    const stages=data.pipelines.find(p=>p.id===selected.pipeline_id)?._embedded?.statuses || [];
-    $("stage").replaceChildren(...stages.map(s=>new Option(s.name,String(s.id))));
-    $("stage").value=String(selected.status_id);
-    startEdit(result);
-    renderFields(result.fields || {main:[],tracking:[]});
-    const contactRoot=$("contacts");contactRoot.replaceChildren();
-    for(const c of result.contacts)contactRoot.append(el("div",(c.name || "Kontakt #"+c.id)+"\n"+(phones(c).join(", ")||"Telefon kiritilmagan"),"contact"));
-    for(const co of result.companies || [])contactRoot.append(el("div","Kompaniya: "+(co.name || "#"+co.id),"contact"));
-    if(!result.contacts.length && !(result.companies || []).length)contactRoot.append(el("p","Kontakt ma’lumoti hali yuklanmagan.","subtle"));
-    const taskRoot=$("tasks");taskRoot.replaceChildren();
-    for(const t of result.tasks)taskRoot.append(el("div",t.text+"\n"+(t.is_completed?"Bajarilgan":"Muddat: "+time(t.complete_till)),"task"));
-    if(result.tasks_total>result.tasks.length)taskRoot.append(el("p",result.tasks.length+" / "+result.tasks_total+" ta vazifa ko‘rsatilgan. Qolgan tarix amoCRM’da.","subtle"));
-    if(!result.tasks.length)taskRoot.append(el("p","Yuklangan nusxada vazifa yo‘q.","subtle"));
-    $("source").hidden=true;
-    // The configured account URL is supplied by the backend; never infer a subdomain.
-    if(data.source_url){$("source").href=data.source_url+"/leads/detail/"+id;$("source").hidden=false;}
-    $("notes").replaceChildren(el("p","Izohlar yuklanmoqda…","subtle"));
-    if(!$("detail").open)$("detail").showModal();
-    $("name").focus();
-    try {
-      const notes=await request("/leads/"+id+"/notes");
-      if(version!==detailVersion)return;
-      $("notes").replaceChildren(...notes.notes.map(n=>el("div",time(n.created_at)+"\n"+noteText(n),"note")));
-      if(!notes.notes.length)$("notes").append(el("p","So‘nggi izohlar yo‘q.","subtle"));
-    }catch(e){if(version===detailVersion)$("notes").replaceChildren(el("p",e.message,"subtle"));}
-  }catch(e){if(version===detailVersion)error(e.message);}
-}
 $("edit").addEventListener("submit",async event=>{
   event.preventDefault();if(!selected || $("save").disabled || pendingEdit)return;
-  const patch={};
-  if($("name").value!==selected.name)patch.name=$("name").value;
-  if(Number($("stage").value)!==selected.status_id)patch.status_id=Number($("stage").value);
-  if(!$("owner").disabled && $("owner").value && Number($("owner").value)!==selected.responsible_user_id)
-    patch.responsible_user_id=Number($("owner").value);
-  const text=$("activity-text").value.trim(), due=$("due").value;
-  if(due&&!text){$("edit-status").textContent="Vazifa matnini kiriting.";return;}
-  if(text){
-    if(Object.keys(patch).length){$("edit-status").textContent="Bitim va izohni alohida saqlang.";return;}
-    if(due)patch.task={text,complete_till:Math.floor(new Date(due).getTime()/1000)};
-    else patch.note=text;
-  }
-  if(!Object.keys(patch).length){$("edit-status").textContent="O‘zgarish kiritilmadi.";return;}
+  let patch;
+  try{patch=cardPatch();}catch(e){$("edit-status").textContent=e.message;return;}
   await sendEdit(patch);
 });
+$("stage").onchange=paintStage;
+$("edit-reset").onclick=resetCard;
 $("detail").addEventListener("close",()=>{detailVersion++;selected=pendingEdit=null;});
 $("close").onclick=()=>$("detail").close();
 $("pipeline").onchange=()=>{offset=0;$("board").scrollLeft=0;refreshBoard();};
 $("seller").onchange=()=>{$("board").scrollLeft=0;renderBoard();};
 $("show-empty").onchange=renderBoard;
 $("search").oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{offset=0;refreshBoard();},300);};
-$("prev").onclick=()=>{offset=Math.max(0,offset-200);refreshBoard();};
-$("next").onclick=()=>{offset+=200;refreshBoard();};
+$("prev").onclick=()=>{offset=Math.max(0,offset-data.limit);refreshBoard();};
+$("next").onclick=()=>{offset+=data.limit;refreshBoard();};
 $("sync").onclick=async()=>{ $("sync").disabled=true;try{await request("/sync",{method:"POST"});
   $("notice").textContent="Yangilash so‘raldi. Natija keyingi tekshiruvda ko‘rinadi.";
 }catch(e){error(e.message);}finally{$("sync").disabled=false;}};
