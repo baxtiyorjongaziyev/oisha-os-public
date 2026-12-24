@@ -22,8 +22,8 @@ def coverage_fresh(meta, kinds):
         return False
     for kind in kinds:
         # A resumed scan can finish now but only cover changes through its start.
-        cursor = meta.get("cursor_" + kind, 0)
-        checked = meta.get("checked_" + kind, 0)
+        cursor = meta.get("cursor_" + kind) or 0
+        checked = meta.get("checked_" + kind) or 0
         if not now - 1800 <= cursor <= checked <= now:
             return False
         if (meta.get("deleted_" + kind, {})).get("skipped"):

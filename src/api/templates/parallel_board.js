@@ -1,0 +1,105 @@
+"use strict";
+// Doska: amoCRM voronkasi kabi ustunlar va ixcham kartalar.
+function currency(){const code=data?.account?.currency;return code==="UZS"?"soʻm":code||"";}
+function amountText(value){return Number(value).toLocaleString("uz-UZ")+(currency()?" "+currency():" (valyuta nomaʼlum)");}
+function hasPrice(lead){return Number.isFinite(Number(lead.price)) && Number(lead.price)>0;}
+function visibleBoardAmount(leads) {
+  const priced=leads.filter(hasPrice);
+  const value=priced.reduce((sum,l)=>sum+Number(l.price),0);
+  return {count:priced.length,text:currency() && Number.isFinite(value) ? amountText(value) : null};
+}
+function renderBoardMetrics(leads) {
+  const amount=visibleBoardAmount(leads), partial=data.loaded_total>data.leads.length;
+  $("metric-visible").textContent=String(leads.length);
+  $("metric-amount").textContent=amount.text || "—";
+  $("metric-amount-note").textContent=!amount.text ? "Valyuta nomaʼlum" : partial ? "shu sahifada" : "";
+  const manager=data.can_manage && !data.seller_view;
+  $("metric-assignment-card").hidden=!manager;
+  $("metric-assignment").textContent=manager && leads.every(l=>typeof l.assignment_status==="string") ?
+    String(leads.filter(l=>l.assignment_status==="absent").length) : "—";
+}
+function dayStart(seconds){return Math.floor((seconds+5*3600)/86400);}
+function shortDate(seconds){
+  if(!Number.isFinite(seconds) || seconds<=0)return "";
+  const when=new Date(seconds*1000), zone={timeZone:"Asia/Tashkent"};
+  const clock=when.toLocaleTimeString("ru-RU",{...zone,hour:"2-digit",minute:"2-digit"});
+  const age=dayStart(Date.now()/1000)-dayStart(seconds);
+  if(age===0)return "Bugun "+clock;
+  if(age===1)return "Kecha "+clock;
+  return when.toLocaleDateString("ru-RU",zone);
+}
+function taskDot(details){
+  if(!details || !("due_at" in details))return null;
+  const due=details.due_at, now=Date.now()/1000;
+  const [cls,text]=due===null ? ["dot-none","Vazifa yoʻq"] : due<now ? ["dot-late","Vazifa muddati oʻtgan"]
+    : dayStart(due)===dayStart(now) ? ["dot-today","Vazifa bugunga"] : [null];
+  if(!cls)return null;
+  const dot=el("span",undefined,"card-dot "+cls);
+  dot.title=text;dot.setAttribute("role","img");dot.setAttribute("aria-label",text);
+  return dot;
+}
+function leadCard(lead){
+  const card=el("button",undefined,"lead-card"), details=data.cards?.[lead.id];card.type="button";
+  const top=el("span",undefined,"card-top");
+  top.append(el("span",details?.contact||"Kontakt koʻrsatilmagan","card-contact"),el("span",shortDate(lead.created_at),"card-date"));
+  card.append(top,el("strong",lead.name,"card-title"));
+  if(hasPrice(lead))card.append(el("span",amountText(lead.price),"amount"));
+  const tags=(lead._embedded?.tags || []).map(t=>t.name).filter(Boolean), foot=el("span",undefined,"card-tags");
+  foot.append(...tags.slice(0,5).map(name=>el("span",name,"tag")));
+  if(tags.length>5)foot.append(el("span","+"+(tags.length-5),"tag"));
+  const dot=taskDot(details);if(dot)foot.append(dot);
+  card.append(foot);
+  if(gapsOnly)card.append(el("span",sellerLabel(lead),"card-meta"));
+  addFollowup(card,lead);
+  const op=activeOp(lead.id);if(op)card.append(el("span",labels[op.state],"pending"));
+  card.addEventListener("click",()=>openLead(lead.id));
+  return card;
+}
+function boardStages(leads,pipeline,searching){
+  const stages=[];
+  for(const p of data.pipelines.filter(p=>!pipeline||String(p.id)===pipeline))
+    for(const s of p._embedded?.statuses || [])
+      if(searching || gapsOnly || ![142,143].includes(s.id))
+        stages.push({...s,pipeline_id:p.id,title:pipeline?stageName(s.name):p.name+" / "+stageName(s.name)});
+  const known=new Set(stages.map(s=>s.pipeline_id+":"+s.id));
+  for(const l of leads)if(!known.has(l.pipeline_id+":"+l.status_id)){
+    stages.push({id:l.status_id,pipeline_id:l.pipeline_id,title:"Bosqich #"+l.status_id});
+    known.add(l.pipeline_id+":"+l.status_id);
+  }
+  return stages;
+}
+function stageColumn(stage,items){
+  const col=el("section",undefined,"column"),head=el("div",undefined,"column-head");
+  head.append(el("h2",stage.title),
+    el("p",items.length+" ta bitim: "+(visibleBoardAmount(items).text || "summa nomaʼlum"),"stage-amount"));
+  // Rang amoCRM voronka sozlamasidan keladi.
+  if(/^#[0-9a-f]{6}$/i.test(stage.color||""))head.style.borderBottomColor=stage.color;
+  col.append(head,...items.map(leadCard));
+  return col;
+}
+function renderBoard() {
+  if(!data)return;
+  const pipeline=gapsOnly?"":$("pipeline").value, seller=$("seller").value, searching=!!$("search").value;
+  // Voronka boʻyicha server saralaydi.
+  const leads=data.leads.filter(l=>(!seller || l.seller===seller) && !l.is_deleted);
+  const showEmpty=$("show-empty").checked && !gapsOnly && !searching;
+  $("count").textContent=leads.length+" ta shu sahifada";
+  renderBoardMetrics(leads);
+  $("board-scope").textContent=gapsOnly?"Mas’ulni tekshirish":
+    (data.pipelines.find(p=>String(p.id)===pipeline)?.name || "Sotuv bo‘limi");
+  $("show-empty").disabled=gapsOnly;
+  const stages=boardStages(leads,pipeline,searching), board=$("board");
+  board.replaceChildren();
+  if(!stages.length || (!leads.length && !showEmpty)){
+    board.append(el("p",!stages.length && !gapsOnly ? "Hali bitim yoki voronka yuklanmagan."
+      : "Filtrga mos bitim yoʻq. Qidiruv yoki filtrni oʻzgartiring.","empty"));
+    return;
+  }
+  if(gapsOnly && data.followup)sortFollowupStages(stages,leads);
+  for(const stage of stages){
+    const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&l.status_id===stage.id);
+    // "Saralanmagan" arizalar nusxaga olinmaydi, shuning uchun "0 ta" deb koʻrsatilmaydi.
+    if(!items.length && (!showEmpty || stage.type===1))continue;
+    board.append(stageColumn(stage,items));
+  }
+}
