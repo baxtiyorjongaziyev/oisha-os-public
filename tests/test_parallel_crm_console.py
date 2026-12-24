@@ -242,6 +242,11 @@ setImmediate(()=>{
     assert.equal(card.children[0].children[0].textContent,"Synthetic contact");
     assert.equal(card.children[1].textContent,"A One");
     assert.ok(card.children.find(x=>x.className==="card-tags").children.some(x=>x.className==="card-dot dot-late"));
+    const fit=list=>vm.runInContext("fittingTags("+JSON.stringify(list)+").length",context);
+    assert.equal(fit([]),0);
+    assert.equal(fit(["Iliq","Mijoz","Oisha"]),3);
+    assert.equal(fit(["Mijoz","Oisha analyzed","Facebook Lead Ads","Oisha"]),2);
+    assert.equal(fit(["x".repeat(60),"Mijoz"]),1);
     find("seller").value="B";
     vm.runInContext("renderBoard()",context);
     assert.equal(find("metric-visible").textContent,"1");
