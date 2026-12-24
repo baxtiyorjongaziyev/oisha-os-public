@@ -16,6 +16,7 @@ import logging
 import time
 from typing import Any, Awaitable, Callable, Optional
 
+from src.services.core.attendance import group_answer
 from src.services.core.jamoa_ritm import facts as hamroh_facts
 from src.services.core.jamoa_ritm.brain import HamrohBrain
 from src.services.core.jamoa_ritm.config import JamoaConfig, load_config
@@ -81,6 +82,7 @@ class HamrohService:
         finance_id: Optional[int] = None,
         facts_fn: Optional[Callable[..., Awaitable[tuple[str, set[str]]]]] = None,
         amocrm_getter: Optional[Callable[[], Any]] = None,
+        attendance_fn: Optional[Callable[[str, int], Awaitable[str]]] = None,
     ):
         self.cfg = cfg
         self.store = store
@@ -92,6 +94,7 @@ class HamrohService:
         self.finance_id = finance_id
         self.facts_fn = facts_fn
         self.amocrm_getter = amocrm_getter
+        self.attendance_fn = attendance_fn
         self._admins: dict[int, tuple[float, list[dict]]] = {}
 
     def _from_member(self, message: Any) -> bool:
@@ -187,6 +190,16 @@ class HamrohService:
             logger.error("[HAMROH] Faktlar yigʻilmadi.", exc_info=True)
             return "", set()
 
+    async def _attendance(self, message: Any, question: str) -> str:
+        """Davomat soʻralganda bazadagi holat; xato boʻlsa javob baribir yoziladi."""
+        if self.attendance_fn is None:
+            return ""
+        try:
+            return await self.attendance_fn(question, message.from_user.id)
+        except Exception:
+            logger.error("[HAMROH] Davomat olinmadi.", exc_info=True)
+            return ""
+
     async def is_for_me(self, message: Any) -> bool:
         if not self._from_member(message):
             return False
@@ -226,6 +239,7 @@ class HamrohService:
                 question = f"{question}\n(Reply qilingan xabar: {replied[:600]})"
             pulse = await self.pulse_fn(self.store) if self.pulse_fn else ""
             facts, allowed = await self._facts(message, question)
+            facts = "\n\n".join(b for b in (facts, await self._attendance(message, question)) if b)
             answer = await self.brain.answer(
                 question,
                 context,
@@ -287,6 +301,7 @@ def register_jamoa_hamroh_handlers(
         finance_id=finance_group_id(),
         facts_fn=hamroh_facts.collect_facts,
         amocrm_getter=get_amocrm_client,
+        attendance_fn=group_answer.block,
     )
 
     async def _observer(handler: Any, event: Any, data: dict) -> Any:

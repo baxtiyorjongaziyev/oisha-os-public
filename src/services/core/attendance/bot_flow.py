@@ -133,9 +133,9 @@ async def has_scheduled_or_present(db, day: date) -> bool:
     return False
 
 
-async def today_text(db, day: date | None = None) -> str:
+async def today_lines(db, day: date, *, public: bool = False, only: int | None = None) -> list[str]:
+    """Har xodimga bitta qator. ``public`` — guruh uchun (kasallik aytilmaydi), ``only`` — bitta odam."""
     await init_attendance_tables(db)
-    day = day or datetime.now(_TZ).date()
     iso, cal = day.isoformat(), rules.Calendar()
     board = await reports.dashboard(db, day, cal)
     by_emp: dict[int, dict] = {}
@@ -149,9 +149,10 @@ async def today_text(db, day: date | None = None) -> str:
     }
     from src.services.core.attendance import presence_chat
 
-    said = await presence_chat.notes(db, iso)
-    lines = [f"📋 <b>Davomat — {iso}</b>"]
-    roster = [r for r in roster if not _is_owner(r["telegram_id"])]
+    said = await presence_chat.notes(db, iso, public=public)
+    lines: list[str] = []
+    roster = [r for r in roster if not _is_owner(r["telegram_id"])
+              and (only is None or str(r["telegram_id"]) == str(only))]
     for r in roster:
         emp_id, name = int(r["id"]), str(r["name"])
         ev = by_emp.get(emp_id, {})
@@ -165,9 +166,14 @@ async def today_text(db, day: date | None = None) -> str:
         late = f", {cin['minutes_late']} daq kech" if cin["minutes_late"] else ""
         out = f", ketdi {cout['local_time']}" if cout else ", hali ishda"
         lines.append(f"{'⏰' if cin['minutes_late'] else '✅'} {html.escape(name)} — keldi {cin['local_time']}{late}{out}")
-    if not roster:
-        lines.append("Hali hech kim ulanmagan. Xodimlar botga /ulanish Ism Familiya yozsin.")
-    return "\n".join(lines)
+    return lines
+
+
+async def today_text(db, day: date | None = None) -> str:
+    day = day or datetime.now(_TZ).date()
+    lines = await today_lines(db, day) or [
+        "Hali hech kim ulanmagan. Xodimlar botga /ulanish Ism Familiya yozsin."]
+    return "\n".join([f"📋 <b>Davomat — {day.isoformat()}</b>", *lines])
 
 
 async def month_text(db, today: date | None = None) -> str:
