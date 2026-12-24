@@ -1,0 +1,29 @@
+oisha.jonbranding.uz {
+    @public path /healthz /healthz/ /readyz /readyz/
+    handle @public {
+        reverse_proxy 127.0.0.1:8080
+    }
+    @nextjs_bff path /api/oisha/sales-chat /api/oisha/sales-quality /api/oisha/sales-quality/* /api/oisha/crm-reports /api/oisha/dashboard-overview /api/oisha/weak-stages /api/oisha/training-advice /api/oisha/feedback
+    handle @nextjs_bff {
+        reverse_proxy 127.0.0.1:3000
+    }
+    @api path /api/* /webhook/* /docs /openapi.json /static/* /dashboard/* /mcp/*
+    @mcp path /telegram-mcp-*
+    handle @mcp {
+        reverse_proxy 127.0.0.1:8080
+    }
+
+    @oauth path /oauth2/* /telegram-mcp/*
+    handle @oauth {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle @api {
+        reverse_proxy 127.0.0.1:8080
+    }
+    # SalesCoach API (NestJS) deploy qilinmagan — ishlaydigan
+    # sahifa /admin, root'ni o'sha yerga yo'naltiramiz
+    redir / /admin 302
+    handle {
+        reverse_proxy 127.0.0.1:3000
+    }
+}

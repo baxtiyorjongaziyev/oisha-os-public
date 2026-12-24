@@ -1,0 +1,28 @@
+{
+  "name": "@oisha/whatsapp-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Oisha-OS WhatsApp Gateway - Baileys based (free, QR auth)",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "6.17.16",
+    "axios": "^1.22.0",
+    "express": "^4.22.3",
+    "pino": "^9.14.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.25",
+    "@types/node": "^24.19.5",
+    "@types/qrcode-terminal": "^0.12.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

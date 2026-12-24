@@ -1,0 +1,88 @@
+{
+  "agents": {
+    "defaults": {
+      "workspace": "/home/deploy/.openclaw/workspace",
+      "model": {
+        "primary": "anthropic/claude-sonnet-5",
+        "fallbacks": [
+          "google/gemini-3.5-flash",
+          "google/gemini-3.5-flash-lite",
+          "google/gemini-3-flash-preview"
+        ]
+      },
+      "heartbeat": {
+        "target": "none"
+      },
+      "models": {
+        "anthropic/claude-sonnet-5": {},
+        "google/gemini-3.5-flash": {},
+        "google/gemini-3.5-flash-lite": {},
+        "google/gemini-3-flash-preview": {}
+      }
+    },
+    "entries": {
+      "main": {}
+    }
+  },
+  "gateway": {
+    "mode": "local",
+    "auth": {
+      "mode": "token",
+      "token": "<OPENCLAW_GATEWAY_TOKEN>"
+    },
+    "port": 18789,
+    "bind": "loopback",
+    "tailscale": {
+      "mode": "off"
+    }
+  },
+  "session": {
+    "dmScope": "per-channel-peer"
+  },
+  "tools": {
+    "profile": "coding"
+  },
+  "skills": {
+    "install": {
+      "nodeManager": "npm"
+    }
+  },
+  "meta": {
+    "lastTouchedVersion": "2026.11.3",
+    "migrations": {
+      "modelPolicyAllowlist": true,
+      "utilityModelSeparation": true
+    }
+  },
+  "channels": {
+    "telegram": {
+      "enabled": true,
+      "accounts": {
+        "jonclaw": {
+          "botToken": "<MRJON_TELEGRAM_BOT_TOKEN>",
+          "enabled": true
+        }
+      }
+    }
+  },
+  "models": {
+    "providers": {
+      "google": {
+        "apiKey": "<MRJON_GEMINI_API_KEY>"
+      }
+    }
+  },
+  "commands": {
+    "ownerAllowFrom": [
+      "telegram:<OWNER_TELEGRAM_ID>"
+    ]
+  },
+  "auth": {
+    "profiles": {
+      "anthropic:manual": {
+        "provider": "anthropic",
+        "mode": "token"
+      }
+    }
+  }
+}

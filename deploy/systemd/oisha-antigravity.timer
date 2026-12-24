@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Oisha engineering review at 07:15 Tashkent time
+
+[Timer]
+OnCalendar=*-*-* 07:15:00 Asia/Tashkent
+Persistent=true
+Unit=oisha-antigravity.service
+
+[Install]
+WantedBy=timers.target

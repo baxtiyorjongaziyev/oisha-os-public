@@ -1,0 +1,44 @@
+[Unit]
+Description=Oisha daily readiness review by Antigravity
+After=network-online.target oisha.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=oisha-agy
+Group=oisha-agy
+Environment=HOME=/var/lib/oisha-agy
+StateDirectory=oisha-agy
+StateDirectoryMode=0700
+RuntimeDirectory=oisha-agy
+RuntimeDirectoryMode=0700
+WorkingDirectory=/run/oisha-agy
+ExecStart=/usr/bin/python3 -I -B /opt/oisha-agy/review.py
+UMask=0077
+StandardInput=null
+TimeoutStartSec=110
+TimeoutStopSec=5
+KillMode=control-group
+MemoryMax=512M
+TasksMax=64
+Nice=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+InaccessiblePaths=-/var/lib/oisha-agy/.config/gcloud
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+LimitCORE=0

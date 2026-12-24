@@ -1,0 +1,37 @@
+# O'zbekcha matn guard: so'z ichidagi ASCII apostrof (`qo'ng'iroq`) bloklanadi.
+# PR: qo'shilgan qatorlar hetzner-deploy.yml dagi "Import-time crash guard" jobida
+# tekshiriladi (alohida job har pushda 1 daqiqa Actions kvotasi yeyardi).
+# Haftada bir marta: butun repo baseline (config/uzbek_text_baseline.txt) bilan solishtiriladi.
+name: Uzbek text guard
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 2 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uzbek-text-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apostrophe-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependency
+        run: python -m pip install -q pytest pytest-asyncio
+
+      - name: Guard unit tests
+        run: python -m pytest -q -p no:asyncio --noconftest tests/test_check_uzbek_text.py
+
+      - name: Full repo ratchet (baseline)
+        run: python scripts/check_uzbek_text.py --all --baseline config/uzbek_text_baseline.txt

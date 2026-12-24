@@ -1,0 +1,20 @@
+# Graf faqat mahsulot kodi uchun: skill nusxalari, hujjatlar va media natijani ifloslantirmaydi.
+.agents/
+.claude/
+.codex/
+.codex-remote-attachments/
+.cursor/
+.gemini/
+.github/
+.Jules/
+docs/
+prototypes/
+patches/
+data/
+*.md
+*.txt
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.svg

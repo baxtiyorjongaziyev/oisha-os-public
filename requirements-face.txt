@@ -1,0 +1,5 @@
+# Ixtiyoriy: davomatda yuzni tasdiqlash (ATTENDANCE_FACE_REQUIRED=1). Asosiy requirements.txt ga kirmaydi.
+insightface>=0.7.3
+onnxruntime>=1.32.0
+opencv-python-headless>=5.1.0.95
+numpy>=2.5.5

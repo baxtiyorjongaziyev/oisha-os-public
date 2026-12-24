@@ -1,0 +1,20 @@
+[Unit]
+Description=Oisha full historical CRM to Drive reconciliation with Telegram report
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+# No Google consent = no CRM or Drive mutation.
+ExecCondition=/usr/bin/test -r /home/deploy/oisha-os/data/gdrive_oauth_token.json
+ExecStart=/usr/bin/flock -n /run/lock/oisha-crm-drive.lock /home/deploy/oisha-os/venv/bin/python scripts/safe_crm_drive_sync.py --all-existing --stage-existing --auto-delete-verified --telegram-report
+TimeoutStartSec=7200
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/home/deploy/oisha-os/data/shared
+ReadWritePaths=/run/lock

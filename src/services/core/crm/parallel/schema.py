@@ -1,0 +1,73 @@
+"""Validated amoCRM mirror and edit contracts."""
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class RemoteLead(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: int = Field(gt=0, strict=True)
+    name: str
+    updated_at: int = Field(ge=0)
+    pipeline_id: int = Field(gt=0)
+    status_id: int = Field(gt=0)
+    responsible_user_id: int = Field(gt=0)
+    price: int | None = Field(default=None, ge=0)
+    is_deleted: bool = False
+
+
+class NewTask(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    text: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+    complete_till: int = Field(gt=0)
+
+
+class LeadPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: str | None = Field(default=None, min_length=1, max_length=256)
+    status_id: int | None = Field(default=None, gt=0)
+
+    responsible_user_id: int | None = Field(default=None, gt=0)
+    note: str | None = Field(default=None, min_length=1, max_length=5000, pattern=r"\S")
+    task: NewTask | None = None
+
+    @model_validator(mode="after")
+    def nonempty(self):
+        if not self.model_fields_set or any(
+            getattr(self, key) is None for key in self.model_fields_set
+        ):
+            raise ValueError("At least one non-null change is required")
+        if (self.note or self.task) and len(self.model_fields_set) != 1:
+            raise ValueError("Send one activity per request")
+        if self.name is not None and not self.name.strip():
+            raise ValueError("Name cannot be blank")
+        return self
+
+
+class EditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_id: UUID
+    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    patch: LeadPatch
+
+
+def revision(lead: dict[str, Any]) -> str:
+    return hashlib.sha256(
+        json.dumps(lead, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def baseline(lead: dict[str, Any]) -> dict[str, Any]:
+    from ..seller_field import lead_seller_enum
+    # Several sellers share one responsible_user_id. Changes can share a timestamp.
+    fields = ("name", "status_id", "pipeline_id", "responsible_user_id", "updated_at")
+    return {**{key: lead.get(key) for key in fields}, "seller_enum": lead_seller_enum(lead)}
+
+
+def matches(lead: dict, patch: dict) -> bool:
+    return all(lead.get(key) == value for key, value in patch.items())

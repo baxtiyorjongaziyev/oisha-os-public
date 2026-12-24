@@ -1,0 +1,9 @@
+[Unit]
+Description=Oisha CRM: amoCRM nusxasi hisoboti har kuni 08:30 Toshkent
+
+[Timer]
+OnCalendar=*-*-* 08:30:00 Asia/Tashkent
+Persistent=false
+
+[Install]
+WantedBy=timers.target

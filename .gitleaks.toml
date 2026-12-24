@@ -1,0 +1,21 @@
+# gitleaks configuration. History starts clean, so there is no commit allowlist.
+# Never put a real key here to silence an alert: rotate it and remove it instead.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "telethon-session-string"
+description = "Telethon/Telegram StringSession"
+regex = '''\b1[A-Za-z0-9_-]{340,370}\b'''
+tags = ["telegram", "session"]
+
+[allowlist]
+description = "Non-secret identifiers and test fixtures"
+regexes = [
+  # Airtable base/table/record IDs appear in Airtable URLs; they are not credentials.
+  '''app8xoyx1XCumYFXV''',
+  '''^rec[A-Za-z0-9]{14}$''',
+  '''^tbl[A-Za-z0-9]{14}$''',
+  # HS256 test fixture (needs at least 32 bytes).
+  '''permission-test-secret-with-at-least-32-bytes''',
+]

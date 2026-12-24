@@ -1,0 +1,34 @@
+[Unit]
+Description=Oisha internal maintenance proposal
+ConditionPathExists=/etc/credstore.encrypted/oisha-opencode-go
+
+[Service]
+User=oisha-go
+Group=oisha-go
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+LoadCredentialEncrypted=opencode-go:/etc/credstore.encrypted/oisha-opencode-go
+ExecStart=/usr/bin/python3 -I -B /opt/oisha-go/worker.py
+StateDirectory=oisha-go
+StateDirectoryMode=0700
+UMask=0077
+RuntimeMaxSec=70
+TimeoutStopSec=3
+MemoryMax=192M
+TasksMax=16
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitCORE=0

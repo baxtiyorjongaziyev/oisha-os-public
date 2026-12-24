@@ -1,0 +1,27 @@
+[Unit]
+Description=Hermes Agent Telegram Gateway (Amina AI)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=hermes
+Group=hermes
+WorkingDirectory=/home/hermes/.hermes
+Environment=HOME=/home/hermes
+Environment=USER=hermes
+Environment=LOGNAME=hermes
+Environment=PATH=/home/hermes/hermes-agent/venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=VIRTUAL_ENV=/home/hermes/hermes-agent/venv
+Environment=HERMES_HOME=/home/hermes/.hermes
+EnvironmentFile=-/home/hermes/.hermes/.env
+ExecStart=/home/hermes/hermes-agent/venv/bin/python -m hermes_cli.main gateway run
+Restart=always
+RestartSec=10
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

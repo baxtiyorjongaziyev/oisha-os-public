@@ -1,0 +1,28 @@
+[Unit]
+# Hech qachon "start-limit-hit" holatida o'lib qolmasin.
+StartLimitIntervalSec=0
+Description=Oisha approval-gated Telegram MCP gateway
+After=network-online.target telegram-mcp-upstream.service
+Wants=telegram-mcp-upstream.service
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+Environment=TELEGRAM_MCP_GATEWAY_HOST=127.0.0.1
+Environment=TELEGRAM_MCP_GATEWAY_PORT=8766
+Environment=TELEGRAM_MCP_UPSTREAM_URL=http://127.0.0.1:8765/mcp
+ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/run_telegram_mcp_gateway.py
+# Type=simple starts before bind. Wait for the loopback listener without opening an MCP session.
+ExecStartPost=/usr/bin/timeout 30s /bin/bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/8766) 2>/dev/null; do sleep 1; done'
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/deploy/oisha-os/data
+
+[Install]
+WantedBy=multi-user.target

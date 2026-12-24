@@ -1,0 +1,17 @@
+[Unit]
+Description=Oisha project SLA monitor
+After=network-online.target oisha.service
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+ExecStart=/home/deploy/oisha-os/venv/bin/python -m scripts.project_sla
+TimeoutStartSec=240
+UMask=0077
+ExecStartPre=/usr/bin/mkdir -p /home/deploy/.local/state/oisha-sla
+Restart=on-failure
+RestartSec=120
+NoNewPrivileges=yes
+PrivateTmp=yes
+Environment=PYTHONDONTWRITEBYTECODE=1

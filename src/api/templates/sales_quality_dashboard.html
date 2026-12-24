@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oisha-OS — Savdo Sifati, Reyting va AI Chat</title>
+<style>
+  :root {
+    --bg: #060b16; --panel: #0d1526; --panel-soft: #111c33; --line: #1b2740;
+    --text: #e8eefc; --muted: #8ba0c4; --accent: #2f6bff;
+    --good: #22c55e; --warn: #f59e0b; --bad: #ef4444;
+  }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: 12px; padding: 14px 24px; background: #091020; border-bottom: 1px solid var(--line);
+            position: sticky; top: 0; z-index: 20; }
+  .brand { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+  .brand span { color: var(--accent); margin-right: 6px; }
+  .nav-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill-toggle { display: inline-flex; background: var(--panel); border: 1px solid var(--line);
+                 border-radius: 9px; padding: 3px; gap: 3px; }
+  .pill-btn { background: transparent; color: var(--muted); border: 0; padding: 6px 13px;
+              border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .pill-btn.active { background: var(--accent); color: #fff; }
+  select.ctrl-select, .csv-btn, .mini-btn {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 600;
+    text-decoration: none; cursor: pointer;
+  }
+  .csv-btn:hover, .mini-btn:hover { border-color: var(--accent); color: #fff; }
+  .mini-btn { margin-left: 8px; padding: 4px 9px; font-size: 12px; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 24px; }
+  .view-pane { display: none; }
+  .view-pane.active { display: block; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin-bottom: 18px; font-size: 13px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); margin-bottom: 22px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 20px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; }
+  .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .big { font-size: 32px; font-weight: 800; line-height: 1.1; }
+  .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row span:last-child { font-weight: 600; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 8px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .empty { color: var(--muted); padding: 28px; text-align: center; }
+
+  /* Leaderboard Table */
+  .lb-table { width: 100%; border-collapse: collapse; }
+  .lb-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+                 color: var(--muted); padding: 10px; border-bottom: 1px solid var(--line); }
+  .lb-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .lb-row:hover { background: rgba(47, 107, 255, 0.05); }
+  .mgr-inline { display: flex; align-items: center; gap: 10px; }
+  .mgr-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff;
+                display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+  .mgr-name { font-weight: 700; }
+  .num-strong { font-weight: 800; font-size: 15px; }
+  .qual-cell { display: flex; align-items: center; gap: 10px; }
+  .qual-track { width: 80px; height: 7px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .qual-fill { height: 100%; border-radius: 4px; }
+  .bar-good { background: var(--good); }
+  .bar-mid { background: var(--warn); }
+  .bar-bad { background: var(--bad); }
+  .qual-num { font-weight: 700; font-size: 13px; }
+  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill-good { background: rgba(34,197,94,.14); color: var(--good); }
+  .pill-warn { background: rgba(245,158,11,.15); color: var(--warn); }
+  .pill-bad { background: rgba(239,68,68,.16); color: var(--bad); }
+  .pill-muted { background: rgba(139,160,196,.12); color: var(--muted); }
+
+  /* Checklist */
+  .chk-cols { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .chk-box { background: var(--panel-soft); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .chk-good-h { margin: 0 0 10px; font-size: 14px; color: var(--good); }
+  .chk-bad-h { margin: 0 0 10px; font-size: 14px; color: #fca5a5; }
+  .chk-item { padding: 10px 0; border-top: 1px solid var(--line); }
+  .chk-item:first-of-type { border-top: 0; }
+  .chk-item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .chk-desc { font-size: 13px; color: var(--muted); }
+
+  /* Manager Radar Cards */
+  .mgr-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  .mgr-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .mgr-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .mgr-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-bottom: 12px; }
+  .mgr-stat b { display: block; font-size: 18px; }
+  .mgr-stat span { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .radar-wrap { display: flex; justify-content: center; margin: 6px 0; }
+  .audio-link { display: inline-block; margin-top: 8px; padding: 7px 12px; border-radius: 8px;
+                background: rgba(47,107,255,.14); border: 1px solid rgba(47,107,255,.35);
+                color: var(--accent); text-decoration: none; font-size: 13px; font-weight: 600; }
+
+  /* AI Sales Chat */
+  .chat-shell { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+                display: flex; flex-direction: column; min-height: 560px; overflow: hidden; }
+  .chat-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px;
+              border-bottom: 1px solid var(--line); background: var(--panel-soft); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  .chip { background: rgba(47,107,255,.1); border: 1px solid rgba(47,107,255,.3); color: #bcd3ff;
+          border-radius: 999px; padding: 5px 12px; font-size: 12px; cursor: pointer; }
+  .chip:hover { background: rgba(47,107,255,.22); color: #fff; }
+  .chat-stream { flex: 1; padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; max-height: 520px; }
+  .chat-user { align-self: flex-end; background: var(--accent); color: #fff; padding: 10px 15px;
+               border-radius: 12px 12px 2px 12px; font-weight: 600; max-width: 78%; }
+  .chat-assistant { align-self: flex-start; background: var(--panel-soft); border: 1px solid var(--line);
+                    padding: 14px 18px; border-radius: 12px 12px 12px 2px; max-width: 88%; }
+  .chat-actions { margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+  .chat-actions summary { cursor: pointer; font-weight: 600; color: #93c5fd; }
+  .chat-actions-list { margin: 6px 0 0; padding-left: 18px; }
+  .chat-line { margin: 6px 0; line-height: 1.55; }
+  .chat-bar { display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--line); background: #091020; }
+  .chat-input { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+                color: var(--text); padding: 10px 14px; font-size: 14px; }
+  .chat-input:focus { outline: none; border-color: var(--accent); }
+  .mic-btn.recording { border-color: var(--bad); color: var(--bad); }
+</style>
+</head>
+<body data-conversion-endpoint="/api/sales-quality/conversion-overview">
+
+<header class="topbar">
+  <div class="brand"><span>OISHA-OS</span> Jon Branding Sotuv Analitikasi</div>
+  <div class="nav-group">
+    <div class="pill-toggle">
+      <button type="button" class="pill-btn active" data-view-btn="view-dashboard">📊 Reyting va Sifat</button>
+      <button type="button" class="pill-btn" data-view-btn="view-chat">💬 AI Sotuv Chat</button>
+    </div>
+    <select id="daysSelect" class="ctrl-select" aria-label="Davr">
+      <option value="7">Oxirgi 7 kun</option>
+      <option value="30" selected>Oxirgi 30 kun</option>
+      <option value="90">Oxirgi 90 kun</option>
+    </select>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="view-dashboard" class="view-pane active">
+    <h1>Kim sotyapti, kim faqat gaplashyapti</h1>
+    <div class="sub" id="leaderboardMeta">Sotuv, lid konversiyasi, suhbat sifati va davomiylik har soatda yangilanadi</div>
+
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <b style="font-size:16px">Menejerlar reytingi</b>
+          <div class="note" style="margin-top:2px">Yopilgan savdolar va suhbat sifati kesimida real koʻrsatkichlar</div>
+        </div>
+        <div class="nav-group">
+          <div class="pill-toggle">
+            <button type="button" class="pill-btn active" data-sort-btn="natija">Natija</button>
+            <button type="button" class="pill-btn" data-sort-btn="sifat">Sifat</button>
+          </div>
+          <a id="csvExportBtn" class="csv-btn" href="/api/sales-quality/leaderboard.csv?days=30&amp;sort_by=natija">↓ CSV</a>
+        </div>
+      </div>
+      <div id="leaderboardApp"><div class="empty">Yuklanmoqda…</div></div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <b id="checklistTitle" style="font-size:16px">Jon Branding Mikro-Mezonlar Tahlili (%): Jamoa</b>
+        <button type="button" id="resetTeamChecklistBtn" class="mini-btn">Butun jamoa</button>
+      </div>
+      <div id="checklistApp"><div class="empty">Yuklanmoqda…</div></div>
+    </div>
+
+    <h1 style="margin-top:28px">Umumiy konversiya koʻrsatkichlari</h1>
+    <div class="sub">Real qoʻngʻiroqlar va tushum dinamikasi</div>
+    <div id="overviewApp"><div class="empty">Yuklanmoqda…</div></div>
+
+    <h1 style="margin-top:28px">Sotuvchilar boʻyicha radar kartochkalar</h1>
+    <div class="sub">7 mezon boʻyicha individual profil</div>
+    <div id="mgrCardsApp"><div class="empty">Yuklanmoqda…</div></div>
+  </section>
+
+  <section id="view-chat" class="view-pane">
+    <div class="chat-shell">
+      <div class="chat-top">
+        <div>
+          <b style="font-size:16px">Oisha AI Sotuv Tahlilchisi</b>
+          <div class="note" style="margin-top:2px">Real call_analyses bazasi ustida tool-calling suhbat (uydirma raqamsiz)</div>
+        </div>
+        <button type="button" id="newChatBtn" class="mini-btn">+ Yangi suhbat</button>
+      </div>
+      <div class="chips">
+        <button type="button" class="chip" data-prompt-chip="Oʻtgan oyni eng yaxshi sotuvchisi kim?">Oʻtgan oyni eng yaxshi sotuvchisi kim?</button>
+        <button type="button" class="chip" data-prompt-chip="Kim faqat gaplashyapti, lekin sotmayapti?">Kim faqat gaplashyapti, lekin sotmayapti?</button>
+        <button type="button" class="chip" data-prompt-chip="Jamoaning kuchli va kuchsiz skript tomonlari qanday?">Jamoaning kuchli va kuchsiz tomonlari</button>
+      </div>
+      <div id="chatStream" class="chat-stream">
+        <div class="chat-assistant">
+          <p class="chat-line">Savolingizni yozing yoki mikrofon orqali soʻrang. Har bir javob bazadagi real qoʻngʻiroq tahlillaridan hisoblanadi.</p>
+        </div>
+      </div>
+      <div id="chatStatus" class="note" style="padding:0 18px 8px"></div>
+      <div class="chat-bar">
+        <label for="chatQuestionInput" class="sr-only">Savolingiz</label>
+        <input id="chatQuestionInput" type="text" class="chat-input" placeholder="Xabar yozing... (masalan: Eng yaxshi sotuvchining kuchsiz tomonlari nima?)">
+        <button type="button" id="chatMicBtn" class="mini-btn mic-btn" title="Ovozli soʻrash">🎙️</button>
+        <button type="button" id="chatSendBtn" class="pill-btn active">↵ Yuborish</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="/static/sales_quality_render.js" defer></script>
+<script src="/static/sales_quality_app.js" defer></script>
+</body>
+</html>

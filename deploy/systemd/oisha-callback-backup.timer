@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Oisha website callback backups every 15 minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00 UTC
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

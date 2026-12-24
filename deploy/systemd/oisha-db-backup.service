@@ -1,0 +1,22 @@
+[Unit]
+Description=Oisha daily database snapshot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+Environment=OISHA_DB_BACKUP_DIR=/home/deploy/oisha-backups/db
+ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/db_backup.py
+TimeoutStartSec=3600
+Nice=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# Read-only SQLite connections can require WAL sidecars for an idle database.
+ReadWritePaths=/home/deploy/oisha-backups -/home/deploy/oisha-os/data/shared
+ReadOnlyPaths=-/home/deploy/oisha-os/data/shared/main.sqlite

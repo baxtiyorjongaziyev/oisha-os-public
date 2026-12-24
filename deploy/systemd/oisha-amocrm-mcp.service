@@ -1,0 +1,27 @@
+[Unit]
+# Hech qachon "start-limit-hit" holatida o'lib qolmasin.
+StartLimitIntervalSec=0
+Description=Oisha amoCRM MCP server (streamable HTTP, bearer auth)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+Environment=AMOCRM_MCP_HOST=127.0.0.1
+Environment=AMOCRM_MCP_PORT=8799
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/run_amocrm_mcp.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# Token refresh writes data/amocrm_token.json (shared refresh lock lives there too).
+ReadWritePaths=/home/deploy/oisha-os/data
+
+[Install]
+WantedBy=multi-user.target

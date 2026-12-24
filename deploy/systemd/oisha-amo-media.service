@@ -1,0 +1,14 @@
+[Unit]
+Description=Verified amoCRM document and media offload
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+Environment=PYTHONPATH=/home/deploy/oisha-os
+ExecStart=/usr/bin/flock -w 120 /run/lock/oisha-crm-drive.lock /home/deploy/oisha-os/venv/bin/python /home/deploy/amo-media-v1/amo_media_offload.py --apply --limit 250
+TimeoutStartSec=5400
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

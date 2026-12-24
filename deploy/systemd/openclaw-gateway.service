@@ -1,0 +1,21 @@
+[Unit]
+Description=OpenClaw Gateway Service (Mr.Jon AI)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/home/deploy/.openclaw
+Environment=NODE_ENV=production
+Environment=PATH=/usr/bin:/usr/local/bin:/bin
+EnvironmentFile=-/home/deploy/.openclaw/.env
+ExecStart=/usr/bin/openclaw gateway run --port 18789 --bind loopback
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target

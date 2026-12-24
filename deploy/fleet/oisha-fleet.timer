@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh private bot telemetry every five minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+AccuracySec=20s
+
+[Install]
+WantedBy=timers.target

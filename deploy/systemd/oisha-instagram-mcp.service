@@ -1,0 +1,27 @@
+[Unit]
+# Hech qachon "start-limit-hit" holatida o'lib qolmasin.
+StartLimitIntervalSec=0
+Description=Oisha Instagram connector for claude.ai (OAuth, read only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+Environment=INSTAGRAM_MCP_HOST=127.0.0.1
+Environment=INSTAGRAM_MCP_PORT=8795
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/run_instagram_mcp.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# OAuth grants (data/instagram_mcp_oauth.sqlite).
+ReadWritePaths=/home/deploy/oisha-os/data
+
+[Install]
+WantedBy=multi-user.target

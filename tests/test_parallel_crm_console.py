@@ -1,0 +1,261 @@
+"""Run the actual CRM scripts in page order with a synthetic DOM and no network."""
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SETUP = r"""
+const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm");
+const html = fs.readFileSync("parallel_crm.html", "utf8");
+function element() {
+    return {value:"", parentElement:{}, children:[], addEventListener(){}, setAttribute(){},
+            append(...args){this.children.push(...args)}, replaceChildren(...args){this.children=args}};
+}
+const nodes = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],element()]));
+const document = {body:element(),getElementById:id=>nodes.get(id), createElement:element};
+let poll, requests = 0, state = "unavailable", redirect;
+const context = vm.createContext({
+    document, location:{replace:path=>{redirect=path}}, clearTimeout, Option:function(){}, setInterval:fn=>{poll=fn},
+    fetch: async path => {
+        assert.ok(path.startsWith("/api/crm/parallel/snapshot?"));
+        requests++;
+        if(requests===5)return {ok:false,status:403,json:async()=>({})};
+        const now = Math.floor(Date.now()/1000);
+        return {ok:true, json:async()=>({
+            enabled:true, writeback:true, leads_fresh:true, leads_checked_at:now,
+            sync:{state,checked_at:now}, pipelines:[], operations:[], users:[],
+            sales_assignment_gaps:0, sales_unmapped:1,
+            followup:requests===3 ? {checked_at:now,selected:"all",items:{1:{state:"day",due_at:now-86400}},
+                counts:{day:1,late:0,none:0,unknown:0,planned:0}} : null,
+            leads:[{id:1, name:"Synthetic", status_id:2, pipeline_id:3, seller:"Synthetic",
+                    assignment_status:path.includes("sales_access=true")?"unmapped":"absent"}],
+            loaded_total:1, limit:200
+        })};
+    }
+});
+"""
+BOOT = r"""
+for (const [,file] of html.matchAll(/<script src="\/api\/crm\/parallel\/assets\/([\w.]+)"/g)) {
+    vm.runInContext(fs.readFileSync(file,"utf8"),context,{filename:file});
+}
+"""
+SCRIPT = SETUP + BOOT + r"""
+setImmediate(()=>{
+    assert.equal(requests,1);
+    assert.equal(nodes.get("error").textContent,"");
+    assert.ok(nodes.get("board").children[0].children.some(x=>x.className==="lead-card"));
+    assert.equal(nodes.get("sales-gaps").hidden,false);
+    const column=()=>nodes.get("board").children[0];
+    const card=()=>column().children.find(x=>x.className==="lead-card");
+    const label=()=>card().children.find(x=>x.className==="card-meta").children[0].textContent;
+    const share=column().children.find(x=>x.className==="stage-share");
+    assert.equal(share.value,1);
+    assert.equal(share.max,1);
+    assert.equal(card().children.some(x=>x.className==="amount"),false);
+    assert.equal(card().children.some(x=>x.className?.startsWith("task-deadline")),false);
+    assert.equal(label(),"Sotuvchi belgilanmagan");
+    assert.equal(nodes.get("notice").className,"warn");
+    assert.match(nodes.get("notice").textContent,/Sinxronlash tugamadi/);
+    assert.equal(vm.runInContext("typeof reasons.quiet_hours_deferred",context),"string");
+    assert.equal(vm.runInContext("typeof reasons.remote_read_unavailable",context),"string");
+    state="ready";
+    poll();
+    setImmediate(()=>{
+        assert.equal(requests,2);
+        assert.equal(nodes.get("error").textContent,"");
+        assert.equal(nodes.get("notice").className,"");
+        nodes.get("sales-gaps").onclick();
+        setImmediate(()=>{
+            assert.equal(requests,3);
+            assert.equal(nodes.get("error").textContent,"");
+            assert.match(label(),/Faol akkauntga mosligi tasdiqlanmadi/);
+            assert.equal(nodes.get("seller").disabled,true);
+            assert.equal(nodes.get("task-filters").hidden,false);
+            assert.match(nodes.get("task-filters").children[1].textContent,/24 soat kechikkan/);
+            const badge=()=>card().children.find(x=>x.className?.startsWith("task-deadline"));
+            assert.match(badge().className,/task-day/);
+            nodes.get("task-filters").children[1].onclick();
+            setImmediate(()=>{
+                assert.equal(requests,4);
+                assert.equal(nodes.get("task-filters").hidden,true);
+                assert.equal(badge(),undefined);
+                assert.equal(nodes.get("task-filters").children.length,0);
+                document.body.append("synthetic cached data");
+                poll();
+                setImmediate(()=>{
+                    assert.equal(redirect,"/api/crm/parallel/console");
+                    assert.equal(document.body.children.length,0);
+                    assert.equal(vm.runInContext("data",context),null);
+                });
+                assert.equal(nodes.get("error").textContent,"");
+            });
+        });
+    });
+});
+"""
+
+
+def test_console_boots_and_recovers_without_reloading():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node runtime unavailable")
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    subprocess.run([node, "-"], input=SCRIPT, text=True, cwd=templates, timeout=10, check=True)
+
+
+def test_read_block_does_not_offer_an_unchecked_duplicate_override():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node runtime unavailable")
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    script = SETUP + r"""
+context.fetch=async path=>{
+    requests++;
+    return {ok:false,status:503,headers:{get:()=>"blocked"},json:async()=>({detail:"Synthetic read hold"})};
+};
+context.setInterval=(fn,ms)=>assert.equal(ms,60000);
+""" + BOOT + r"""
+setImmediate(async()=>{
+    assert.equal(nodes.get("error").textContent,"Synthetic read hold");
+    assert.match(nodes.get("notice").textContent,/Bitimlarni yuklab/);
+    nodes.get("intake").open=true;
+    await vm.runInContext("submitLead({},intakeRevision,false)",context);
+    assert.equal(nodes.get("intake-status").textContent,"Synthetic read hold");
+    assert.equal(nodes.get("intake-status").children.length,0);
+    assert.equal(requests,2);
+});
+"""
+    subprocess.run([node, "-"], input=script, text=True, cwd=templates, timeout=10, check=True)
+
+
+def test_console_requires_deliberate_choice_for_visible_website_request():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node runtime unavailable")
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    script = SETUP + BOOT + r"""
+setImmediate(async()=>{
+    const baseline = context.fetch, sent = [], notice = "Synthetic website request";
+    context.fetch = async (path,options)=>{
+        if(path.endsWith("/phone-check"))
+            return {ok:true,json:async()=>({matched:true,website_match:true,contact_match:false,warning:notice})};
+        if(path.endsWith("/leads")){
+            sent.push(JSON.parse(options.body));
+            return {ok:true,json:async()=>({lead_id:77})};
+        }
+        return baseline(path);
+    };
+    nodes.get("intake").open=true;
+    nodes.get("intake").close=()=>{nodes.get("intake").open=false};
+    nodes.get("intake-form").reset=()=>{};
+    nodes.get("lead-name").value="Synthetic";
+    nodes.get("lead-phone").value="+998900000000";
+    const submit=()=>nodes.get("intake-form").onsubmit({preventDefault(){}});
+    const status=nodes.get("intake-status");
+    await submit();
+    assert.equal(status.textContent.trim(),notice);
+    assert.equal(sent.length,0);
+    const stale=status.children.at(-1);
+    nodes.get("lead-phone").value="+998900000001";
+    nodes.get("intake-form").oninput();
+    await stale.onclick();
+    assert.equal(sent.length,0);
+    await submit();
+    await status.children.at(-1).onclick();
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].phone,"+998900000001");
+    assert.equal(sent[0].confirm_separate,true);
+});
+"""
+    subprocess.run([node, "-"], input=script, text=True, cwd=templates, timeout=10, check=True)
+
+
+def test_simple_crm_uses_website_warning_and_does_not_send_on_cancel():
+    import json
+
+    from src.api.routes.simple_crm import _PAGE
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node runtime unavailable")
+    source = _PAGE.split("<script>", 1)[1].split("</script>", 1)[0]
+    script = r"""
+const assert=require("node:assert/strict"),vm=require("node:vm");
+let accept=false, submit;
+const nodes={},sent=[],warnings=[];
+const document={
+    querySelectorAll:()=>[],
+    getElementById:id=>nodes[id]??={value:"",open:true,style:{},replaceChildren(){},close(){},reset(){},
+        addEventListener:(event,fn)=>{if(event==="submit")submit=fn}}
+};
+const context=vm.createContext({document,setTimeout(){},
+    window:{confirm:message=>{warnings.push(message);return accept}},
+    fetch:async (path,options)=>{
+        const result=path.endsWith("/phone-check")?{matched:true,website_match:true,warning:"Synthetic website"}:{columns:[]};
+        if(path==="/api/simple-crm/leads")sent.push(JSON.parse(options.body));
+        return {ok:true,json:async()=>result};
+    }});
+vm.runInContext(""" + json.dumps(source) + r""",context);
+setImmediate(async()=>{
+    document.getElementById("p").value="+998900000000";
+    document.getElementById("n").value="Synthetic";
+    const act=()=>new Promise(resolve=>{submit({preventDefault(){}});setImmediate(resolve)});
+    await act();
+    assert.equal(sent.length,0);
+    assert.equal(warnings.length,1);
+    assert.ok(warnings[0].startsWith("Synthetic website "));
+    accept=true;
+    await act();
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].confirm_separate,true);
+});
+"""
+    subprocess.run([node, "-"], input=script, text=True, timeout=10, check=True)
+
+def test_visual_board_metrics_match_only_filtered_visible_leads():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node runtime unavailable")
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    script = SETUP + BOOT + r"""
+setImmediate(()=>{
+    vm.runInContext(`
+        data={...data,can_manage:true,seller_view:false,account:{currency:"UZS"},
+           pipelines:[{id:3,name:"Synthetic",_embedded:{statuses:[{id:2,name:"First"},{id:4,name:"Second"}]}}],
+           leads:[{id:1,name:"A One",price:1000,seller:"A",status_id:2,pipeline_id:3,assignment_status:"assigned"},
+           {id:2,name:"Unassigned",price:null,status_id:4,pipeline_id:3,assignment_status:"absent"},
+           {id:3,name:"B Two",price:"2500",seller:"B",status_id:2,pipeline_id:3,assignment_status:"assigned"},
+           {id:4,name:"Deleted",price:9999,status_id:2,pipeline_id:3,is_deleted:true,assignment_status:"absent"}],
+           loaded_total:100
+        };
+        renderBoard();
+    `,context);
+    const find=id=>nodes.get(id);
+    assert.equal(find("metric-visible").textContent,"3");
+    assert.match(find("metric-amount").textContent,/3[\s\u00a0\u202f]?500 UZS/);
+    assert.match(find("metric-amount-note").textContent,/2 ta bitim/);
+    assert.equal(find("metric-assignment").textContent,"1");
+    assert.equal(find("metric-assignment-card").hidden,false);
+    const first=find("board").children[0], stage=first.children.find(x=>x.className==="stage-amount");
+    assert.match(stage.textContent,/3[\s\u00a0\u202f]?500 UZS/);
+    const card=first.children.find(x=>x.className==="lead-card");
+    assert.equal(card.children[0].children[0].textContent,"AO");
+    assert.equal(card.children[0].children[1].textContent,"A One");
+    find("seller").value="B";
+    vm.runInContext("renderBoard()",context);
+    assert.equal(find("metric-visible").textContent,"1");
+    assert.match(find("metric-amount").textContent,/2[\s\u00a0\u202f]?500 UZS/);
+    assert.equal(find("metric-assignment").textContent,"0");
+    vm.runInContext("data.can_manage=false; data.seller_view=true; data.account={}; renderBoard()",context);
+    assert.equal(find("metric-assignment-card").hidden,true);
+    assert.equal(find("metric-amount").textContent,"—");
+    assert.match(find("metric-amount-note").textContent,/Valyuta/);
+    find("seller").value="Other";
+    vm.runInContext("renderBoard()",context);
+    assert.equal(find("metric-visible").textContent,"0");
+    assert.equal(find("metric-amount").textContent,"—");
+});
+"""
+    subprocess.run([node, "-"], input=script, text=True, cwd=templates, timeout=10, check=True)
+

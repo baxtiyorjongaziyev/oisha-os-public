@@ -1,0 +1,24 @@
+[Unit]
+Description=Private Moizvonki call inbox
+After=local-fs.target
+
+[Service]
+DynamicUser=yes
+Group=www-data
+RuntimeDirectory=oisha-calls
+RuntimeDirectoryMode=0750
+StateDirectory=oisha-calls
+StateDirectoryMode=0700
+LoadCredential=hook:/etc/oisha-calls/hook
+ExecStart=/usr/bin/python3 -I /opt/oisha-calls/inbox.py
+Restart=on-failure
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

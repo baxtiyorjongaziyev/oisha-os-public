@@ -1,0 +1,17 @@
+oisha.jonbranding.uz {
+    @public path /healthz /healthz/ /readyz /readyz/
+    handle @public {
+        reverse_proxy 127.0.0.1:8080
+    }
+    @nextjs_bff path /api/oisha/sales-chat /api/oisha/sales-quality /api/oisha/sales-quality/* /api/oisha/crm-reports /api/oisha/dashboard-overview /api/oisha/weak-stages /api/oisha/training-advice /api/oisha/feedback
+    handle @nextjs_bff {
+        reverse_proxy 127.0.0.1:3000
+    }
+    @api path /api/* /webhook/* /docs /openapi.json /static/* /dashboard/* /mcp/* /telegram-mcp-* /oauth2/*
+    handle @api {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3000
+    }
+}

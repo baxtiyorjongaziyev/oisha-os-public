@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Menga biriktirilgan soʻrovlar · Oisha CRM</title>
+  <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_callbacks.css">
+  <script src="/api/crm/parallel/assets/parallel_callbacks.js" defer></script>
+</head>
+<body>
+  <main>
+    <nav><a href="/api/crm/parallel/console">← Sotuv doskasi</a><span>Oisha CRM</span></nav>
+    <header>
+      <div>
+        <p class="overline">Saytdan qoʻngʻiroq soʻrovlari</p>
+        <h1>Menga biriktirilgan soʻrovlar</h1>
+      </div>
+      <a class="reload" href="?page=1">Yangilash</a>
+    </header>
+    {% if requests and requests["items"] %}
+    <p>Qoʻngʻiroqdan keyin natijani belgilang. Qaydingiz rahbarga koʻrinadi. Bu yerda xabar yuborilmaydi va avtomatik vazifa ochilmaydi.</p>
+    <div class="comparison">
+      <button id="compare-requests" type="button" data-check="{{ compare_key }}" data-page="{{ page }}">CRM bilan solishtirish</button>
+      <p>Faqat sizga biriktirilgan ochiq bitimlar tekshiriladi. Raqam mos kelsa, mijozni alohida tekshiring.</p>
+      <span id="compare-status" role="status"></span>
+    </div>
+    <section aria-label="Qoʻngʻiroq soʻrovlari">
+      <div class="row columns"><span>Mijoz</span><span>Kelgan vaqti (Toshkent)</span><span>Sizning qaydingiz</span></div>
+      {% for item in requests["items"] %}
+      <article class="row">
+        <div><strong><bdi>{{ item.name or "Ism kiritilmagan" }}</bdi></strong><span>{{ item.phone }}</span>
+          <span class="overlap" data-overlap></span>
+        </div>
+        <div>{{ item.time }}</div>
+        <div class="handoff" data-reference="{{ item.reference }}" data-revision="{{ item.revision }}">
+          {% if item.result %}
+            <strong>{{ item.result.label }}</strong><span>Qayd vaqti · {{ item.result.time }}</span>
+          {% endif %}
+          <select aria-label="Qoʻngʻiroq natijasi">
+            <option value="">{% if item.result %}Natijani oʻzgartiring{% else %}Natijani tanlang{% endif %}</option>
+            {% for code, label in labels.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+          </select>
+          <button type="button" data-outcome>Natijani saqlash</button>
+          <span role="status"></span>
+        </div>
+      </article>
+      {% endfor %}
+    </section>
+    {% else %}
+    <p class="empty">Bu sahifada sizga biriktirilgan soʻrovlar hozircha koʻrinmayapti.</p>
+    {% endif %}
+    {% if page > 1 %}<a class="next" href="?page={{ page - 1 }}">← Yangiroq soʻrovlar</a>{% endif %}
+    {% if requests and requests.more %}<a class="next" href="?page={{ page + 1 }}">Avvalgi soʻrovlar →</a>{% endif %}
+  </main>
+</body>
+</html>

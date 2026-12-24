@@ -1,0 +1,9 @@
+[Unit]
+Description=Oisha: baza zaxirasi har kecha 03:30 Toshkent
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Tashkent
+Persistent=true
+
+[Install]
+WantedBy=timers.target

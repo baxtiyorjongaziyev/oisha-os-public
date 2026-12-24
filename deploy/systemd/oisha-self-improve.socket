@@ -1,0 +1,14 @@
+[Unit]
+Description=Oisha internal maintenance topics only
+ConditionPathExists=/etc/credstore.encrypted/oisha-opencode-go
+
+[Socket]
+ListenStream=/run/oisha-self-improve.sock
+SocketMode=0600
+SocketUser=deploy
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,172 @@
+"""15 kun aloqasiz lidlar: avval egasi-sotuvchiga eslatma, keyin guruhga "kim oladi?".
+
+Qoida (egasi, 2026-12-16): lid bilan 15 kun hech kim bogʻlanmagan boʻlsa, Oisha lidning
+egasi-sotuvchisiga («Sotuvchi» maydoni) eslatadi. Eslatmadan keyin ham qoʻngʻiroq qilinmasa,
+lid guruhga "kim oladi?" deb oʻrtaga tashlanadi. Birinchi gaplashgan sotuvchiga lid
+``seller_ownership`` (15 kun qoidasi) orqali oʻzi oʻtadi.
+
+Holat amoCRM izohlarida saqlanadi (sotuvchilar ham koʻradi):
+- ``Oisha: 15 kun eslatma`` - sotuvchiga eslatildi;
+- ``Oisha: kim oladi`` - guruhga tashlandi.
+
+Kuniga bir marta (soatlik hisobotning ertalabki ishida) ishlaydi. Har sotuvchiga kuniga
+``STALE_REMIND_LIMIT`` tadan (standart 10) eng eski lid eslatiladi, qolgani keyingi kunlarga.
+``SELLER_OWNERSHIP_MODE=report`` boʻlsa izoh yozilmaydi, faqat roʻyxat chiqadi.
+«Tinch qoʻyilsin» belgili lidlar (``quiet_tag``) oʻtkazib yuboriladi.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from src.services.call_analytics.sales_control import (
+    PIPELINE_ID, UNASSIGNED, _base_url, _get_paged, _int, is_real_lead, read_access_token, seller_slug,
+)
+from src.services.call_analytics.seller_ownership import (
+    CLOSED_STATUSES, CONTACT_TYPES, DAY, OWNERSHIP_DAYS, _is_contact, ownership_mode,
+)
+from src.services.core.crm.quiet_tag import is_quiet_lead
+
+logger = logging.getLogger(__name__)
+
+REMIND_PREFIX = "Oisha: 15 kun eslatma"
+OFFER_PREFIX = "Oisha: kim oladi"
+GRACE_SEC = 20 * 3600  # eslatmadan keyin shuncha vaqt ichida qoʻngʻiroq boʻlmasa - guruhga
+
+
+def remind_limit() -> int:
+    try:
+        return max(1, int(os.environ.get("STALE_REMIND_LIMIT") or 10))
+    except ValueError:
+        return 10
+
+
+@dataclass
+class StalePlan:
+    remind: Dict[str, List[Tuple[int, str]]] = field(default_factory=dict)  # sotuvchi -> [(lead_id, nomi)]
+    offer: List[Tuple[int, str, str]] = field(default_factory=list)  # (lead_id, nomi, oldingi sotuvchi)
+    waiting: int = 0  # eslatilgan, muddati hali tugamagan
+    offered_before: int = 0  # avval guruhga tashlangan, hali hech kim olmagan
+    backlog: Dict[str, int] = field(default_factory=dict)  # bugun eslatilmay qolganlar
+    applied: bool = False
+
+
+# --- Sof hisob ------------------------------------------------------------------------------
+
+def plan(
+    leads: Iterable[Dict[str, Any]],
+    events: Iterable[Dict[str, Any]],
+    notes: Iterable[Dict[str, Any]],
+    now: int,
+    limit: int = 10,
+) -> StalePlan:
+    """Kimga eslatish va nimani guruhga tashlashni hisoblaydi (amoCRMga tegmaydi)."""
+    since = now - OWNERSHIP_DAYS * DAY
+    touched = {_int(e.get("entity_id")) for e in events if _int(e.get("created_at")) >= since and _is_contact(e)}
+    reminded: Dict[int, int] = {}
+    offered = set()
+    for n in notes:
+        text = str((n.get("params") or {}).get("text") or "")
+        lid, ts = _int(n.get("entity_id")), _int(n.get("created_at"))
+        if ts < since:
+            continue
+        if text.startswith(OFFER_PREFIX):
+            offered.add(lid)
+        elif text.startswith(REMIND_PREFIX):
+            reminded[lid] = max(reminded.get(lid, 0), ts)
+    out = StalePlan()
+    silent = sorted(
+        (ld for ld in leads
+         if is_real_lead(ld) and not is_quiet_lead(ld) and _int(ld.get("pipeline_id")) == PIPELINE_ID
+         and _int(ld.get("status_id")) not in CLOSED_STATUSES
+         and seller_slug(ld) != UNASSIGNED and _int(ld.get("created_at")) <= since
+         and _int(ld.get("id")) not in touched),
+        key=lambda ld: _int(ld.get("updated_at")),
+    )
+    for ld in silent:
+        lid, name, owner = _int(ld.get("id")), str(ld.get("name") or f"#{_int(ld.get('id'))}"), seller_slug(ld)
+        if lid in offered:
+            out.offered_before += 1
+        elif lid in reminded:
+            if now - reminded[lid] >= GRACE_SEC:
+                out.offer.append((lid, name, owner))
+            else:
+                out.waiting += 1
+        elif len(out.remind.get(owner, [])) < limit:
+            out.remind.setdefault(owner, []).append((lid, name))
+        else:
+            out.backlog[owner] = out.backlog.get(owner, 0) + 1
+    return out
+
+
+# --- amoCRM ---------------------------------------------------------------------------------
+
+def _fetch(session: Any, base: str, now: int) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    since = now - OWNERSHIP_DAYS * DAY
+    leads = _get_paged(session, base, "/api/v4/leads", [
+        ("limit", 250), ("filter[pipeline_id][]", PIPELINE_ID),
+    ], "leads", max_pages=40)
+    events = _get_paged(session, base, "/api/v4/events", [
+        ("limit", 100), ("filter[entity]", "lead"), ("filter[created_at][from]", since),
+        *[(f"filter[type][{i}]", t) for i, t in enumerate(CONTACT_TYPES)],
+    ], "events", max_pages=300)
+    notes = _get_paged(session, base, "/api/v4/leads/notes", [
+        ("limit", 250), ("filter[note_type]", "common"), ("filter[updated_at][from]", since),
+    ], "notes", max_pages=60)
+    return leads, events, notes
+
+
+def _note(session: Any, base: str, lead_id: int, text: str) -> None:
+    resp = session.post(f"{base}/api/v4/leads/{lead_id}/notes", json=[
+        {"note_type": "common", "params": {"text": text}},
+    ], timeout=30)
+    resp.raise_for_status()
+
+
+def _write_notes(session: Any, base: str, p: StalePlan, display: Dict[str, str]) -> None:
+    for owner, rows in p.remind.items():
+        who = display.get(owner, owner)
+        for lid, _ in rows:
+            _note(session, base, lid, f"{REMIND_PREFIX}: {OWNERSHIP_DAYS} kundan beri aloqa yoʻq, {who}ga eslatildi. "
+                                      "Ertaga ham qoʻngʻiroq boʻlmasa, lid guruhga «kim oladi?» deb tashlanadi.")
+    for lid, _, owner in p.offer:
+        _note(session, base, lid, f"{OFFER_PREFIX}: {display.get(owner, owner)} eslatmadan keyin ham qoʻngʻiroq "
+                                  "qilmadi. Birinchi gaplashgan sotuvchiga lid oʻtadi.")
+
+
+def run_stale(
+    now: int,
+    display: Optional[Dict[str, str]] = None,
+    token: Optional[str] = None,
+    session: Any = None,
+    base: Optional[str] = None,
+    mode: Optional[str] = None,
+) -> Optional[StalePlan]:
+    """``None`` - amoCRM oʻqilmadi yoki qoida oʻchirilgan."""
+    mode = mode or ownership_mode()
+    if mode == "off":
+        return None
+    display = display or {}
+    try:
+        import requests
+
+        token = token or read_access_token()
+        if not token:
+            logger.warning("[STALE] amoCRM access token yoʻq yoki muddati oʻtgan")
+            return None
+        session = session or requests.Session()
+        session.headers.update({"Authorization": f"Bearer {token}"})
+        base = base or _base_url()
+        p = plan(*_fetch(session, base, now), now=now, limit=remind_limit())
+    except Exception as exc:  # noqa: BLE001 - hisobot yiqilmasligi kerak
+        logger.warning("[STALE] amoCRM oʻqilmadi: %s", type(exc).__name__)
+        return None
+    if mode == "live":
+        try:
+            _write_notes(session, base, p, display)
+            p.applied = True
+        except Exception as exc:  # noqa: BLE001 - yozilmagan izoh ertaga qayta urinadi
+            logger.warning("[STALE] izoh yozilmadi: %s", type(exc).__name__)
+    return p

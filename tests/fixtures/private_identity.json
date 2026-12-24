@@ -1,0 +1,65 @@
+{
+  "staff.baxtiyorjon.telegram_id": 100000001,
+  "staff.tetamura.telegram_id": 7100000001,
+  "staff.sigmona.telegram_id": 7100000002,
+  "staff.omeganzerin.telegram_id": 7100000003,
+  "staff.kappanboy.telegram_id": 7100000004,
+  "staff.lambdina.telegram_id": 7100000005,
+  "staff.epsigul.telegram_id": 7100000006,
+  "former_staff.1.telegram_id": 7100000007,
+  "former_staff.2.telegram_id": 7100000008,
+  "staff.remote_designer.telegram_id": 7100000009,
+  "bots.internal_assistant.telegram_id": 7100000010,
+  "blocked.1.telegram_id": 7100000011,
+  "blocked.2.telegram_id": 7100000012,
+  "staff.owner_extra.telegram_id": 7100000000013,
+  "staff.baxtiyorjon.amocrm_id": 8000001,
+  "staff.tetamura.amocrm_id": 13000001,
+  "former_staff.rhonur_1.amocrm_id": 13000002,
+  "former_staff.rhonur_2.amocrm_id": 13000003,
+  "staff.baxtiyorjon.phone": "+998330001002",
+  "staff.tetamura.phone": "+998770001008",
+  "staff.sigmona.phone": "+998770001013",
+  "staff.omeganzerin.phone": "+998770001009",
+  "staff.kappanboy.phone": "+998970001055",
+  "staff.lambdina.phone": "+998330001001",
+  "staff.epsigul.phone": "+998770001012",
+  "staff.sigmona.extra_aliases": [
+    "namuna_alias",
+    "998930001050"
+  ],
+  "excluded.names": [
+    "Oila A'zosi",
+    "Namuna Qarindosh"
+  ],
+  "excluded.phones": [
+    "+998700001006",
+    "+998970001061",
+    "+998900001031",
+    "+998970001064",
+    "+998500001004",
+    "+998900001027"
+  ],
+  "excluded.non_staff_slugs": [
+    "namunoy",
+    "namunoy_testova"
+  ],
+  "excluded.non_staff_name_parts": [
+    "namunoy"
+  ],
+  "blocked.usernames": [
+    "namuna_blok1",
+    "namuna_blok2",
+    "namunablok2",
+    "namuna_blok3"
+  ],
+  "payments.cards": [
+    "5614000000000001",
+    "5614000000000002"
+  ],
+  "chat_manager.previous_lead_ids": [
+    59990001,
+    59990002,
+    59990003
+  ]
+}

@@ -1,0 +1,105 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-base:        #f8fafc;
+  --bg-card:        #ffffff;
+  --bg-card-hover:  #f1f5f9;
+  --border:         rgba(0,0,0,0.06);
+  --border-accent:  rgba(99,102,241,0.15);
+  --accent-cyan:    #0ea5e9;
+  --accent-violet:  #6366f1;
+  --accent-green:   #10b981;
+  --accent-red:     #f43f5e;
+  --accent-amber:   #f59e0b;
+  --text-primary:   #0f172a;
+  --text-secondary: #475569;
+  --text-muted:     #94a3b8;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Glassmorphism ── */
+.glass {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 20px -2px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
+  border-radius: 16px;
+}
+.glass-accent {
+  background: linear-gradient(135deg, rgba(14,165,233,0.02), rgba(99,102,241,0.02));
+  border: 1px solid var(--border-accent);
+  box-shadow: 0 4px 20px -2px rgba(99,102,241,0.05);
+  border-radius: 16px;
+}
+
+/* ── Score ring ── */
+.score-ring {
+  width: 80px; height: 80px; border-radius: 50%;
+  background: conic-gradient(
+    var(--accent-cyan) calc(var(--pct,0) * 1%), rgba(0,0,0,0.04) 0
+  );
+  display: flex; align-items: center; justify-content: center; position: relative;
+}
+.score-ring::before {
+  content: ''; position: absolute; inset: 8px;
+  border-radius: 50%; background: var(--bg-card);
+}
+.score-ring span { position: relative; z-index:1; font-weight:700; font-size:1.1rem; color: var(--text-primary); }
+
+/* ── Badges ── */
+.badge-cyan   { background:rgba(14,165,233,.08); color:#0369a1;  border:1px solid rgba(14,165,233,.18); }
+.badge-violet { background:rgba(99,102,241,.08); color:#4338ca;  border:1px solid rgba(99,102,241,.18); }
+.badge-green  { background:rgba(16,185,129,.08); color:#047857; border:1px solid rgba(16,185,129,.18); }
+.badge-red    { background:rgba(244,63,94,.08);  color:#be123c;  border:1px solid rgba(244,63,94,.18); }
+.badge-amber  { background:rgba(245,158,11,.08);  color:#b45309; border:1px solid rgba(245,158,11,.18); }
+
+/* ── Nav ── */
+.nav-item {
+  display:flex; align-items:center; gap:10px;
+  padding:10px 14px; border-radius:10px;
+  color:var(--text-secondary); cursor:pointer;
+  transition:all .15s; font-size:.875rem; font-weight:500;
+}
+.nav-item:hover  { background:rgba(0,0,0,.03); color:var(--text-primary); }
+.nav-item.active { background:rgba(99,102,241,.08);   color:var(--accent-violet); }
+
+/* ── Progress ── */
+.progress-bar  { height:6px; border-radius:3px; background:rgba(0,0,0,.04); overflow:hidden; }
+.progress-fill {
+  height:100%; border-radius:3px;
+  background:linear-gradient(90deg,var(--accent-violet),var(--accent-cyan));
+  transition:width .4s ease;
+}
+
+/* ── Animations ── */
+@keyframes pulse-live {
+  0%,100% { opacity:1; transform:scale(1); }
+  50%     { opacity:.6; transform:scale(1.15); }
+}
+.pulse-live { animation:pulse-live 1.5s ease-in-out infinite; }
+
+@keyframes tip-in {
+  from { opacity:0; transform:translateY(8px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.tip-card { animation:tip-in .25s ease forwards; }
+
+@keyframes slide-up {
+  from { opacity:0; transform:translateY(16px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.slide-up { animation:slide-up .3s ease forwards; }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(0,0,0,.15); border-radius:2px; }

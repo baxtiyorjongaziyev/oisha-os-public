@@ -1,0 +1,33 @@
+[Unit]
+Description=Oisha-OS self-healing watchdog (restarts oisha on failed /healthz; revives openclaw/hermes)
+After=oisha.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Root: watchdog `systemctl restart oisha-os` chaqiradi. U faqat healthz'ni
+# so'raydi va mavjud unitni qayta ishga tushiradi — hech qachon src/main.py'ni
+# o'zi ko'tarmaydi (AuthKeyDuplicatedError xavfi yo'q).
+User=root
+# watchdog.log root nomidan yoziladi — repo katalogini iflos qilmaslik uchun
+# alohida state katalogida ishlaydi; skript esa deploy qilingan koddan olinadi.
+StateDirectory=oisha-watchdog
+WorkingDirectory=/var/lib/oisha-watchdog
+# Hetzner'da asosiy servis nomi `oisha` (oisha-os emas).
+Environment=OISHA_SYSTEMD_SERVICE=oisha
+Environment=OISHA_WATCHED_SERVICES=openclaw-gateway,hermes-gateway,oisha-amocrm-mcp,telegram-mcp-upstream,oisha-telegram-mcp-gateway,oisha-telegram-remote-mcp,oisha-brain-mcp,oisha-instagram-mcp
+# BOT_TOKEN / OWNER_ID — Telegram ogohlantirish uchun (bo'lmasa xabar yuborilmaydi).
+EnvironmentFile=-/home/deploy/oisha-os/.env
+Environment=PYTHONUNBUFFERED=1
+# Legacy /root watchdog.service bilan bir xil bardoshlilik (yuklangan VPS'da
+# vaqtinchalik sekin healthz'da keraksiz restart bo'lmasin).
+Environment=OISHA_HEALTH_URL=http://127.0.0.1:8080/healthz/
+Environment=OISHA_STARTUP_GRACE_SECONDS=300
+Environment=OISHA_HEALTH_TIMEOUT=30
+Environment=OISHA_FAILURE_THRESHOLD=8
+ExecStart=/home/deploy/oisha-os/venv/bin/python -u /home/deploy/oisha-os/src/services/watchdog.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

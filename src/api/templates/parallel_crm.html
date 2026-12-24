@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oisha CRM</title>
+  <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_crm.css">
+  <script src="/api/crm/parallel/assets/parallel_receipts.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_followup.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_sales.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_tasks.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_journal.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_crm.js" defer></script>
+</head>
+<body data-view="board">
+  <aside class="rail" aria-label="Asosiy navigatsiya">
+    <a class="brand" href="/" aria-label="Oisha bosh sahifa">O<span>.</span></a>
+    <a class="rail-item active" href="/api/crm/parallel/console" aria-current="page">Sotuv</a>
+    <!-- checks-link -->
+    <a class="rail-item" href="/">Oisha</a>
+    <div class="rail-foot">JonBranding</div>
+  </aside>
+  <main>
+    <header class="topbar"><span>Oisha / Sotuv</span><span class="mode">amoCRM bilan birga</span></header>
+    <section class="heading"><div><h1>Sotuv doskasi</h1><p>Mijozlar, suhbatlar va keyingi qadamlar bir joyda.</p></div><!-- view-heading -->
+      <button id="add-lead" class="primary" hidden>Yangi mijoz</button>
+      <button id="sync" class="primary" hidden>Yangilash</button>
+    </section>
+    <div id="notice" role="status" aria-live="polite">CRM ma’lumotlari yuklanmoqda…</div>
+    <!-- owner-callbacks -->
+    <section class="board-metrics board-only" aria-label="Joriy sahifadagi ko‘rsatkichlar">
+      <div class="board-metric"><div><span>Ko‘rinayotgan bitimlar</span><strong id="metric-visible">—</strong><small>Joriy filtr va sahifa</small></div><span class="metric-symbol metric-count" aria-hidden="true"></span></div>
+      <div class="board-metric"><div><span>Ma’lum bitim summalari</span><strong id="metric-amount">—</strong><small id="metric-amount-note">Tushum emas</small></div><span class="metric-symbol metric-money" aria-hidden="true"></span></div>
+      <div class="board-metric" id="metric-assignment-card" hidden><div><span>Mas’ul ko‘rsatilmagan</span><strong id="metric-assignment">—</strong><small>Joriy sahifada</small></div><span class="metric-symbol metric-assignment" aria-hidden="true"></span></div>
+    </section>
+    <section class="toolbar board-only" aria-label="Bitimlarni saralash">
+      <label class="search">Qidiruv<input id="search" type="search" placeholder="Mijoz yoki bitim nomi"></label>
+      <label>Voronka<select id="pipeline"></select></label>
+      <label>Sotuvchi<select id="seller"><option value="">Barcha sotuvchilar</option></select></label>
+      <span id="count"></span>
+    </section>
+    <section class="board-tools board-only" aria-label="Doska ko‘rinishi">
+      <div><strong id="board-scope">Sotuv bo‘limi</strong><p>Son va chiziq shu sahifadagi bitimlarni ko‘rsatadi.</p></div>
+      <label class="empty-toggle"><input id="show-empty" type="checkbox"> Bo‘sh bosqichlar</label>
+      <button type="button" id="sales-gaps" hidden aria-pressed="false">Mas’ulsiz bitimlarni tekshirish</button>
+    </section>
+    <section class="checks" aria-label="Tekshiruvlar">
+      <details id="sales-report" hidden>
+        <summary>Sotuv hisoboti</summary>
+        <p>Butun sotuv voronkasi boʻyicha. Qidiruv va doskadagi filtrlar hisobga olinmaydi.</p>
+        <button id="sales-refresh" type="button">Hisobotni yangilash</button>
+        <p id="sales-stamp" role="status"></p>
+        <div id="sales-body"></div>
+        <section id="sales-plan" hidden>
+          <button id="plan-refresh" type="button">Reja va haqiqiy tushum</button>
+          <p id="plan-stamp" role="status"></p>
+          <div id="plan-body"></div>
+        </section>
+      </details>
+      <details id="overlap-review">
+        <summary>Bir raqamga bogʻlangan bitimlar</summary>
+        <p>Bir xil raqam turli mijozlarga tegishli boʻlishi mumkin. Kartalarni solishtiring.</p>
+        <button id="check-overlaps" type="button">Tekshirish</button>
+        <p id="overlap-result" role="status"></p>
+        <div id="overlap-groups"></div>
+      </details>
+      <details id="intake-links" hidden>
+        <summary id="intake-link-summary"></summary>
+        <p id="intake-link-detail"></p>
+      </details>
+      <div id="intake-review" class="warn" role="status" hidden></div>
+      <details id="task-links" hidden>
+        <summary>Vazifalar qayerga biriktirilganini tekshirish</summary>
+        <p>Ochiq bitimlardagi bajarilmagan vazifalar roʻyxatga kirmaydi. Bajarilgani nomaʼlum vazifalar alohida koʻrsatiladi. Kontakt vazifasi bitimga koʻchirilmaydi.</p>
+        <div class="task-link-controls">
+          <label>Vazifa turi
+            <select id="task-link-category"><option value="all">Barchasi</option></select>
+          </label>
+          <button id="task-link-refresh" type="button">Yangilash</button>
+        </div>
+        <p id="task-link-status" role="status"></p>
+        <ul id="task-link-list"></ul>
+        <nav id="task-link-nav" aria-label="Vazifalar sahifalari" hidden>
+          <div class="task-link-controls">
+            <button id="task-link-prev" type="button">Oldingi</button>
+            <span id="task-link-page"></span>
+            <button id="task-link-next" type="button">Keyingi</button>
+          </div>
+        </nav>
+      </details>
+      <details id="meta-deliveries" hidden>
+        <summary>Meta arizalari va CRM bitimlarini solishtirish</summary>
+        <p>Faol jurnaldagi arizalar Oisha nusxasidagi bitimlarning Meta maydoni va izohlari bilan solishtiriladi. Arxiv kirmaydi.</p>
+        <button id="check-deliveries" type="button">Jurnalni tekshirish</button>
+        <p id="delivery-status" role="status"></p>
+        <ul id="delivery-counts"></ul>
+        <ul id="delivery-channels" aria-label="Faol jurnaldagi kanal tasdiqlari"></ul>
+        <p id="delivery-notes"></p>
+        <ul id="delivery-groups"></ul>
+      </details>
+      <details id="meta-receipts" hidden>
+        <summary>Tasdiqlanmagan Meta arizalarini solishtirish</summary>
+        <p>Tekshiruv faqat Meta ariza raqami orqali amalga oshiriladi. Bitimlar oʻzgarmaydi.</p>
+        <button id="check-receipts" type="button">Bitimlar bilan solishtirish</button>
+        <p id="receipt-result" role="status"></p>
+        <ol id="receipt-list"></ol>
+      </details>
+    </section>
+    <section id="task-review" class="board-only" hidden aria-labelledby="task-title">
+      <h2 id="task-title">Ochiq vazifalar boʻyicha bitimlar</h2>
+      <div id="task-filters" role="group" aria-label="Vazifa muddati"></div>
+      <p id="task-coverage" role="status"></p>
+    </section>
+    <div id="error" role="alert" hidden></div>
+    <div id="board" class="board board-only" aria-label="Sotuv bosqichlari"></div>
+    <div class="paging board-only"><button id="prev" disabled>Oldingi</button><span id="page"></span><button id="next" disabled>Keyingi</button></div>
+    <details class="journal"><summary>O‘zgarishlar holati</summary><div class="section-title"><p>“Tasdiqlandi” — amoCRM’dan qayta tekshirilgan o‘zgarish.</p></div>
+      <p id="journal-summary" class="subtle" role="status"></p>
+      <nav id="journal-nav" hidden aria-label="Oʻzgarishlar sahifalari">
+        <div class="paging">
+          <button type="button" id="journal-prev" disabled>Oldingi</button>
+          <span id="journal-page"></span>
+          <button type="button" id="journal-next" disabled>Keyingi</button>
+        </div>
+      </nav>
+      <div id="operations">Hozircha oʻzgarish yoʻq.</div>
+    </details>
+  </main>
+  <dialog id="intake" aria-labelledby="intake-title">
+    <form id="intake-form">
+      <h2 id="intake-title">Yangi mijoz</h2>
+      <label>Ism<input id="lead-name" maxlength="120" required></label>
+      <label>Telefon<input id="lead-phone" type="tel" maxlength="25" required></label>
+      <p role="status" id="intake-status"></p>
+      <div class="drawer-actions"><button type="button" id="cancel-intake">Bekor qilish</button>
+        <button class="primary" id="submit-intake">Saqlash</button></div>
+    </form>
+  </dialog>
+  <dialog id="detail" aria-labelledby="detail-heading">
+    <form id="edit">
+      <div class="drawer-head"><span id="lead-id"></span><button type="button" id="close" aria-label="Kartani yopish">Yopish ✕</button></div>
+      <h2 id="detail-heading">Mijoz kartasi</h2>
+      <label>Bitim nomi<input id="name" maxlength="256" required></label>
+      <div class="fields"><label>Bosqich<select id="stage"></select></label><label>amoCRM masʼuli<select id="owner" disabled></select></label></div>
+      <div class="facts"><span>Kelishilgan summa</span><strong id="price"></strong></div>
+      <section><h3>Mijoz ma’lumotlari</h3><div id="fields"></div></section>
+      <section><h3>Kontaktlar</h3><div id="contacts"></div></section>
+      <section><h3>Keyingi vazifalar</h3><div id="tasks"></div></section>
+      <section><h3>So‘nggi izohlar</h3><div id="notes"></div></section>
+      <section id="activity">
+        <label>Yangi izoh yoki vazifa<input id="activity-text" maxlength="1000"></label>
+        <label>Vazifa muddati (izoh uchun boʻsh qoldiring)<input type="datetime-local" id="due"></label>
+      </section>
+      <p id="edit-status" role="status" aria-live="polite"></p>
+      <div class="drawer-actions"><a id="source" target="_blank" rel="noopener noreferrer">amoCRM’da ochish</a><button id="save" class="primary">O‘zgarishni saqlash</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

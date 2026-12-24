@@ -1,0 +1,109 @@
+"""Short-lived phone evidence from authenticated customer messages only."""
+import asyncio
+import logging
+import os
+import re
+import sqlite3
+import time
+from dataclasses import dataclass
+
+from ..chat_manager import store
+from .direct_sources import instagram, numbers, stopped
+
+log = logging.getLogger(__name__)
+_RETENTION = 7 * 86400
+_FORM = re.compile(r"(message|outgoing_message)\[add\]\[([0-9]+)\]\[([a-z_]+)\](?:\[([a-z_]+)\])?")
+_TABLE = """CREATE TABLE IF NOT EXISTS ig_direct_callbacks (
+    identity TEXT PRIMARY KEY, number TEXT NOT NULL, received INTEGER NOT NULL)"""
+
+
+def enabled():
+    return os.getenv("INSTAGRAM_DIRECT_UNSORTED", "1").lower() not in ("off", "0", "false")
+
+
+@dataclass(frozen=True)
+class Event:
+    key: str
+    number: str
+    received: int
+
+
+def _record(key, text, when):
+    if not isinstance(text, str) or not (time.time() - _RETENTION < when < time.time() + 60):
+        return
+    choices = numbers(text)
+    if not choices and not stopped(text):
+        return
+    number = choices.pop() if len(choices) == 1 else ""
+    with store._conn() as db:
+        db.execute(_TABLE)
+        db.execute("""INSERT INTO ig_direct_callbacks VALUES (?,?,?)
+                      ON CONFLICT(identity) DO UPDATE SET number=excluded.number,received=excluded.received
+                      WHERE excluded.received>received OR (excluded.received=received AND excluded.number='')""",
+                   (key, number, when))
+
+
+def record_meta(sender, text, when=None):
+    if re.fullmatch(r"[1-9][0-9]{0,24}", sender):
+        _record(f"direct:ig:{sender}", text, int(when or time.time()))
+
+
+def _messages(data, event="message"):
+    if isinstance(data.get(event), dict):
+        return data[event].get("add") or []
+    fields = {}
+    for name, value in data.items():
+        match = _FORM.fullmatch(name)
+        if match and match[1] == event:
+            entry = fields.setdefault(match[2], {})
+            if match[4]:
+                entry.setdefault(match[3], {})[match[4]] = value
+            else:
+                entry[match[3]] = value
+    return fields.values()
+
+
+def record_crm(data):
+    for row in _messages(data):
+        author = row.get("author")
+        if not isinstance(author, dict) or author.get("type") != "external":
+            continue
+        ours = instagram(row.get("origin"))
+        log.info("CRM chat message channel=%s text=%s", "instagram" if ours else "other", bool(row.get("text")))
+        if not ours:
+            continue
+        cid = str(row.get("contact_id") or "")
+        chat = str(row.get("chat_id") or "")
+        ts = str(row.get("created_at") or "")
+        if (re.fullmatch(r"[1-9][0-9]{0,18}", cid) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", chat)
+                and re.fullmatch(r"[0-9]{10}", ts)):
+            _record(f"direct:chat:{cid}:{chat}", row.get("text"), int(ts))
+
+
+def pending():
+    with store._conn() as db:
+        db.execute(_TABLE)
+        db.execute("DELETE FROM ig_direct_callbacks WHERE received<?", (int(time.time()) - _RETENTION,))
+        return [Event(*row) for row in db.execute("SELECT identity,number,received FROM ig_direct_callbacks")]
+
+
+def done(event):
+    with store._conn() as db:
+        db.execute("DELETE FROM ig_direct_callbacks WHERE identity=? AND number=? AND received=?",
+                   (event.key, event.number, event.received))
+
+
+async def capture(sender, text, when=None):
+    if enabled():
+        try:
+            await asyncio.to_thread(record_meta, sender, text, when)
+        except (OSError, sqlite3.Error) as exc:
+            log.warning("IG Direct receipt unavailable: %s", type(exc).__name__)
+
+
+def status(lead_id):
+    if lead_id:
+        return f"AmoCRM lead: {lead_id}"
+    if enabled():
+        return "amoCRMʼda murojaatni tekshirish kutilmoqda."
+    return "AMOCRMʼGA TUSHMADI, qoʻlda kiriting"

@@ -1,0 +1,292 @@
+# Oisha-OS continuous integration.
+# Security boundary: untrusted pull-request code must never execute on the
+# production Hetzner runner. PRs use isolated GitHub-hosted runners; only
+# trusted pushes to main/master may use the production-labelled runner.
+name: CI - Oisha-OS
+
+on:
+  push:
+    branches: [ main, master ]
+    # No paths filter: the private control repository deploys a main commit only
+    # after this workflow succeeded for exactly that commit.
+  pull_request:
+    # Draft PR'larda ishlamaydi (Actions kvotasini tejash); "Ready for review"
+    # bosilganda ready_for_review hodisasi tekshiruvni ishga tushiradi.
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [ main, master ]
+    # No workflow-level paths filter for PRs: the required `pull-request-tests`
+    # check must always report. The `changes` job decides whether tests run;
+    # a skipped job counts as passing for branch protection.
+
+concurrency:
+  group: ci-test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      typescript: ${{ steps.filter.outputs.typescript }}
+      salescoach: ${{ steps.filter.outputs.salescoach }}
+      marketing_frontend: ${{ steps.filter.outputs.marketing_frontend }}
+      marketing_backend: ${{ steps.filter.outputs.marketing_backend }}
+      python: ${{ steps.filter.outputs.python }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          filters: |
+            typescript:
+              - 'apps/**'
+              - 'packages/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'turbo.json'
+            salescoach:
+              - 'salescoach-ai/**'
+            marketing_frontend:
+              - 'marketing-os/frontend/**'
+            marketing_backend:
+              - 'marketing-os/backend/**'
+            python:
+              - 'src/**'
+              - 'tests/**'
+              - 'requirements*.txt'
+              - 'pyproject.toml'
+              - 'deploy/**'
+              # Workflow shartnoma testlari tests/ ichida.
+              - '.github/workflows/**'
+
+  pull-request-tests:
+    needs: changes
+    # Run when Python files changed, and also when change detection itself
+    # failed/timed out (fail closed: never let a broken filter skip tests).
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.draft == false && !cancelled() &&
+      (needs.changes.result != 'success' || needs.changes.outputs.python == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SKIP_LIVE: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python dependencies
+        run: |
+          uv pip install --system -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint and syntax check (Ruff)
+        # F822: undefined names in __all__; ASYNC210/221: blocking HTTP/subprocess
+        # inside async def. src/config.py serves its __all__ via module __getattr__.
+        run: ruff check --select F821,F822,ASYNC210,ASYNC221 --per-file-ignores "src/config.py:F822" src/
+
+      - name: Security scan
+        run: bandit -r src/ -ll -x src/services/debug/ --quiet
+
+      - name: Run Python tests
+        # coverage.xml feeds the Codecov step below; 50% floor (was 53% on 2026-11-07).
+        run: pytest -q --tb=short --cov=src --cov-report=xml --cov-fail-under=50
+
+      - name: Upload coverage
+        if: ${{ hashFiles('coverage.xml') != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          file: ./coverage.xml
+          fail_ci_if_error: false
+
+  typescript-monorepo:
+    name: TypeScript monorepo checks
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10.33.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install TypeScript workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify braces depth protection
+        run: node scripts/check_braces_security.cjs
+
+      - name: Typecheck workspace
+        run: pnpm run typecheck
+
+      - name: Lint workspace
+        run: pnpm run lint
+
+      - name: Test workspace
+        run: pnpm run test
+
+      - name: Build workspace
+        run: pnpm run build
+
+  salescoach-monorepo:
+    name: SalesCoach workspace checks
+    needs: changes
+    if: needs.changes.outputs.salescoach == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: salescoach-ai
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5
+        with:
+          package_json_file: salescoach-ai/package.json
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+          cache-dependency-path: salescoach-ai/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: node ../scripts/check_braces_security.cjs
+      - run: pnpm run type-check
+      - run: pnpm run test
+      - run: pnpm run build
+
+  marketing-frontend:
+    name: Marketing frontend checks
+    needs: changes
+    if: needs.changes.outputs.marketing_frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: marketing-os/frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 10.33.2
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+          cache-dependency-path: marketing-os/frontend/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile --ignore-workspace
+      - run: pnpm audit --audit-level high --ignore-workspace
+      - run: pnpm run build
+
+  marketing-backend:
+    name: Marketing backend checks
+    needs: changes
+    if: needs.changes.outputs.marketing_backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          uv pip install --system fastapi httpx python-dotenv uvicorn
+
+      - name: Syntax & verification
+        run: |
+          python -m py_compile marketing-os/backend/main.py marketing-os/backend/db.py
+
+  trusted-main-tests:
+    if: github.event_name == 'push'
+    # Production Oracle is a 1 GB VM. Running the full Python suite there
+    # starves the live API/userbot and makes the watchdog restart Oisha.
+    # These tests are hermetic (SKIP_LIVE=1), so keep them GitHub-hosted.
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SKIP_LIVE: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          uv pip install --system -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint and syntax check (Ruff)
+        # F822: undefined names in __all__; ASYNC210/221: blocking HTTP/subprocess
+        # inside async def. src/config.py serves its __all__ via module __getattr__.
+        run: ruff check --select F821,F822,ASYNC210,ASYNC221 --per-file-ignores "src/config.py:F822" src/
+
+      - name: Security scan
+        run: bandit -r src/ -ll -x src/services/debug/ --quiet
+
+      - name: Run tests with coverage
+        # coverage.xml feeds the Codecov step below; 50% floor (was 53% on 2026-11-07).
+        run: pytest -q --tb=short --cov=src --cov-report=xml --cov-fail-under=50
+
+      - name: Upload coverage
+        if: ${{ hashFiles('coverage.xml') != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          file: ./coverage.xml
+          fail_ci_if_error: false

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run project SLA independently of desktop
+
+[Timer]
+OnCalendar=*-*-* *:00/10:00
+Persistent=true
+OnBootSec=2min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,28 @@
+[Unit]
+# Hech qachon "start-limit-hit" holatida o'lib qolmasin.
+StartLimitIntervalSec=0
+Description=Jon Branding second brain connector for claude.ai (OAuth, vault from GitHub)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+Environment=BRAIN_MCP_HOST=127.0.0.1
+Environment=BRAIN_MCP_PORT=8796
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/run_brain_mcp.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# OAuth grants (data/brain_mcp_oauth.sqlite), the vault clone (data/brain-vault)
+# and its GitHub deploy key (data/brain_vault_key, data/brain_known_hosts).
+ReadWritePaths=/home/deploy/oisha-os/data
+
+[Install]
+WantedBy=multi-user.target

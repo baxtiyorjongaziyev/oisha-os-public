@@ -1,0 +1,121 @@
+{
+  "izoh": "Namuna. Haqiqiy guruhlar faqat serverdagi data/tarqatish_qoidalari.json da. Format: [guruh ID, topic ID yoki null, nom].",
+  "guruhlar": {
+    "toplam_a": [
+      [
+        -1009000000001,
+        6,
+        "Namuna guruh 1"
+      ],
+      [
+        -1009000000002,
+        15,
+        "Namuna guruh 2"
+      ],
+      [
+        -1009000000003,
+        5,
+        "Namuna guruh 3"
+      ],
+      [
+        -1009000000004,
+        5,
+        "Namuna guruh 4"
+      ],
+      [
+        -1009000000005,
+        5,
+        "Namuna guruh 5"
+      ],
+      [
+        -1009000000006,
+        5,
+        "Namuna guruh 6"
+      ]
+    ],
+    "toplam_b": [
+      [
+        -1009000000007,
+        6,
+        "Namuna guruh 7"
+      ],
+      [
+        -1009000000008,
+        7,
+        "Namuna guruh 8"
+      ],
+      [
+        -1009000000009,
+        4,
+        "Namuna guruh 9"
+      ],
+      [
+        -1009000000010,
+        4,
+        "Namuna guruh 10"
+      ],
+      [
+        -1009000000011,
+        4,
+        "Namuna guruh 11"
+      ],
+      [
+        -1009000000012,
+        5,
+        "Namuna guruh 12"
+      ],
+      [
+        -1009000000013,
+        4,
+        "Namuna guruh 13"
+      ],
+      [
+        -1009000000014,
+        3612,
+        "Namuna guruh 14"
+      ],
+      [
+        -1009000000015,
+        null,
+        "Namuna guruh 15"
+      ]
+    ],
+    "toplam_c": [
+      [
+        -1009000000016,
+        10,
+        "Namuna guruh 16"
+      ]
+    ]
+  },
+  "turlar": {
+    "video": {
+      "tavsif": "Kanaldagi video (SJ, BT, boshqa rolik)",
+      "toplam": [
+        "toplam_a",
+        "toplam_b",
+        "toplam_c"
+      ]
+    },
+    "keys": {
+      "tavsif": "@JonBranding portfolio keysi",
+      "toplam": [
+        "toplam_a",
+        "toplam_b"
+      ]
+    },
+    "matn": {
+      "tavsif": "Foydali matnli post yoki havola",
+      "toplam": [
+        "toplam_a"
+      ]
+    },
+    "shaxsiy": {
+      "tavsif": "Shaxsiy hikoya, dumaloq video, matnsiz post",
+      "toplam": []
+    }
+  },
+  "cheklov": {
+    "kuniga_tolqin": 1
+  }
+}

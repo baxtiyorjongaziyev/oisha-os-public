@@ -1,0 +1,79 @@
+name: "AI Studio <-> Antigravity Sync"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: "Google AI Studio App ID"
+        required: false
+        default: "80b6106f-6db5-4f9a-9b1c-7d5a60fb7827"
+      repo_name:
+        description: "Source GitHub repository (owner/repo)"
+        required: false
+        default: "baxtiyorjongaziyev/oisha-os-preview"
+      branch:
+        description: "Target branch in preview repository"
+        required: false
+        default: "main"
+  schedule:
+    # Run twice daily to automatically check for new exports from AI Studio
+    - cron: "0 6,18 * * *"
+
+concurrency:
+  group: ai-studio-sync-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync-and-modularize:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SKIP_LIVE: "1"
+      ALLOW_LOCAL_RUN: "0"
+    steps:
+      - name: Checkout Oisha-OS
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Dependencies
+        run: |
+          uv pip install --system -r requirements.txt -r requirements-dev.txt
+
+      - name: Run AI Studio Sync & Modularization Bridge
+        env:
+          APP_ID: ${{ inputs.app_id || '80b6106f-6db5-4f9a-9b1c-7d5a60fb7827' }}
+          SOURCE_REPO: ${{ inputs.repo_name || 'baxtiyorjongaziyev/oisha-os-preview' }}
+          SOURCE_BRANCH: ${{ inputs.branch || 'main' }}
+          AI_STUDIO_GITHUB_TOKEN: ${{ secrets.AI_STUDIO_SYNC_TOKEN || secrets.REPO_ADMIN_PAT }}
+        run: |
+          python -m scripts.ai_studio_bridge \
+            --app-id "$APP_ID" \
+            --repo "$SOURCE_REPO" \
+            --branch "$SOURCE_BRANCH"
+
+      - name: Run Standards & Tests Verification
+        run: |
+          python -m pytest tests/test_ai_studio_bridge.py -q
+
+      - name: Preserve synchronized source and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-studio-sync-${{ github.run_id }}
+          path: apps/ai_studio_preview/
+          include-hidden-files: false
+          if-no-files-found: warn
+          retention-days: 1

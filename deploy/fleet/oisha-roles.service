@@ -1,0 +1,24 @@
+[Unit]
+Description=Oisha local role gateway
+After=oisha.service
+
+[Service]
+DynamicUser=true
+Group=deploy
+RuntimeDirectory=oisha-roles
+RuntimeDirectoryMode=0750
+LoadCredentialEncrypted=roles:/etc/oisha-roles/roles
+ExecStart=/usr/bin/python3 -I /opt/oisha-fleet/bridge.py
+Restart=on-failure
+UMask=0117
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=80M
+
+[Install]
+WantedBy=multi-user.target

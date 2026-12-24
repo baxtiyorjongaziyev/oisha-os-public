@@ -1,0 +1,38 @@
+packages:
+  - apps/*
+  - packages/*
+
+patchedDependencies:
+  braces@3.0.3: patches/braces@3.0.3.patch
+
+overrides:
+  '@babel/core': ^7.29.6
+  # ReDoS/OOM advisories v1 uchun 1.1.21, v2+ uchun 5.0.12 da tuzatilgan.
+  brace-expansion@<1.1.21: '>=1.1.21 <2'
+  brace-expansion@>=2 <5.0.12: '>=5.0.12'
+  fast-uri: ^3.1.8
+  file-type: ^21.3.1
+  hono: ^4.13.5
+  ip-address: ^10.7.1
+  js-yaml: ^4.3.2
+  multer: ^2.4.0
+  music-metadata: ^11.12.3
+  nanoid: ^3.3.18
+  nodemailer: ^10.0.15
+  postcss: ^8.5.29
+  sharp@<0.35.4: '>=0.35.4'
+  socket.io-parser: ^4.2.7
+  uuid: ^11.1.1
+  next: 16.4.6
+  qs: ^6.16.1
+  follow-redirects: ^1.16.2
+  'body-parser@<1.20.9': '>=1.20.9 <2'
+  'glob@>=9': ^14.0.6
+  'minimatch@<11.0.10': '11.0.10'
+  deepmerge: 4.1.2
+  browserslist: ^4.28.7
+  baseline-browser-mapping: ^2.11.0
+
+  engine.io: ^6.6.13
+  'cross-spawn@>=7 <7.1.1': '7.1.1'
+  'ws@>=8 <8.23.0': '8.23.0'

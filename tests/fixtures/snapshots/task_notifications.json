@@ -1,0 +1,61 @@
+{
+  "contact_new": {
+    "msg": "📋 <b>Yangi vazifa biriktirildi</b>\n\n👤 <b>Mijoz:</b> Aziz\n📞 <b>Telefon:</b> +998901234567\n💬 <b>Telegram:</b> <a href=\"https://t.me/aziz_tg\">@aziz_tg</a>\n\n🏷️ <b>Vazifa turi:</b> 📞 Qoʻngʻiroq\n📝 <b>Vazifa:</b> Vazifa matni koʻrsatilmagan\n👤 <b>Masʼul:</b> Masʼul xodim\n⏰ <b>Muddat:</b> TS(None)",
+    "buttons": [
+      [
+        {
+          "text": "🌐 amoCRMda ochish",
+          "url": "https://jonbranding.amocrm.ru/contacts/detail/77"
+        }
+      ]
+    ]
+  },
+  "lead_full_due": {
+    "msg": "🔔 <b>Vazifa vaqti keldi</b>\n\n📌 <b>Bitim:</b> <b>Logo &lt;Brend&gt;</b>\n👤 <b>Mijoz:</b> Aziz\n📞 <b>Telefon:</b> +998901234567\n💬 <b>Telegram:</b> <a href=\"https://t.me/@jon_client\">@@jon_client</a>\n📊 <b>Bosqich:</b> Sotuv ➔ KP\n🎯 <b>Xizmat:</b> Logo &amp; Brandbook\n📍 <b>Manba:</b> Instagram\n💰 <b>Byudjet:</b> 12 500 000 soʻm\n\n🏷️ <b>Vazifa turi:</b> 🤝 Uchrashuv\n📝 <b>Vazifa:</b> Uchrashuv &lt;b&gt;KP&lt;/b&gt;\n👤 <b>Masʼul:</b> Ali &amp; Co\n⏰ <b>Muddat:</b> TS(1790000000)",
+    "buttons": [
+      [
+        {
+          "text": "🌐 amoCRMda ochish",
+          "url": "https://jonbranding.amocrm.ru/leads/detail/555"
+        }
+      ]
+    ]
+  },
+  "lead_missing_no_entity": {
+    "msg": "🔔 <b>Vazifa vaqti keldi</b>\n\n📌 <b>Bitim:</b> <b>Nomaʼlum</b>\n\n📝 <b>Vazifa:</b> Vazifa matni koʻrsatilmagan\n👤 <b>Masʼul:</b> Masʼul xodim\n⏰ <b>Muddat:</b> TS(None)",
+    "buttons": null
+  },
+  "lead_overdue_unknown_ids": {
+    "msg": "⚠️ <b>Muddati oʻtgan vazifa</b>\n\n📌 <b>Bitim:</b> <b>X</b>\n📊 <b>Bosqich:</b> Voronka #1 ➔ Status #2\n\n🏷️ <b>Vazifa turi:</b> 📝 Vazifa\n📝 <b>Vazifa:</b> Vazifa matni koʻrsatilmagan\n👤 <b>Masʼul:</b> Masʼul xodim\n⏰ <b>Muddat:</b> TS(None)",
+    "buttons": [
+      [
+        {
+          "text": "🌐 amoCRMda ochish",
+          "url": "https://demo.amocrm.ru/leads/detail/9"
+        }
+      ]
+    ]
+  },
+  "lead_status_only_bad_price": {
+    "msg": "🔔 <b>Vazifa vaqti keldi</b>\n\n📌 <b>Bitim:</b> <b>Aziz</b>\n📞 <b>Telefon:</b> +1 &lt;2&gt;\n📊 <b>Bosqich:</b> Успешно реализовано\n💰 <b>Byudjet:</b> abc\n\n📝 <b>Vazifa:</b> Vazifa matni koʻrsatilmagan\n👤 <b>Masʼul:</b> Masʼul xodim\n⏰ <b>Muddat:</b> TS(None)",
+    "buttons": [
+      [
+        {
+          "text": "🌐 amoCRMda ochish",
+          "url": "https://jonbranding.amocrm.ru/leads/detail/3"
+        }
+      ]
+    ]
+  },
+  "other_entity_type": {
+    "msg": "🔔 <b>Vazifa vaqti keldi</b>\n\n\n📝 <b>Vazifa:</b> Vazifa matni koʻrsatilmagan\n👤 <b>Masʼul:</b> Masʼul xodim\n⏰ <b>Muddat:</b> TS(None)",
+    "buttons": [
+      [
+        {
+          "text": "🌐 amoCRMda ochish",
+          "url": "https://jonbranding.amocrm.ru/contacts/detail/4"
+        }
+      ]
+    ]
+  }
+}

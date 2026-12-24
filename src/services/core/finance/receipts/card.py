@@ -1,0 +1,89 @@
+"""Chek kartasining matni va tugmalari."""
+from __future__ import annotations
+
+import html
+from typing import Any, Dict, List, Optional
+
+from src.services.core.finance.payment_card import ACCOUNTS
+from src.services.core.finance.receipts.draft import IN, missing, money
+from src.services.core.finance.receipts.ledger import record_url
+
+PREFIX = "chek:"
+Rows = List[List[Dict[str, str]]]
+FIX_HELP = (
+    "✏️ Toʻgʻri qiymatni shu xabarga javob qilib yozing, qolganini oʻzim topaman. Masalan:\n\n"
+    "<code>500 000</code>\n<code>22.12.2026</code>\n<code>TBC</code>\n"
+    "<code>kategoriya: ijara</code>\n<code>maqsad: Targetologga toʻlov</code>\n\n"
+    "Bir nechtasini alohida qatorlarda yozsa ham boʻladi."
+)
+
+
+def _day(iso: Optional[str]) -> str:
+    return ".".join(reversed(iso[:10].split("-"))) if iso else "oʻqilmadi"
+
+
+def summary(draft: Dict[str, Any], account: Optional[str] = None) -> str:
+    amount = money(draft["amount"]) if draft.get("amount") else "oʻqilmadi"
+    fee = f" (shundan komissiya {money(draft['commission'])})" if draft.get("commission") else ""
+    lines = [
+        f"{'🟢' if draft['kind'] == IN else '🔴'} {draft['kind']}: <b>{amount}</b>{fee}",
+        f"📅 Sana: {_day(draft.get('date'))}",
+        f"📝 Maqsad: {html.escape(draft.get('purpose') or 'oʻqilmadi')}",
+    ]
+    accounts = [account] if account else draft["accounts"]
+    lines.append(f"🏦 Hisob: {ACCOUNTS[accounts[0]][0] if len(accounts) == 1 else 'tugmadan tanlang'}")
+    lines.append(f"🗂 Kategoriya: {html.escape(draft['category'][0])}")
+    if draft["kind"] == IN and draft.get("duty"):
+        lines.append(f"🏛 Davlat boji: {money(draft['duty'])}")
+    if draft["kind"] == IN and draft.get("seller"):
+        lines.append(f"🙋 Sotuvchi: {html.escape(draft['seller'])}")
+    return "\n".join(lines)
+
+
+def _link(record_id: str, label: str) -> str:
+    return f'<a href="{html.escape(record_url(record_id))}">{html.escape(label)}</a>'
+
+
+def pending(draft: Dict[str, Any], message_id: int, duplicate: Optional[Dict[str, Any]] = None) -> tuple[str, Rows]:
+    """Tasdiq kutayotgan karta: matn va tugmalar."""
+    fix = {"text": "✏️ Tuzatish", "callback_data": f"{PREFIX}fix:{message_id}"}
+    body = "🧾 <b>Chek</b>\n\n" + summary(draft)
+    for note in draft.get("notes") or []:
+        body += f"\n⚠️ {html.escape(note)}"
+    gaps = missing(draft)
+    if gaps:
+        return f"{body}\n\n⚠️ {', '.join(gaps).capitalize()} aniq emas. Tuzatish tugmasini bosib yozib bering.", [[fix]]
+    action, verb = ("new", "Boshqa toʻlov, yozilsin") if duplicate else ("ok", "Tasdiqlash")
+    accounts = draft["accounts"]
+    rows: Rows = [[{
+        "text": f"✅ {verb}" + (f": {ACCOUNTS[key][0]}" if len(accounts) > 1 else ""),
+        "callback_data": f"{PREFIX}{action}:{message_id}:{key}",
+    }] for key in accounts]
+    if duplicate:
+        body += (f"\n\n⚠️ <b>Bu toʻlov Airtableʼda bor boʻlishi mumkin:</b>\n"
+                 f"{_link(duplicate['id'], duplicate['name'] or 'Yozuv')}, "
+                 f"{money(duplicate['amount'])}, {_day(duplicate['date'])}")
+        rows.append([{"text": "❌ Oʻsha, yozilmasin", "callback_data": f"{PREFIX}no:{message_id}"}])
+    else:
+        body += "\n\nToʻgʻri boʻlsa, tasdiqlang. Shundan keyin Airtableʼga yozaman."
+    rows.append([fix])
+    return body, rows
+
+
+def written(draft: Dict[str, Any], account: str, record_id: str, saved: float, attached: bool, who: str) -> str:
+    text = f"🧾 <b>Chek</b>\n\n{summary(draft, account)}\n\n✅ {_link(record_id, 'Airtableʼga yozildi')}. 👤 {html.escape(who)}"
+    if abs(saved - draft["amount"]) >= 1:  # Airtable tiyinni saqlamaydi, bu xato emas
+        text += f"\n⚠️ Airtable summani {money(saved) if saved else 'boʻsh'} deb saqladi, tekshiring."
+    if not draft.get("usd_rate"):
+        text += "\n⚠️ Dollar kursi olinmadi, uni Airtableʼda qoʻlda yozing."
+    if not attached:
+        text += "\n⚠️ Chek fayli yozuvga ulanmadi, uni qoʻlda qoʻshing."
+    return text
+
+
+def already(draft: Dict[str, Any], record_id: str) -> str:
+    return f"🧾 <b>Chek</b>\n\n{summary(draft)}\n\n✅ Bu chek {_link(record_id, 'Airtableʼda allaqachon bor')}, qayta yozilmadi."
+
+
+def rejected(draft: Dict[str, Any], who: str) -> str:
+    return f"🧾 <b>Chek</b>\n\n{summary(draft)}\n\n❌ Airtableʼga yozilmadi. 👤 {html.escape(who)}"

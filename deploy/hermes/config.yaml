@@ -1,0 +1,200 @@
+# Amina AI (Hermes Agent Gateway) — Hetzner VPS production konfiguratsiyasi
+# Manzil: /home/hermes/.hermes/config.yaml (sirlar bu faylda saqlanmaydi; .env dan olinadi)
+
+model:
+  default: claude-sonnet-5
+  provider: anthropic
+
+agent:
+  max_turns: 60
+  verbose: false
+  reasoning_effort: medium
+  environment_hint: >-
+    For API, database or MCP tasks with multiple independent reads or local
+    filtering, prefer execute_code to batch calls and return only the compact
+    result needed for the answer. Discover tool names with tool_search and
+    signatures with tool_describe when needed. Do not print raw datasets or
+    secrets. Preserve approval checks; verify external writes by reading back
+    the result. For ordinary conversation, answer directly without tools.
+
+terminal:
+  backend: local
+  cwd: .
+  timeout: 180
+  home_mode: auto
+  container_cpu: 1
+  container_memory: 5120
+  container_disk: 51200
+  container_persistent: true
+  docker_mount_cwd_to_workspace: false
+  lifetime_seconds: 300
+
+web:
+  backend: firecrawl
+
+browser:
+  inactivity_timeout: 120
+  cloud_provider: browser-use
+
+tool_loop_guardrails:
+  warnings_enabled: true
+  hard_stop_enabled: false
+  warn_after:
+    exact_failure: 2
+    same_tool_failure: 3
+    idempotent_no_progress: 2
+  hard_stop_after:
+    exact_failure: 5
+    same_tool_failure: 8
+    idempotent_no_progress: 5
+
+compression:
+  enabled: true
+  threshold: 0.5
+  target_ratio: 0.2
+  protect_last_n: 20
+  protect_first_n: 3
+
+prompt_caching:
+  cache_ttl: 5m
+
+auxiliary:
+  vision:
+    model: anthropic/claude-opus-4.6
+
+display:
+  compact: false
+  busy_input_mode: interrupt
+  bell_on_complete: false
+  show_reasoning: false
+  streaming: true
+  skin: default
+  interim_assistant_messages: true
+  tool_progress: false
+  cleanup_progress: false
+  long_running_notifications: true
+  busy_ack_detail: true
+  background_process_notifications: concise
+
+tts:
+  provider: openai
+
+stt:
+  enabled: true
+  provider: openai
+  local:
+    model: base
+  openai:
+    model: whisper-1
+
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+  memory_char_limit: 2200
+  user_char_limit: 1375
+  nudge_interval: 10
+  flush_min_turns: 6
+
+delegation:
+  max_iterations: 250
+
+skills:
+  creation_nudge_interval: 15
+
+code_execution:
+  timeout: 300
+  max_tool_calls: 50
+
+streaming:
+  enabled: false
+
+updates:
+  pre_update_backup: false
+  backup_keep: 5
+  non_interactive_local_changes: stash
+
+session_reset:
+  mode: both
+  idle_minutes: 1440
+  at_hour: 4
+
+group_sessions_per_user: true
+
+platform_toolsets:
+  cli:
+    - hermes-cli
+  telegram:
+    - hermes-telegram
+  discord:
+    - hermes-discord
+  whatsapp:
+    - hermes-whatsapp
+  slack:
+    - hermes-slack
+
+image_gen:
+  use_gateway: true
+
+tools:
+  tool_search:
+    enabled: "on"
+    listing: "off"
+    defer:
+      - annotate_preview
+      - browser_vault
+      - close_terminal
+      - computer_use
+      - cronjob_manage
+      - delegate_task
+      - desktop_preview
+      - desktop_project
+      - drive_preview
+      - focus_pane
+      - gui_tour
+      - image_generate
+      - manage_catalog
+      - manage_connections
+      - patch
+      - process_manage
+      - read_file
+      - read_terminal
+      - read_window_below
+      - search_files
+      - session_search
+      - set_theme
+      - show_tip
+      - skill_manage
+      - skill_view
+      - skills_list
+      - terminal
+      - text_to_speech
+      - todo_list
+      - vision_analyze
+      - web_extract
+      - web_search
+      - write_file
+
+platforms:
+  telegram:
+    gateway_restart_notification: false
+
+fallback_providers:
+  - provider: gemini
+    model: gemini-3.5-flash-lite
+    base_url: https://generativelanguage.googleapis.com/v1beta
+  - provider: gemini
+    model: gemini-3-flash-preview
+    base_url: https://generativelanguage.googleapis.com/v1beta
+  - provider: custom
+    model: openai/gpt-oss-120b
+    base_url: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+  - provider: custom
+    model: openai/gpt-oss-20b
+    base_url: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+
+cron:
+  model: claude-sonnet-5
+  model_provider: anthropic
+  wrap_response: false

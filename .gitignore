@@ -1,0 +1,243 @@
+# Environment & Virtual Environments
+.env
+.env.*
+!.env.example
+!deploy/openclaw/.env.example
+!deploy/hermes/.env.example
+.venv/
+.venv_oi/
+.worktrees/
+env/
+venv/
+ENV/
+
+# JavaScript / TypeScript
+node_modules/
+.turbo/
+.next/
+apps/**/.next/
+apps/**/dist/
+apps/ai_studio_preview/
+packages/**/dist/
+apps/ai_studio_preview/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.spec
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+HARNESS_FEEDBACK.md
+graphify-out/
+
+# Credentials & Secrets
+# We ignore all JSON files by default except for specific known non-secret ones
+*.json
+!cloudbuild.yaml
+!package.json
+!tsconfig*.json
+!turbo.json
+!.prettierrc.json
+!apps/**/tsconfig*.json
+!packages/**/tsconfig*.json
+!packages/config/**/*.json
+!manifest.json
+!src/widgets/**/*.json
+!deploy/openclaw/openclaw.json
+!deploy/openclaw/openclaw.hetzner.json
+!config/moizvonki_roster.json
+!config/private_identity.example.json
+!config/tarqatish_qoidalari.example.json
+!config/business_live_chats.example.json
+!tests/fixtures/*.json
+# Real staff/client identities: server only
+data/private_identity.json
+config/name_checks_seed.json
+data/tarqatish_qoidalari.json
+data/business_live_chats.json
+# Project MCP config — endpoint only, auth is OAuth (no secrets)
+!.mcp.json
+service_account.json
+credentials.json
+token.pickle
+amocrm_token.json
+*.session
+*.session-journal
+secrets/
+
+# Databases
+*.db
+*.db-shm
+*.db-wal
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/income_supervisor_alerted.json
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.project
+.pydevproject
+.settings/
+
+# OS
+Thumbs.db
+.DS_Store
+ehthumbs.db
+Icon?
+
+# Logs & Audit
+*.log
+*.txt
+!requirements.txt
+!requirements-dev.txt
+!requirements-lock.txt
+!config/uzbek_text_baseline.txt
+logs/
+audit/
+out/
+debug_log.txt
+recent_logs.txt
+sync_output.txt
+airtable_scan.txt
+
+# Data exports & PII (never commit — leads/contacts live in the DB/CRM)
+data/csv/
+data/*.csv
+data/*.tar
+data/juma_sent/
+
+# Temp & Artifacts
+tmp/
+amocrm_*.png
+desktop_screen.png
+scratch/
+backups/
+*.zip
+*.tar
+*.tar.gz
+*.exe
+data/synced_contacts.txt
+oisha_audit.docx
+oisha_deploy.zip
+oisha_widget_v1.zip
+
+# Debug scripts (contain sensitive SSH/VPS operations - not for version control)
+src/services/debug/
+
+# Custom Filters
+!src/**/*.py
+!scripts/**/*.py
+!scripts/**/*.ps1
+!scripts/**/*.sh
+.gstack/
+
+# Database ^& Session files
+bot_database.db
+*.session
+
+# Credentials
+service_account.json
+billing_accounts.json
+
+# Log files
+bot_final.log
+bot_startup.log
+sync_progress.log
+ai_response_last.txt
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Claude Code agent worktrees (local only)
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
+!.claude/skills/
+!.claude/agents/
+# Third-party skill runtime state (unlazy gates, autoresearch run logs)
+.unlazy/
+.unlazy-hook-state.json
+/autoresearch/
+
+# Sensitive runtime outputs
+data/session_output.txt
+data/verify_result.txt
+data/reports/
+data/job_claims/
+*.png
+
+# Agent skills ship json/txt assets; keep them tracked despite the global rules above
+!.claude/skills/**
+!.agents/skills/**
+
+# Second Brain digest dedupe state (runtime)
+data/brain_digest_state.txt
+data/frog_brief_state.json
+
+# Companion runtime contains reusable authentication tokens and token-bearing logs.
+.superpowers/
+
+.secrets/
+
+# Media downloads (video reels, ad creatives)
+media/
+data/telegram_history_digest.md
+
+# userbot host guard
+data/.userbot.lock
+data/tg-amo-merge-locks/
+data/new_userbot_session.txt
+# Private operational identities must never be committed.
+data/crm_privacy_exclusions.json
+data/repetition_proposals.json
+data/observations.jsonl
+data/lessons.jsonl
+data/claude_max_usage.json
+
+# Graphify local runtime & cache (machine-specific; keep .graphify_root tracked)
+graphify-out/cache/
+graphify-out/.graphify_*
+!graphify-out/.graphify_root
+graphify-out/graph.html
+graphify-out/GRAPH_REPORT.md
+graphify-out/manifest.json
+
+# Second brain connector (server only): vault clone, GitHub deploy key, OAuth grants
+data/brain-vault/
+data/brain_vault_key
+data/brain_vault_key.pub
+data/brain_known_hosts
+data/brain_mcp_oauth.sqlite
+
+# Server ish ma'lumotlari: hech qachon git stash/clean bilan o'chmasin.
+# 2026-12-21 da "git stash --include-untracked" asosiy bazani
+# (data/shared/main.sqlite) va MCP kirish bazalarini serverdan olib qo'ygan.
+data/shared/
+data/crm-mirror/
+data/locks/
+data/learned_skills/
+data/**/*.sqlite
+data/**/*.sqlite-shm
+data/**/*.sqlite-wal
+data/**/*.sqlite-journal
+data/**/*.db
+data/**/*.db-shm
+data/**/*.db-wal
+data/**/*.jsonl
+data/**/*.lock
+data/**/*.fingerprint
+data/**/*.bak-*

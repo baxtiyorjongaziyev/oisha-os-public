@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Saytdan qoʻngʻiroq soʻrovlari · Oisha CRM</title>
+  <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_callbacks.css">
+  <script src="/api/crm/parallel/assets/parallel_callbacks.js" defer></script>
+</head>
+<body class="owner">
+  <main>
+    <nav><a href="/api/crm/parallel/console">← Sotuv doskasi</a><span>Oisha CRM</span></nav>
+    <header>
+      <div>
+        <p class="overline">Faqat rahbar uchun</p>
+        <h1>Saytdan qoʻngʻiroq soʻrovlari</h1>
+      </div>
+      <a class="reload" href="/api/crm/parallel/callbacks{% if related %}?related={{ related }}{% endif %}">Yangilash</a>
+    </header>
+    {% if mode == "disabled" %}
+    <p class="off">Saytdan yangi soʻrovlarni qabul qilish oʻchirilgan.</p>
+    {% elif mode == "local" %}
+    <p class="off">Soʻrovlar Oisha CRMʼda saqlanadi. amoCRMʼga avtomatik uzatish va Telegram xabarlari oʻchirilgan.</p>
+    {% endif %}
+    <p>Bu yerda alohida tekshirish kerak boʻlgan soʻrovlar koʻrinadi. Yangi bitim ochishdan oldin amoCRMʼdagi bitim va vazifalarni tekshiring.</p>
+    {% if related %}
+    <p class="off">Bir raqamdan kelgan soʻrovlar. Bitta raqamdan turli odamlar foydalanishi mumkin.
+      <a href="/api/crm/parallel/callbacks">Barcha soʻrovlarga qaytish</a>
+    </p>
+    {% endif %}
+    {% if review is none %}
+    <p class="empty">Soʻrovlar jurnali hali yaratilmagan. Oldingi arizalar holati nomaʼlum.</p>
+    {% elif not review["items"] %}
+    <p class="empty">Bu sahifada tekshiriladigan soʻrov qolmadi.</p>
+    {% else %}
+    <p>Yangi raqamni sotuvchiga biriktirsangiz, soʻrov uning roʻyxatida koʻrinadi. Avtomatik xabar yuborilmaydi va bitim ochilmaydi. Biriktirishni qaytarib olishingiz mumkin.</p>
+    <div class="comparison">
+      <button id="compare-requests" type="button" data-check="{{ compare_key }}" {% if before %}data-before="{{ before }}"{% endif %} {% if related %}data-related="{{ related }}"{% endif %}>CRM bilan solishtirish</button>
+      <p>Bu sahifadagi raqamlar Oisha CRM kontaktlari bilan solishtiriladi. Raqam mos kelsa, mijozni alohida tekshiring.</p>
+      <span id="compare-status" role="status"></span>
+    </div>
+    <section aria-label="Tekshiriladigan soʻrovlar">
+      <div class="row columns"><span>Mijoz</span><span>Toshkent vaqti</span><span>Holat</span><span>Sotuvchi</span></div>
+      {% for item in review["items"] %}
+      <article class="row">
+        <div><strong><bdi>{{ item.name or "Ism kiritilmagan" }}</bdi></strong><span>{{ item.phone }}</span>
+          <span class="overlap" data-overlap></span>
+        </div>
+        <div>{{ item.time }}<span>{{ item.source }}</span></div>
+        <div><strong class="reason">
+          {% if item.state == "received" %}Oisha CRM qabul qildi
+          {% elif item.state == "pending" %}Javob kutilmoqda
+          {% elif item.state == "overlap" %}Bir raqamdan boshqa ism bilan soʻrov kelgan
+          {% elif item.state == "ambiguous" %}Raqam bir nechta kontakt yoki bitimga tegishli
+          {% elif item.state == "task_unknown" %}Qoʻngʻiroq vazifasi tasdiqlanmadi
+          {% else %}Bitim tasdiqlanmadi{% endif %}
+        </strong>
+        {% if item.result %}
+          <span class="reported">{% if item.result.previous %}Oldingi biriktirish · {% endif %}{{ item.result.author }} qaydi</span>
+          <strong>{{ item.result.label }}</strong><span>{{ item.result.time }}</span>
+        {% endif %}
+        {% if item.lead_id %}<span>Bitim #{{ item.lead_id }}</span>{% endif %}
+        {% if item.repeated and not related %}
+          <span>Shu raqamdan yana soʻrov bor.</span>
+          <a href="?related={{ item.id }}">Raqam boʻyicha solishtirish</a>
+        {% endif %}</div>
+        <div class="handoff"{% if item.state == "received" %} data-id="{{ item.id }}" data-version="{{ item.version }}" data-stamp="{{ item.stamp }}"{% endif %}>
+          {% if item.assigned %}
+            <strong>{{ choices.get(item.assigned, "Sotuvchi hozir tasdiqlanmadi") }}</strong>
+            <button type="button" data-revoke>Qaytarib olish</button>
+          {% elif item.state != "received" or item.repeated %}
+            <span>Avval soʻrovni tekshiring.</span>
+          {% elif choices %}
+            <select aria-label="Sotuvchini tanlang">
+              <option value="">Sotuvchini tanlang</option>
+              {% for key, name in choices.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+            </select>
+            <button type="button" data-assign>Biriktirish</button>
+          {% else %}
+            <span>Faol sotuvchi tasdiqlanmadi.</span>
+          {% endif %}
+          <span role="status"></span>
+        </div>
+      </article>
+      {% endfor %}
+    </section>
+    {% if review.next %}<a class="next" href="?before={{ review.next }}{% if related %}&amp;related={{ related }}{% endif %}">Avvalgi soʻrovlar →</a>{% endif %}
+    {% endif %}
+  </main>
+</body>
+</html>

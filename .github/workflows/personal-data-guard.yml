@@ -1,0 +1,29 @@
+# Blocks real phone numbers, bank cards and client data files. GitHub-hosted only:
+# pull-request code never runs on the production server.
+name: Personal data guard
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-data-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  personal-data-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Scan tracked files
+        run: python scripts/check_personal_data.py

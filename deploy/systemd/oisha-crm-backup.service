@@ -1,0 +1,21 @@
+[Unit]
+Description=Oisha private CRM mirror snapshot
+After=local-fs.target
+ConditionPathExists=/home/deploy/oisha-os/data/crm-mirror/mirror.sqlite
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+ExecStart=/usr/bin/python3 -I -B scripts/crm_sqlite_backup.py
+TimeoutStartSec=120
+UMask=0077
+Nice=10
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# SQLite may need to create WAL sidecars while reading an idle database.
+ReadWritePaths=/home/deploy/oisha-backups/crm-mirror /home/deploy/oisha-os/data/crm-mirror
+ReadOnlyPaths=/home/deploy/oisha-os/data/crm-mirror/mirror.sqlite

@@ -1,0 +1,160 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+@source "../../../../node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}";
+@config "../../tailwind.config.ts";
+
+:root {
+  color-scheme: light;
+
+  /* The Apex Design System Tokens: Cohesive Blend of Google MD3, Linear, Apple HIG & Stripe */
+
+  /* Surface & Background Hierarchy (Google MD3 + Apple HIG) */
+  --bg-app: #f6f8fa;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-subtle: #f0f3f6;
+  --bg-surface-active: #e8ecf1;
+  --bg-glass: rgba(255, 255, 255, 0.85);
+
+  /* Typography Colors (Linear High-Contrast & Muted) */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-tertiary: #94a3b8;
+  --text-brand: #0284c7;
+
+  /* Borders & Dividers (Linear 1px Crisp Borders) */
+  --border-subtle: rgba(15, 23, 42, 0.06);
+  --border-default: rgba(15, 23, 42, 0.1);
+  --border-focus: #0284c7;
+
+  /* Brand Accents (Stripe FinTech Blue & Emerald) */
+  --accent-primary: #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-primary-light: #e0f2fe;
+  --accent-primary-on-light: #0369a1;
+
+  --accent-success: #059669;
+  --accent-success-light: #d1fae5;
+  --accent-warning: #d97706;
+  --accent-warning-light: #fef3c7;
+  --accent-danger: #dc2626;
+  --accent-danger-light: #fee2e2;
+  --accent-purple: #7c3aed;
+  --accent-purple-light: #ede9fe;
+
+  /* Backward compatibility tokens */
+  --brand: var(--accent-primary);
+  --brand-hover: var(--accent-primary-hover);
+  --brand-light: var(--accent-primary-light);
+  --md-sys-color-background: var(--bg-app);
+  --md-sys-color-surface: var(--bg-surface);
+  --md-sys-color-surface-container: var(--bg-surface-subtle);
+  --md-sys-color-surface-container-high: var(--bg-surface-active);
+  --md-sys-color-surface-container-low: var(--bg-app);
+  --md-sys-color-on-surface: var(--text-primary);
+  --md-sys-color-on-surface-variant: var(--text-secondary);
+  --md-sys-color-outline: var(--border-default);
+  --md-sys-color-outline-variant: var(--border-subtle);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Dark Mode: Linear Monoxrom Elegance + Gemini Dark Studio */
+  --bg-app: #0b0d11;
+  --bg-surface: #12151c;
+  --bg-surface-elevated: #181c26;
+  --bg-surface-subtle: #1e2330;
+  --bg-surface-active: #262c3d;
+  --bg-glass: rgba(18, 21, 28, 0.85);
+
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-tertiary: #64748b;
+  --text-brand: #38bdf8;
+
+  --border-subtle: rgba(255, 255, 255, 0.05);
+  --border-default: rgba(255, 255, 255, 0.09);
+  --border-focus: #38bdf8;
+
+  --accent-primary: #38bdf8;
+  --accent-primary-hover: #7dd3fc;
+  --accent-primary-light: rgba(56, 189, 248, 0.15);
+  --accent-primary-on-light: #38bdf8;
+
+  --accent-success: #34d399;
+  --accent-success-light: rgba(52, 211, 153, 0.15);
+  --accent-warning: #fbbf24;
+  --accent-warning-light: rgba(251, 191, 36, 0.15);
+  --accent-danger: #f87171;
+  --accent-danger-light: rgba(248, 113, 113, 0.15);
+  --accent-purple: #c084fc;
+  --accent-purple-light: rgba(192, 132, 252, 0.15);
+
+  --brand: var(--accent-primary);
+  --brand-hover: var(--accent-primary-hover);
+  --brand-light: var(--accent-primary-light);
+  --md-sys-color-background: var(--bg-app);
+  --md-sys-color-surface: var(--bg-surface);
+  --md-sys-color-surface-container: var(--bg-surface-subtle);
+  --md-sys-color-surface-container-high: var(--bg-surface-active);
+  --md-sys-color-surface-container-low: var(--bg-app);
+  --md-sys-color-on-surface: var(--text-primary);
+  --md-sys-color-on-surface-variant: var(--text-secondary);
+  --md-sys-color-outline: var(--border-default);
+  --md-sys-color-outline-variant: var(--border-subtle);
+}
+
+/* Linear & Apple Card Elevations */
+.apex-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 3px 1px rgba(0, 0, 0, 0.02);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.apex-card:hover {
+  border-color: rgba(2, 132, 199, 0.3);
+  box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
+.dark .apex-card:hover {
+  border-color: rgba(56, 189, 248, 0.25);
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-tertiary);
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  min-height: 100vh;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  overflow-x: hidden;
+}
+
+/* Snappy Animations */
+@keyframes apexFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: apexFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

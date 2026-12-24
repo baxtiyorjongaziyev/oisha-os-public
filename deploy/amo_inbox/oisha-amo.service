@@ -1,0 +1,19 @@
+[Unit]
+Description=Oisha amoCRM durable webhook ingress
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=oisha-amo
+StateDirectoryMode=0700
+EnvironmentFile=/home/deploy/oisha-os/.env
+ExecStart=/usr/bin/python3 -I /opt/oisha-amo/receiver.py
+Restart=always
+RestartSec=2
+UMask=0077
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

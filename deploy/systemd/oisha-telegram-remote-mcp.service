@@ -1,0 +1,29 @@
+[Unit]
+# Hech qachon "start-limit-hit" holatida o'lib qolmasin.
+StartLimitIntervalSec=0
+Description=Oisha Telegram connector for claude.ai (OAuth, owner-approved writes)
+After=network-online.target telegram-mcp-upstream.service
+Wants=network-online.target telegram-mcp-upstream.service
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+Environment=TELEGRAM_REMOTE_MCP_HOST=127.0.0.1
+Environment=TELEGRAM_REMOTE_MCP_PORT=8798
+Environment=TELEGRAM_MCP_UPSTREAM_URL=http://127.0.0.1:8765/mcp
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/run_telegram_remote_mcp.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# OAuth grants (data/telegram_mcp_oauth.sqlite) and the shared approval queue
+# (data/telegram_mcp_approvals.db, also read by the AdminBot executor).
+ReadWritePaths=/home/deploy/oisha-os/data
+
+[Install]
+WantedBy=multi-user.target

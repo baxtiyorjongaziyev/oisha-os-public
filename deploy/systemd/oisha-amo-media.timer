@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for new amoCRM media every 15 minutes
+
+[Timer]
+OnCalendar=*:03,18,33,48
+Persistent=true
+
+[Install]
+WantedBy=timers.target

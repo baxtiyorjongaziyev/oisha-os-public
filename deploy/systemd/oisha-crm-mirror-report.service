@@ -1,0 +1,17 @@
+[Unit]
+Description=Oisha CRM: amoCRM nusxasi kunlik hisoboti (faqat oqish)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/crm_mirror_daily_report.py
+TimeoutStartSec=900
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/deploy/oisha-os/data

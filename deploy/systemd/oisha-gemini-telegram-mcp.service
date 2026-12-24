@@ -1,0 +1,26 @@
+[Unit]
+Description=Gemini read-only access to the Oisha sales Task topic
+After=oisha-telegram-mcp-gateway.service
+Requires=oisha-telegram-mcp-gateway.service
+
+[Service]
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+Environment=GEMINI_TASK_DB=/var/lib/oisha-gemini-telegram/oauth.db
+Environment=GEMINI_TASK_ORIGIN=https://oisha.jonbranding.uz
+ExecStart=/home/deploy/oisha-os/venv/bin/python -m scripts.run_gemini_telegram_mcp
+StateDirectory=oisha-gemini-telegram
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=10
+# Unauthenticated requests cost one slow hash each; keep them from starving Oisha.
+CPUQuota=50%
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target
