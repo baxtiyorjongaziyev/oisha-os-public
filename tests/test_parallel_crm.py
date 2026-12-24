@@ -387,6 +387,17 @@ def test_patch_rejects_unsupported_or_invalid_changes(patch):
         LeadPatch.model_validate(patch)
 
 
+def test_revision_ignores_request_links_but_not_content():
+    from src.services.core.crm.parallel.schema import revision
+
+    def read(query, **changes):
+        return lead(_links={"self": {"href": "https://synthetic.invalid/leads/101?" + query}},
+                    _embedded={"contacts": [{"id": 1, "_links": {"self": {"href": query}}}]}, **changes)
+    assert revision(read("with=contacts")) == revision(read("with=contacts&page=1&limit=250"))
+    assert revision(read("x")) != revision(read("x", price=5))
+    assert revision(read("x")) != revision(read("x", custom_fields_values=seller(5)))
+
+
 @pytest.mark.asyncio
 async def test_price_is_sent_and_read_back(store):
     remote = FakeRemote()

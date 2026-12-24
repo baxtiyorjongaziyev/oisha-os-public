@@ -60,9 +60,17 @@ class EditRequest(BaseModel):
     patch: LeadPatch
 
 
+def _content(value: Any) -> Any:
+    """Drop ``_links``: amoCRM writes the request's own query string into them, so the
+    same lead looks different when read alone and when read from a page."""
+    if isinstance(value, dict):
+        return {key: _content(item) for key, item in value.items() if key != "_links"}
+    return [_content(item) for item in value] if isinstance(value, list) else value
+
+
 def revision(lead: dict[str, Any]) -> str:
     return hashlib.sha256(
-        json.dumps(lead, sort_keys=True, ensure_ascii=False).encode()
+        json.dumps(_content(lead), sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
 
 
