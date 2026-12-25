@@ -162,6 +162,7 @@ function readPrice(){
   if(text==="")return selected.price?0:selected.price;
   return /^(\d{1,12}|\d{1,3}([ ,]\d{3}){1,3})$/.test(text)?Number(text.replace(/[ ,]/g,"")):NaN;
 }
+const NOTHING_CHANGED="O‘zgarish kiritilmadi.";
 function cardPatch(){
   const patch={}, price=readPrice();
   if($("name").value!==selected.name)patch.name=$("name").value;
@@ -179,6 +180,6 @@ function cardPatch(){
     if(due)patch.task={text,complete_till:Math.floor(new Date(due).getTime()/1000)};
     else patch.note=text;
   }
-  if(!Object.keys(patch).length)throw Error("O‘zgarish kiritilmadi.");
+  if(!Object.keys(patch).length)throw Error(NOTHING_CHANGED);
   return patch;
 }

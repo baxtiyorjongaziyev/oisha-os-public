@@ -128,21 +128,3 @@ body[data-view="board"] .journal{padding:4px 0 10px;border-top:1px solid var(--l
   .search{border:0;order:5;flex:1 0 100%}
   .search input{padding-left:4px}
 }
-@media(max-width:680px){
-  .rail{inset:auto 0 0;width:auto;height:54px;flex-direction:row;justify-content:space-around}
-  .brand{display:none}
-  .rail-item{padding:4px 8px;gap:2px}
-  .rail-item::before{width:20px;height:20px;background-image:none!important}
-  main{margin:0 0 54px;padding:0 12px 12px}
-  body[data-view="board"] main{height:calc(100dvh - 54px)}
-  .topbar{margin:0 -12px;padding:8px 12px}
-  .funnel{flex:1 0 100%}.funnel select{max-width:none}.totals{order:4}
-  .menu-body{right:auto;left:0}
-  .board{grid-auto-columns:82vw}
-  .lead-dialog{inset:0;width:100vw}
-  #edit{display:block;overflow:auto}
-  .card-side{border-right:0}
-  .card-save{position:sticky;bottom:0;background:#fff}
-  .card-main,.card-side{min-height:auto}
-  #feed,.card-fields{overflow:visible}
-}
