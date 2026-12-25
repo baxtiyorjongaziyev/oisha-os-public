@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
-from collections import OrderedDict
 from typing import Any
 
 from . import convert
@@ -12,25 +12,27 @@ from .send import SOURCE_HELP, build_media, deliver
 from .sources import open_source, to_disk, workdir
 
 DICE = ("🎲", "🎯", "🏀", "⚽", "🎳", "🎰")
-_LIMIT = 2000
-# Topilgan stiker va GIF: raqam -> Telegram hujjati. Yuborish uchun kalitlari ham kerak,
-# ular faqat shu yerda turadi. Ulagich qayta yonganda roʻyxat boʻshaydi, qayta qidiriladi.
-_found: OrderedDict[int, Any] = OrderedDict()
 
 
-def remember(document: Any) -> int:
-    _found[document.id] = document
-    _found.move_to_end(document.id)
-    while len(_found) > _LIMIT:
-        _found.popitem(last=False)
-    return document.id
+def remember(document: Any) -> str:
+    """Topilgan stiker yoki GIF uchun belgi: yuborishga kerakli hamma narsa shu matnning oʻzida.
+
+    Server xotirasiga tayanmaydi: qayta yonsa ham, soʻrov boshqa jarayonga tushsa ham ishlaydi. Matn boʻlgani
+    uchun uzun raqam yoʻlda yaxlitlanib ham ketmaydi. Belgi faqat shu akkaunt ichida ishlaydi, kirish kaliti emas.
+    """
+    reference = base64.urlsafe_b64encode(document.file_reference or b"").decode().rstrip("=")
+    return f"{document.id}.{document.access_hash}.{reference}"
 
 
-def recall(document_id: int, tool: str) -> Any:
-    document = _found.get(int(document_id))
-    if document is None:
-        raise MediaError(f"Bu raqam eskirgan yoki notanish. {tool} bilan qayta qidirib, yangi raqamni oling.")
-    return document
+def recall(token: int | str, tool: str) -> Any:
+    from telethon.tl import types
+
+    try:
+        number, access_hash, reference = str(token).strip().split(".")
+        return types.InputDocument(id=int(number), access_hash=int(access_hash), file_reference=base64.b64decode(
+            reference + "=" * (-len(reference) % 4), altchars=b"-_", validate=True))
+    except ValueError:
+        raise MediaError(f"Bu belgi notoʻgʻri. {tool} bilan qidirib, chiqqan belgini toʻliq koʻchiring.") from None
 
 
 def _emoji(document: Any) -> str:
@@ -38,15 +40,19 @@ def _emoji(document: Any) -> str:
 
 
 async def _send_found(chat_id: int | str, document: Any, kind: str, reply_to: int | None, silent: bool) -> str:
+    from telethon import errors
     from telethon.utils import get_input_media
 
     client = await connect()
     chat = await find_chat(client, chat_id)
-    message = await client.send_file(chat, get_input_media(document), reply_to=reply_to, silent=silent or None)
+    try:
+        message = await client.send_file(chat, get_input_media(document), reply_to=reply_to, silent=silent or None)
+    except (errors.FileReferenceExpiredError, errors.FileReferenceInvalidError, errors.MediaEmptyError):
+        raise MediaError("Bu belgi eskirgan. Qayta qidirib, yangisini oling.") from None
     return sent(message, kind)
 
 
-async def send_sticker(chat_id: int | str, file_path: str | None = None, sticker_id: int | None = None,
+async def send_sticker(chat_id: int | str, file_path: str | None = None, sticker_id: str | int | None = None,
                        emoji: str = "🙂", reply_to: int | None = None, silent: bool = False) -> str:
     if (file_path is None) == (sticker_id is None):
         raise MediaError("sticker_id yoki file_path dan bittasini bering.")
@@ -62,7 +68,7 @@ send_sticker.__doc__ = f"""Send a sticker: either sticker_id from get_stickers, 
     """
 
 
-async def send_gif(chat_id: int | str, gif_id: int | None = None, file_path: str | None = None,
+async def send_gif(chat_id: int | str, gif_id: str | int | None = None, file_path: str | None = None,
                    caption: str | None = None, reply_to: int | None = None, silent: bool = False) -> str:
     if (file_path is None) == (gif_id is None):
         raise MediaError("gif_id yoki file_path dan bittasini bering.")
