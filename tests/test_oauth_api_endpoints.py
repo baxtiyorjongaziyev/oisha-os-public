@@ -223,6 +223,22 @@ def test_invalid_session_requires_fresh_login(client, monkeypatch, kind):
     assert res.headers["cache-control"] == "no-store"
 
 
+@pytest.mark.parametrize("claims, resumed", [
+    ({}, True), ({"sub": "777"}, False), ({"role": "admin"}, False), ({"amr": "pwd"}, False),
+])
+def test_only_the_owner_telegram_session_lasts_thirty_days(client, monkeypatch, claims, resumed):
+    import time
+    from src.api import auth_service
+    from src.settings import settings
+
+    monkeypatch.setattr(settings, "OWNER_ID", 12345, raising=False)
+    issued = int(time.time()) - 20 * 86400
+    client.cookies.set("oisha_token", _remembered_cookie(
+        monkeypatch, iat=issued, exp=issued + auth_service.OWNER_SESSION_TTL_SECONDS, **claims))
+    res = client.get("/api/auth/telegram/login", follow_redirects=False)
+    assert res.status_code == (303 if resumed else 200)
+
+
 @pytest.mark.parametrize("params", [
     {"reauth": "true"}, {"next": "/api/auth/password/setup"}, {"next": "/api/attendance/app"},
     {"next": "/api/attendance/app/admin"}, {"next": "/api/connect/app"},

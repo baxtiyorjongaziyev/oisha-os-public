@@ -57,6 +57,22 @@ def test_telegram_poll_approved_sets_cookie(client, monkeypatch):
     assert "oisha_token=" in res.headers.get("set-cookie", "")
 
 
+def test_owner_cookie_lasts_thirty_days_and_staff_twelve_hours(client, monkeypatch):
+    from src.api.web_auth_store import approve_tg_login_state
+    from src.settings import settings
+
+    monkeypatch.setenv("JWT_SECRET", "test-dedicated-jwt-secret-at-least-32-bytes-long!")
+    monkeypatch.setattr(settings, "OWNER_ID", 1234567, raising=False)
+    for user_id, role, seconds in ((1234567, "owner", 2592000), (7654321, "admin", 43200), (7654321, "owner", 43200)):
+        state = create_tg_login_state(next_url="/", ttl=60)
+        approve_tg_login_state(state, user_id=user_id, username="u", first_name="U", role=role)
+        poll = client.get(f"/api/auth/telegram/poll?state={state}")
+        code = issue_tg_otp_code(user_id=user_id, username="u", first_name="U", role=role)
+        otp = client.post("/api/auth/telegram/otp", data={"otp": code}, follow_redirects=False)
+        for res in (poll, otp):
+            assert f"max-age={seconds};" in res.headers["set-cookie"].lower()
+
+
 def test_telegram_otp_login_flow(client, monkeypatch):
     monkeypatch.setenv("JWT_SECRET", "test-dedicated-jwt-secret-at-least-32-bytes-long!")
 

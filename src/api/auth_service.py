@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 
 # Limit browser sessions to twelve hours. A fresh Telegram login can renew it.
 SESSION_TTL_SECONDS = 12 * 60 * 60
+# Egasining qarori (2026-12-25): faqat oʻzining Telegram orqali kirishi 30 kun saqlanadi.
+OWNER_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 # Telegram login payloads older than this are rejected (replay protection).
 TELEGRAM_AUTH_MAX_AGE_SECONDS = 86400
 _MIN_SESSION_SECRET_BYTES = 32
@@ -76,6 +78,15 @@ def _strong_session_secret(secret: str) -> str:
     if len(candidate.encode("utf-8")) < _MIN_SESSION_SECRET_BYTES:
         raise ValueError("Session signing secret must be at least 32 bytes")
     return candidate
+
+
+def session_ttl(user_id: Any, role: Any, auth_method: Optional[str] = None) -> int:
+    """30 days for the owner's own Telegram account; 12 hours for everyone else and for passwords."""
+    from src.settings import settings
+
+    owner_id = str(getattr(settings, "OWNER_ID", "") or "").strip()
+    is_owner = role == "owner" and owner_id not in ("", "0") and str(user_id) == owner_id
+    return OWNER_SESSION_TTL_SECONDS if is_owner and not auth_method else SESSION_TTL_SECONDS
 
 
 SELLER_PATH_PREFIXES = "/api/seller-panel,/api/crm/parallel"

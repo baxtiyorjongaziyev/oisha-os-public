@@ -37,12 +37,12 @@ def _get_jwt_secret() -> str:
     return jwt_secret
 
 
-def _set_auth_cookie(response: RedirectResponse | JSONResponse, token: str) -> None:
+def _set_auth_cookie(response: RedirectResponse | JSONResponse, token: str, ttl: int) -> None:
     """Attach secure session cookie to response."""
     response.set_cookie(
         key="oisha_token",
         value=token,
-        max_age=auth_service.SESSION_TTL_SECONDS,
+        max_age=ttl,
         httponly=True,
         samesite="lax",
         path="/",
@@ -64,17 +64,18 @@ def handle_telegram_poll(state: str, next: Optional[str] = None) -> JSONResponse
         return JSONResponse({"status": "pending"})
 
     jwt_secret = _get_jwt_secret()
+    ttl = auth_service.session_ttl(data.get("user_id"), data.get("role"))
     token = auth_service.issue_session_jwt(
         user_id=int(data.get("user_id") or 1),
         username=data.get("username") or "telegram_user",
         first_name=data.get("first_name") or "User",
         role=data.get("role") or "client",
         secret=jwt_secret,
-        ttl_seconds=auth_service.SESSION_TTL_SECONDS,
+        ttl_seconds=ttl,
     )
     target = _safe_redirect_target(data.get("next_url") or next)
     resp = JSONResponse({"status": "approved", "redirect_url": target})
-    _set_auth_cookie(resp, token)
+    _set_auth_cookie(resp, token, ttl)
     return resp
 
 
@@ -91,17 +92,18 @@ def handle_telegram_otp(otp: str, next: Optional[str] = None) -> RedirectRespons
         raise HTTPException(status_code=401, detail="Kod notoʻgʻri yoki muddati oʻtgan")
 
     jwt_secret = _get_jwt_secret()
+    ttl = auth_service.session_ttl(data.get("user_id"), data.get("role"))
     token = auth_service.issue_session_jwt(
         user_id=int(data.get("user_id") or 1),
         username=data.get("username") or "telegram_user",
         first_name=data.get("first_name") or "User",
         role=data.get("role") or "client",
         secret=jwt_secret,
-        ttl_seconds=auth_service.SESSION_TTL_SECONDS,
+        ttl_seconds=ttl,
     )
     target = otp_destination(next, data.get("role")) or _safe_redirect_target(data.get("next_url") or next)
     resp = RedirectResponse(url=target, status_code=303)
-    _set_auth_cookie(resp, token)
+    _set_auth_cookie(resp, token, ttl)
     return resp
 
 
