@@ -3,7 +3,7 @@ import logging
 from typing import Optional
 
 try:
-    from googleapiclient.discovery import build
+    from src.services.core.google_client import build
     from googleapiclient.http import MediaFileUpload
     from google.oauth2 import service_account
 except ImportError:
