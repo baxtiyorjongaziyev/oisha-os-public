@@ -143,6 +143,8 @@ async def test_voice_video_gif_audio(telegram, clip):
     ffmpeg("-i", telegram.root / clip, "-vn", telegram.root / "qoshiq.mp3")
     assert json.loads(await send.send_file("me", "qoshiq.mp3"))["kind"] == "audio"
     assert not attribute(telegram.sent[-1][1], types.DocumentAttributeAudio).voice
+    assert json.loads(await send.send_file("me", clip, kind="audio"))["kind"] == "audio"
+    assert telegram.sent[-1][1].mime_type == "audio/mp4"
 
 
 async def test_picture_becomes_sticker(telegram):

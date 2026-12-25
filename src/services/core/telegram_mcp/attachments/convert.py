@@ -84,6 +84,16 @@ async def to_voice(source: Path, folder: Path) -> Path:
                          "-c:a", "libopus", "-b:a", "48k", "-application", "voip")
 
 
+async def to_music(source: Path, folder: Path) -> Path:
+    """Musiqa: tayyor audio oʻzgarmaydi, videodan faqat ovozi olinadi."""
+    info = await probe(source)
+    if not info.audio:
+        raise MediaError("Bu faylda ovoz yoʻq.")
+    if not info.video and source.suffix.lower() in {".mp3", ".m4a", ".flac", ".ogg", ".wav", ".aac"}:
+        return source
+    return await _ffmpeg(source, folder / f"{source.stem[:60]}.m4a", "-vn", "-c:a", "aac", "-b:a", "192k")
+
+
 async def waveform(path: Path) -> bytes:
     """Ovozli xabardagi toʻlqin rasmi: 100 ta nuqta, 0-31."""
     from telethon.utils import encode_waveform

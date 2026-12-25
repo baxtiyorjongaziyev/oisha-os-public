@@ -12,6 +12,7 @@ from .sources import MAX_BYTES, Source, open_source, to_disk, workdir
 
 KINDS = ("auto", "photo", "video", "gif", "voice", "video_note", "audio", "sticker", "document")
 _PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".bmp", ".tif", ".tiff"}
+_AUDIO_MIME = {".m4a": "audio/mp4", ".aac": "audio/aac", ".flac": "audio/flac", ".ogg": "audio/ogg", ".wav": "audio/x-wav"}
 SOURCE_HELP = """file_path is where the file comes from (not a path on the user's own computer):
       tg:me/123 or a https://t.me/... link = media of an existing Telegram message (best for files the owner
       drops into Saved Messages); drive:<id> or a Google Drive link; a direct https link; data:<mime>;base64,...
@@ -90,11 +91,10 @@ async def _audio(client: Any, path: Path, folder: Path, kind: str) -> Any:
         attribute = types.DocumentAttributeAudio(
             duration=max(1, round(info.duration)), voice=True, waveform=await convert.waveform(path))
         return await _document(client, path, "audio/ogg", [attribute])
+    path = await convert.to_music(path, folder)
     info = await convert.probe(path)
-    if not info.audio:
-        raise MediaError("Bu faylda ovoz yoʻq.")
     attribute = types.DocumentAttributeAudio(duration=max(1, round(info.duration)), title=path.stem[:64])
-    return await _document(client, path, mimetypes.guess_type(path.name)[0] or "audio/mpeg", [attribute])
+    return await _document(client, path, _AUDIO_MIME.get(path.suffix.lower(), "audio/mpeg"), [attribute])
 
 
 async def _sticker(client: Any, path: Path, folder: Path, emoji: str) -> Any:
