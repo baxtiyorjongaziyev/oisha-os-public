@@ -11,8 +11,13 @@ on:
   issue_comment:
     types: [created]
 
+# Any PR comment starts this workflow, including ones from bots. Only a real review request may share
+# the group: otherwise a bot comment cancels the running review before the job's `if` skips the comment.
 concurrency:
-  group: gemini-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    gemini-review-${{ github.event.pull_request.number ||
+    (startsWith(github.event.comment.body, '/gemini review') && github.event.issue.number) ||
+    github.run_id }}
   cancel-in-progress: true
 
 permissions:
