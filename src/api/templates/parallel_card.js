@@ -3,8 +3,67 @@
 function phones(contact) {return (contact.custom_fields_values || []).filter(f=>f.field_code==="PHONE")
   .flatMap(f=>f.values || []).map(v=>v.value).filter(Boolean);}
 function fieldRow(f) {const row=el("div",undefined,"field-row");row.append(el("span",f.name,"field-name"),el("span",f.value,"field-value"));return row;}
+// Tahrirlanadigan maydonlar: har biri oʻz qiymatini oʻqiydi, faqat oʻzgargani yuboriladi.
+let fieldInputs=[];
+function plainInput(tag,value,limit){const node=el(tag);node.value=value;node.placeholder="…";if(limit)node.maxLength=limit;return node;}
+function choiceBoxes(edit){
+  const box=el("details",undefined,"multi"),head=el("summary"),current=edit.current || [];
+  const boxes=edit.options.map(o=>{const node=el("input");node.type="checkbox";node.checked=current.includes(o.id);return {node,o};});
+  const paint=()=>{head.textContent=boxes.filter(b=>b.node.checked).map(b=>b.o.name).join(", ") || "—";};
+  box.append(head,...boxes.map(b=>{const label=el("label");b.node.onchange=paint;label.append(b.node,el("span",b.o.name));return label;}));
+  paint();
+  return {view:box,nodes:boxes.map(b=>b.node),read:()=>{
+    const ids=boxes.filter(b=>b.node.checked).map(b=>b.o.id).sort((a,b)=>a-b);return ids.length?ids:null;}};
+}
+function readNumber(node,name){
+  const text=node.value.replace(/\s/g,"");
+  if(text && !/^\d{1,15}(\.\d{1,2})?$/.test(text))throw Error("“"+name+"” maydoniga faqat son yozing.");
+  return text || null;
+}
+function fieldEditor(f){
+  const edit=f.edit, text=edit.current ?? "";
+  if(edit.type==="multiselect")return choiceBoxes(edit);
+  if(edit.type==="select"){
+    const node=el("select");
+    node.replaceChildren(new Option("—",""),...edit.options.map(o=>new Option(o.name,String(o.id))));
+    node.value=String(text);
+    return {view:node,nodes:[node],read:()=>node.value?Number(node.value):null};
+  }
+  if(edit.type==="checkbox"){
+    const node=el("input");node.type="checkbox";node.checked=edit.current===true;
+    return {view:node,nodes:[node],read:()=>node.checked || null};
+  }
+  if(edit.type==="numeric"){
+    const node=plainInput("input",/^\d+$/.test(text)?priceInput(text):text,24);node.inputMode="decimal";
+    return {view:node,nodes:[node],read:()=>readNumber(node,f.name)};
+  }
+  if(edit.type==="date"){
+    const node=el("input");node.type="date";node.value=text;
+    // Chala yozilgan sana boʻsh koʻrinadi: uni “tozalash” deb yubormaymiz.
+    return {view:node,nodes:[node],read:()=>{
+      if(node.validity?.badInput)throw Error("“"+f.name+"” sanasini toʻliq kiriting.");
+      return node.value || null;}};
+  }
+  const node=edit.type==="textarea"?plainInput("textarea",text,5000):plainInput("input",text,256);
+  if(edit.type==="textarea")node.rows=text.length>60?4:2;
+  return {view:node,nodes:[node],read:()=>node.value.trim() || null};
+}
+function rawValue(nodes){return JSON.stringify(nodes.map(n=>n.type==="checkbox"?!!n.checked:String(n.value)));}
+function editableRow(f){
+  const editor=fieldEditor(f), row=el(f.edit.type==="multiselect"?"div":"label",undefined,"field-row");
+  row.append(el("span",f.name,"field-name"),editor.view);
+  fieldInputs.push({id:f.id,initial:rawValue(editor.nodes),...editor});
+  return row;
+}
+function lockFields(locked){for(const f of fieldInputs)for(const node of f.nodes)node.disabled=locked;}
+function changedFields(){
+  const changes={};
+  for(const f of fieldInputs)if(rawValue(f.nodes)!==f.initial)changes[f.id]=f.read();
+  return changes;
+}
 function renderFields(fields) {
-  const root=$("fields");root.replaceChildren(...fields.main.map(fieldRow));
+  fieldInputs=[];
+  const root=$("fields");root.replaceChildren(...fields.main.map(f=>f.edit?editableRow(f):fieldRow(f)));
   if(!fields.main.length)root.append(el("p","Qoʻshimcha maʼlumot kiritilmagan.","subtle"));
   if(fields.tracking.length){
     const more=el("details",undefined,"tracking");more.append(el("summary","Reklama izlari ("+fields.tracking.length+")"),...fields.tracking.map(fieldRow));
@@ -111,6 +170,8 @@ function cardPatch(){
     patch.responsible_user_id=Number($("owner").value);
   if(Number.isNaN(price))throw Error("Byudjetga faqat butun son yozing.");
   if(price!==selected.price)patch.price=price;
+  const fields=changedFields();
+  if(Object.keys(fields).length)patch.custom_fields=fields;
   const text=$("activity-text").value.trim(), due=$("due").value;
   if(due&&!text)throw Error("Vazifa matnini kiriting.");
   if(text){

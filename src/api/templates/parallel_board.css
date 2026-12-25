@@ -93,6 +93,13 @@ body[data-view="board"] .journal{padding:4px 0 10px;border-top:1px solid var(--l
 .field-row input,.field-row select{border-color:transparent;border-radius:3px;min-height:30px;padding:3px 5px;margin-left:-6px;width:100%}
 .field-row select:disabled{appearance:none;color:var(--ink);opacity:1;background:none}
 .field-row input:hover:not([readonly]),.field-row input:focus,.field-row select:hover:enabled{border-color:var(--line)}
+.field-row textarea{width:100%;margin-left:-6px;padding:3px 5px;border:1px solid transparent;border-radius:3px;background:none;color:var(--ink);font:inherit;resize:vertical}
+.field-row textarea:hover:enabled,.field-row textarea:focus,.multi:hover,.multi[open]{border-color:var(--line)}
+.field-row input:disabled,.field-row textarea:disabled{color:var(--ink);background:none;opacity:1}
+.field-row input[type="checkbox"]{width:16px;min-height:0;height:16px;margin:0}
+.multi{margin-left:-6px;border:1px solid transparent;border-radius:3px}
+.multi summary{cursor:pointer;padding:5px;list-style:none;overflow-wrap:anywhere}
+.multi label{display:flex;flex-direction:row;align-items:center;gap:8px;padding:4px 6px;color:var(--ink);font-size:14px;cursor:pointer}
 .price-box{display:flex;align-items:center;gap:6px}
 #contacts{margin-top:16px;border-top:1px solid var(--line)}
 .contact{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}

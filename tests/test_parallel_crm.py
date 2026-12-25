@@ -62,6 +62,9 @@ class FakeRemote:
     async def lead(self, lead_id):
         return copy.deepcopy(self.item)
 
+    async def lead_fields(self):
+        return []
+
     async def page(self, kind, page, start, end):
         self.calls.append((kind, page, start, end))
         if kind == self.failed_kind:

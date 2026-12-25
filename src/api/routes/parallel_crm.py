@@ -15,7 +15,7 @@ from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
 )
-from src.services.core.crm.parallel import assignment_review, board_cards, followup as task_review, runtime, write_scope
+from src.services.core.crm.parallel import assignment_review, board_cards, custom_fields, followup as task_review, runtime, write_scope
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel import journal as history
 from src.services.core.crm.parallel.journal import public_operation
@@ -331,9 +331,11 @@ async def detail(lead_id: int, principal: Principal = read_access):
             companies.append({"id": company["id"], "name": company.get("name")})
     tasks = await store.tasks_for(lead_id)
     total = await store.task_count(lead_id)
+    definitions = await store.meta("lead_fields")
     return JSONResponse({"active_operation": await history.card(store, principal, access, lead),
                          "lead": {**lead, "revision": revision(lead)},
-                         "fields": lead_fields(lead),
+                         "fields": lead_fields(lead, definitions, manager=has_permission(
+                             principal, Permission.USERS_MANAGE_LIMITED)),
                          "contacts": contacts, "companies": companies, "tasks": tasks,
                          "tasks_total": total}, headers=HEADERS)
 
@@ -396,12 +398,20 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
         stages = (pipeline or {}).get("_embedded", {}).get("statuses", [])
         if patch["status_id"] not in {stage["id"] for stage in stages}:
             raise HTTPException(422, "Bosqich bu voronkaga tegishli emas")
+    if "custom_fields" in patch:
+        # "Sotuvchi" decides who sees the deal: a seller must not hand it over.
+        if custom_fields.sets_seller(patch) and not has_permission(principal, Permission.USERS_MANAGE_LIMITED):
+            raise HTTPException(403, "Sotuvchini faqat rahbar oʻzgartiradi")
+        try:
+            custom_fields.check(patch["custom_fields"], await store.meta("lead_fields"), lead)
+        except ValueError as exc:
+            raise HTTPException(422, "Maydon qiymati notoʻgʻri yoki uni oʻzgartirib boʻlmaydi") from exc
     scope = _scope(principal)
     if scope != journal["field_enum"] or not runtime.visible_to(lead, scope[1] if scope else None):
         raise HTTPException(404, "Bitim topilmadi")
     try:
         operation = await store.enqueue(request_id, lead_id, principal.subject,
-                                        baseline(lead), patch, actor_scope=journal["actor_scope"])
+                                        baseline(lead, patch), patch, actor_scope=journal["actor_scope"])
     except ReadsBlocked:
         raise
     except Exception as exc:

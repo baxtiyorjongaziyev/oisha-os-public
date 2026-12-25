@@ -9,6 +9,7 @@ from typing import Any
 
 import requests
 
+from .custom_fields import definition, to_remote
 from .schema import RemoteLead
 
 CONTACT_OVERLAP_SECONDS = 4 * 3600
@@ -167,12 +168,24 @@ class AmoRemote:
 
     async def patch(self, lead_id: int, patch: dict) -> int:
         """Return the acknowledged revision time, never infer success from a later GET."""
-        response = await self.request("patch", f"/api/v4/leads/{lead_id}", json=patch)
+        response = await self.request("patch", f"/api/v4/leads/{lead_id}", json=to_remote(patch))
         result = write_receipt(response, "leads")
         if (result["id"] != lead_id or type(result.get("updated_at")) is not int
                 or result["updated_at"] <= 0):
             raise RemoteUnavailable("amocrm_invalid_patch_receipt")
         return result["updated_at"]
+
+    async def lead_fields(self) -> list[dict]:
+        """Editable field definitions with their options, in amoCRM order."""
+        found = []
+        for page in range(1, 11):
+            data = await self.request("get", "/api/v4/leads/custom_fields",
+                                      params={"page": page, "limit": 50})
+            rows = (data.get("_embedded") or {}).get("custom_fields") or []
+            found.extend(item for item in map(definition, rows) if item)
+            if not (data.get("_links") or {}).get("next"):
+                break
+        return found
 
     async def account(self) -> dict:
         return await self.request("get", "/api/v4/account")
