@@ -314,3 +314,69 @@ def test_telegram_remote_allows_chatgpt_and_gemini_full_oauth(tmp_path, platform
         assert {t["name"] for t in tools} == {"list_chats", "send_message", "delete_messages", STATUS_TOOL, BATCH_SEND_TOOL}
         evil = {**bearer, "origin": "https://evil.example"}
         assert c.post("/mcp", json=INIT, headers=evil).status_code in (403, 421)
+
+
+def test_inline_photo_preserved_through_owner_oauth_endpoint(env, monkeypatch):
+    c, sent, upstream, notifier, _ = env
+    jpeg = b"\xff\xd8\xff\xe0" + b"x" * 32 + b"\xff\xd9"
+    image = types.ImageContent(
+        type="image", data=base64.b64encode(jpeg).decode("ascii"), mimeType="image/jpeg",
+        annotations=types.Annotations(audience=["assistant", "user"]),
+    )
+    photo_schema = {
+        "type": "object",
+        "properties": {"chat_id": {"type": "integer"}, "message_id": {"type": "integer"}},
+        "required": ["chat_id", "message_id"], "additionalProperties": False,
+    }
+    async def list_tools():
+        return [types.Tool(name="read_media", inputSchema=photo_schema, annotations=READ)]
+
+    async def call_tool(name, arguments):
+        upstream.calls.append((name, arguments))
+        return types.CallToolResult(content=[types.TextContent(type="text", text="photo metadata"), image])
+
+    monkeypatch.setattr(upstream, "list_tools", list_tools)
+    monkeypatch.setattr(upstream, "call_tool", call_tool)
+    args = {"chat_id": -1001234567890, "message_id": 108}
+    rpc = _rpc(3, "tools/call", {"name": "read_media", "arguments": args})
+    assert c.post("/mcp", json=rpc, headers=H).status_code == 401
+    assert upstream.calls == []
+    bearer = _token(c, sent)
+    assert c.post("/mcp", json=INIT, headers=bearer).status_code == 200
+    resp = c.post("/mcp", json=rpc, headers=bearer).json()["result"]
+    assert resp["content"][0]["text"] == "photo metadata"
+    assert resp["content"][1]["type"] == "image"
+    assert base64.b64decode(resp["content"][1]["data"]) == jpeg
+    assert "assistant" in resp["content"][1]["annotations"]["audience"]
+    assert upstream.calls == [("read_media", args)]
+    assert notifier.operations == []
+
+
+def test_read_media_requires_trusted_read_annotation():
+    from src.services.core.telegram_mcp.policy import classify_tool
+
+    assert classify_tool("read_media", READ).automatic
+    assert not classify_tool("read_media", None).automatic
+    assert not classify_tool("read_media", types.ToolAnnotations(readOnlyHint=False)).automatic
+    assert not classify_tool("read_video", READ).automatic
+
+
+async def test_photo_not_added_to_portable_group_scope(tmp_path, monkeypatch):
+    from src.services.core.telegram_mcp import remote as module
+
+    class PhotoUpstream(FakeUpstream):
+        async def list_tools(self):
+            return [types.Tool(name="read_media", inputSchema={
+                "type": "object", "properties": {
+                    "chat_id": {"type": "integer"}, "message_id": {"type": "integer"},
+                }, "required": ["chat_id", "message_id"],
+            }, annotations=READ)]
+
+    monkeypatch.setattr(module, "_portable_requester", lambda: "portable-telegram:test")
+    upstream, notifier = PhotoUpstream(), FakeNotifier()
+    remote = RemoteTelegram(GatewayService(upstream, ApprovalStore(tmp_path / "p.sqlite"), notifier),
+                            frozenset({-1001234567890}))
+    assert "read_media" not in {tool.name for tool in await remote.list_tools()}
+    with pytest.raises(PermissionError):
+        await remote.call_tool("read_media", {"chat_id": -1001234567890, "message_id": 108})
+    assert upstream.calls == [] and notifier.operations == []

@@ -13,6 +13,14 @@ ROUND_SIZE = 384
 ROUND_SECONDS = 60
 TIMEOUT = 200
 _WAVE_POINTS = 100
+# Direct media containers only; playlist/concat demuxers can open other files
+# even when network protocols are disabled.
+_INPUT_FORMATS = (
+    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,mp3,flac,wav,ogg,"
+    "aac,amr,aiff,asf,flv,m4v,h264,hevc,av1,gif,gif_pipe,apng,jpeg_pipe,png_pipe,"
+    "webp_pipe,bmp_pipe,tiff_pipe,image2pipe"
+)
+_INPUT_RESTRICTIONS = ("-protocol_whitelist", "file,pipe", "-format_whitelist", _INPUT_FORMATS)
 _busy = asyncio.Semaphore(2)
 
 
@@ -53,7 +61,7 @@ async def _run(binary: str, *args: str, timeout: int = TIMEOUT) -> bytes:
 
 async def _ffmpeg(source: Path, target: Path, *args: str) -> Path:
     # Faqat mahalliy fayl: pleylist ichidagi havola yoki boshqa yoʻl ochilmaydi.
-    await _run("ffmpeg", "-v", "error", "-y", "-protocol_whitelist", "file,pipe", "-i", str(source),
+    await _run("ffmpeg", "-v", "error", "-y", *_INPUT_RESTRICTIONS, "-i", str(source),
                "-map_metadata", "-1", *args, str(target))
     if not target.is_file() or not target.stat().st_size:
         raise MediaError("Faylni kerakli koʻrinishga oʻtkazib boʻlmadi.")
@@ -61,7 +69,7 @@ async def _ffmpeg(source: Path, target: Path, *args: str) -> Path:
 
 
 async def probe(path: Path) -> Probe:
-    raw = await _run("ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-print_format", "json",
+    raw = await _run("ffprobe", "-v", "error", *_INPUT_RESTRICTIONS, "-print_format", "json",
                      "-show_format", "-show_streams", str(path), timeout=30)
     data = json.loads(raw or b"{}")
     streams = data.get("streams") or []
@@ -98,7 +106,7 @@ async def waveform(path: Path) -> bytes:
     """Ovozli xabardagi toʻlqin rasmi: 100 ta nuqta, 0-31."""
     from telethon.utils import encode_waveform
 
-    raw = await _run("ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", "4000", "-f", "u8", "pipe:1")
+    raw = await _run("ffmpeg", "-v", "error", *_INPUT_RESTRICTIONS, "-i", str(path), "-ac", "1", "-ar", "4000", "-f", "u8", "pipe:1")
     if not raw:
         return encode_waveform(bytes(_WAVE_POINTS))
     step = max(1, len(raw) // _WAVE_POINTS)

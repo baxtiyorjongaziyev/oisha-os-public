@@ -16,6 +16,8 @@ from .sources import Source, media_root, message_name, open_source, safe_name, t
 
 MAX_VIEW_BYTES = 60 * 1024 * 1024
 MAX_TEXT = 60_000
+MAX_OFFICE_XML_BYTES = 8 * 1024 * 1024
+MAX_OFFICE_XML_PARTS = 200
 PDF_IMAGES = 4
 _TEXT_SUFFIXES = {".txt", ".csv", ".tsv", ".md", ".json", ".xml", ".html", ".log", ".srt", ".vtt", ".yml", ".yaml"}
 _OFFICE = {".docx": r"word/document\.xml", ".pptx": r"ppt/slides/slide\d+\.xml",
@@ -127,9 +129,13 @@ def _pdf(path: Path, page: int) -> list[Any]:
 def _office(path: Path, pattern: str) -> str:
     try:
         with zipfile.ZipFile(path) as archive:
-            parts = sorted(i.filename for i in archive.infolist()
-                           if re.fullmatch(pattern, i.filename) and i.file_size < 30_000_000)
-            raw = "\n".join(archive.read(name).decode("utf-8", "replace") for name in parts[:200])
+            parts = sorted((i for i in archive.infolist() if re.fullmatch(pattern, i.filename)),
+                           key=lambda i: i.filename)
+            # Zip members are checked in aggregate before any decompression.
+            if (len(parts) > MAX_OFFICE_XML_PARTS
+                    or sum(i.file_size for i in parts) > MAX_OFFICE_XML_BYTES):
+                raise MediaError("Hujjat matni juda katta; kichikroq boʻlimlarga ajrating.")
+            raw = "\n".join(archive.read(info).decode("utf-8", "replace") for info in parts)
     except (zipfile.BadZipFile, OSError) as exc:
         raise MediaError("Hujjat ochilmadi: fayl buzilgan.") from exc
     raw = re.sub(r"</(?:w:p|a:p|si|row)>", "\n", raw)
