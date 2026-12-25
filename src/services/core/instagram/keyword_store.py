@@ -119,7 +119,7 @@ def clean_rule(raw: dict[str, Any]) -> dict[str, Any]:
     return rule
 
 
-def _rule(row: sqlite3.Row) -> dict[str, Any]:
+def _rule(row: Any) -> dict[str, Any]:
     return {**json.loads(row["data"]), "id": row["id"], "updated_at": row["updated_at"]}
 
 
