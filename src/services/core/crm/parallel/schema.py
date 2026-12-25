@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from . import custom_fields as custom
+
 
 # Whole currency units, as amoCRM stores them. The cap only stops typing accidents.
 MAX_PRICE = 10**12
+FieldKey = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,17}$")]
 
 
 class RemoteLead(BaseModel):
@@ -39,6 +42,9 @@ class LeadPatch(BaseModel):
     responsible_user_id: int | None = Field(default=None, gt=0)
     note: str | None = Field(default=None, min_length=1, max_length=5000, pattern=r"\S")
     task: NewTask | None = None
+    # Field ID -> canonical value (see custom_fields). Null clears the field.
+    custom_fields: dict[FieldKey, bool | int | str | list[int] | None] | None = Field(
+        default=None, min_length=1, max_length=50)
 
     @model_validator(mode="after")
     def nonempty(self):
@@ -74,12 +80,16 @@ def revision(lead: dict[str, Any]) -> str:
     ).hexdigest()
 
 
-def baseline(lead: dict[str, Any]) -> dict[str, Any]:
+def baseline(lead: dict[str, Any], patch: dict | None = None) -> dict[str, Any]:
     from ..seller_field import lead_seller_enum
     # Several sellers share one responsible_user_id. Changes can share a timestamp.
     fields = ("name", "status_id", "pipeline_id", "responsible_user_id", "price", "updated_at")
-    return {**{key: lead.get(key) for key in fields}, "seller_enum": lead_seller_enum(lead)}
+    result = {**{key: lead.get(key) for key in fields}, "seller_enum": lead_seller_enum(lead)}
+    if patch and "custom_fields" in patch:
+        result["custom_fields"] = custom.snapshot(lead, patch["custom_fields"])
+    return result
 
 
 def matches(lead: dict, patch: dict) -> bool:
-    return all(lead.get(key) == value for key, value in patch.items())
+    return all(custom.matches(lead, value) if key == "custom_fields" else lead.get(key) == value
+               for key, value in patch.items())

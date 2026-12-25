@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from uuid import uuid4
@@ -9,9 +10,13 @@ from uuid import uuid4
 from src.time_utils import is_quiet_hours
 
 from . import write_scope
+from .custom_fields import sets_seller
 from .schema import RemoteLead, baseline, matches
 from .remote import RemoteMissing, RemoteUnavailable
 from .reconcile import KINDS, SAFE_REMOTE_ERRORS, TRANSIENT_ERRORS, error_code
+
+logger = logging.getLogger(__name__)
+FIELDS_MAX_AGE = 900
 
 # v2: before Dec 16, 2026 full scans of tasks/notes came back empty (204),
 # so every kind is fully re-read once after this change.
@@ -172,8 +177,9 @@ class Sync:
         if current.get("is_deleted"):
             await self.store.transition(op_id, operation["state"], "conflict", "remote_deleted")
             return
-        live = baseline(current)
-        if live["seller_enum"] != base.get("seller_enum"):
+        live = baseline(current, patch)
+        reassigned = sets_seller(patch) and matches(current, patch)
+        if live["seller_enum"] != base.get("seller_enum") and not reassigned:
             await self.store.transition(op_id, operation["state"], "conflict", "seller_changed")
             return
         if not await write_scope.verify(self.store, operation, operation["state"]):
@@ -215,7 +221,8 @@ class Sync:
                     "leads", actual, int(self.clock()), op_id, "sending"):
                 return
             verified = (not actual.get("is_deleted") and matches(actual, patch)
-                        and baseline(actual)["seller_enum"] == live["seller_enum"])
+                        and (sets_seller(patch)
+                             or baseline(actual)["seller_enum"] == live["seller_enum"]))
             if verified and not await write_scope.verify(self.store, operation, "sending", sent=True):
                 return
             state = "applied" if verified else "conflict"
@@ -243,6 +250,20 @@ class Sync:
                                             "remote_read_unavailable")
         return failures
 
+    async def refresh_fields(self):
+        """Field options for the card. Without them fields stay read only; the pull goes on."""
+        now = int(self.clock())
+        if now - await self.store.meta("lead_fields_at", 0) < FIELDS_MAX_AGE:
+            return
+        await self.renew()
+        try:
+            rows = await self.remote.lead_fields()
+        except Exception as exc:
+            logger.warning("CRM field options unavailable: %s", type(exc).__name__)
+            return
+        if rows:
+            await self._checkpoint({"lead_fields": rows, "lead_fields_at": now})
+
     async def run(self):
         if not await self.store.lease(self.token):
             return {"state": "busy"}
@@ -253,6 +274,7 @@ class Sync:
                 stage = "outbox"
                 await self.store.recover()
                 failures = await self.dispatch()
+            await self.refresh_fields()
             pending = []
             for kind in KINDS:
                 stage = kind

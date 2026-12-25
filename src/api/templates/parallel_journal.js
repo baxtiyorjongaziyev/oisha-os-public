@@ -34,6 +34,7 @@ function lockEdit(message,op){
   $("name").readOnly=$("price").readOnly=true;
   $("save").disabled=$("activity-save").disabled=$("stage").disabled=$("owner").disabled=true;
   $("activity-text").readOnly=$("due").readOnly=true;
+  lockFields(true);
   $("edit-status").textContent=message;
   blockedOp=op?.state==="conflict"?op.id:null;
   $("edit-reset").hidden=!!pendingEdit?.saving;
@@ -67,6 +68,7 @@ function startEdit(result){
   $("activity").hidden=!editable;
   $("owner").disabled=!editable||!data.can_manage;
   $("name").readOnly=$("price").readOnly=$("stage").disabled=$("save").disabled=$("activity-save").disabled=!editable;
+  lockFields(!editable);
   $("edit-reset").hidden=true;blockedOp=null;
   if(active){
     pendingEdit={request_id:active.id};

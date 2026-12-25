@@ -1,4 +1,4 @@
-"""Lead custom fields from the mirrored amoCRM payload, shaped for reading.
+"""Lead custom fields from the mirrored amoCRM payload, shaped for the card.
 
 amoCRM already sends each field's name with its values (``custom_fields_values``),
 and the mirror keeps the whole payload, so no extra request is needed. This
@@ -10,6 +10,8 @@ import time
 from typing import Any
 
 from src.services.core.crm.seller_field import SELLER_FIELD_ID
+
+from .custom_fields import CHOICES, EDITABLE, current
 
 # Ad and analytics tracking fields: kept, but listed apart from the sales facts.
 _TRACKING_PREFIXES = ("utm", "_ym", "roistat", "gclid", "fbclid", "yclid", "referrer",
@@ -65,12 +67,36 @@ def _is_tracking(field: dict) -> bool:
             or name in _TRACKING_NAMES)
 
 
-def lead_fields(lead: dict) -> dict[str, list[dict[str, Any]]]:
-    """Filled custom fields: ``{"main": [...], "tracking": [...]}``, amoCRM order kept."""
-    main: list[dict[str, Any]] = []
+def _editor(lead: dict, item: dict) -> dict[str, Any]:
+    value = current(lead, item["id"])
+    options = list(item["options"])
+    if item["type"] in CHOICES:
+        # An option deleted in amoCRM must stay visible, or saving would drop it silently.
+        known = {option["id"] for option in options}
+        for field in lead.get("custom_fields_values") or []:
+            if isinstance(field, dict) and field.get("field_id") == item["id"]:
+                options += [{"id": v["enum_id"], "name": str(v.get("value") or v["enum_id"])}
+                            for v in field.get("values") or [] if isinstance(v, dict)
+                            and type(v.get("enum_id")) is int and v["enum_id"] not in known]
+    return {"type": item["type"], "current": value, "options": options}
+
+
+def lead_fields(lead: dict, definitions=(), *, manager=False) -> dict[str, list[dict[str, Any]]]:
+    """``{"main": [...], "tracking": [...]}``. Editable fields come first, also when empty.
+
+    Only a manager may move a deal to another seller, so "Sotuvchi" is read only for sellers.
+    """
+    editable = {item["id"]: item for item in definitions or ()
+                if EDITABLE.get(item["id"]) == item["type"]
+                and (manager or item["id"] != SELLER_FIELD_ID)}
+    shown = {field.get("field_id"): _values(field) for field in lead.get("custom_fields_values") or []
+             if isinstance(field, dict)} if editable else {}
+    main: list[dict[str, Any]] = [
+        {"id": key, "name": item["name"], "value": shown.get(key) or "", "edit": _editor(lead, item)}
+        for key, item in editable.items()]
     tracking: list[dict[str, Any]] = []
     for field in lead.get("custom_fields_values") or []:
-        if not isinstance(field, dict):
+        if not isinstance(field, dict) or field.get("field_id") in editable:
             continue
         name = _text(field.get("field_name"))
         value = _values(field)
