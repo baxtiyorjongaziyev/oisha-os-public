@@ -123,7 +123,7 @@ def test_ignored_write_is_reported_as_a_mismatch(deal, monkeypatch):
 @pytest.mark.parametrize("fields", [
     {"1554007": "1"}, {"1563337": "x"}, {"1427563": "https://synthetic.invalid"}, {"999": "x"},
     {SOURCE: 3}, {SOURCE: "1"}, {SOURCE: True}, {SOURCE: [1]}, {SERVICE: 11}, {SERVICE: [11, 77]},
-    {ADVANCE: "-1"}, {ADVANCE: "1e5"}, {ADVANCE: "1,5"}, {ADVANCE: 5}, {DAY: "2026-02-30"}, {DAY: "20261231"},
+    {ADVANCE: "-1"}, {ADVANCE: "1e5"}, {ADVANCE: "1,5"}, {ADVANCE: "500.000"}, {ADVANCE: 5}, {DAY: "2026-02-30"}, {DAY: "20261231"},
     {BRAND: "x" * 257}, {BRAND: True}, {}, {"abc": "x"}, {BRAND: 1.5}, {BRAND: {"a": 1}}])
 def test_unlisted_or_malformed_fields_are_rejected(deal, fields):
     send(deal, fields, 422)
@@ -233,6 +233,21 @@ async def test_options_refresh_is_throttled_and_never_stops_the_pull(store):
     assert await store.meta("lead_fields") == DEFS
 
 
+@pytest.mark.asyncio
+async def test_database_error_while_reading_options_is_retried_as_a_pull(store, monkeypatch):
+    from src.services.core.crm.parallel.sync import retryable_pull
+    original = store.meta
+
+    async def meta(key, default=None):
+        if key == "lead_fields_at":
+            raise RuntimeError("hrana: stream not found")
+        return await original(key, default)
+
+    monkeypatch.setattr(store, "meta", meta)
+    result = await Sync(store, FakeRemote(), writeback=True).run()
+    assert result["state"] == "unavailable" and retryable_pull(result)
+
+
 SCRIPT = SETUP + BOOT + r"""
 setImmediate(()=>{
   const run=code=>vm.runInContext(code,context), prop=id=>nodes.get(id);
@@ -246,7 +261,8 @@ setImmediate(()=>{
   assert.throws(patch,/kiritilmadi/);
   node(1).value="2";node(2,0).checked=true;node(3).value=" Yangi ";node(4).value="";node(5).value="1 500 000";
   assert.deepEqual(patch(),{custom_fields:{1:2,2:[11,12],3:"Yangi",4:null,5:"1500000"}});
-  node(5).value="1,5";assert.throws(patch,/faqat son/);node(5).value="";
+  for(const typed of ["1,5","500.000"]){node(5).value=typed;assert.throws(patch,/faqat son/);}
+  node(5).value="";
   node(1).value="";node(2,0).checked=node(2,1).checked=false;
   assert.deepEqual(patch().custom_fields,{1:null,2:null,3:"Yangi",4:null,5:null});
   node(4).validity={badInput:true};assert.throws(patch,/sanasini/);node(4).validity=undefined;

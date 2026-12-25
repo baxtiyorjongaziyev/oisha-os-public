@@ -17,7 +17,7 @@ function choiceBoxes(edit){
 }
 function readNumber(node,name){
   const text=node.value.replace(/\s/g,"");
-  if(text && !/^\d{1,15}(\.\d{1,4})?$/.test(text))throw Error("“"+name+"” maydoniga faqat son yozing.");
+  if(text && !/^\d{1,15}(\.\d{1,2})?$/.test(text))throw Error("“"+name+"” maydoniga faqat son yozing.");
   return text || null;
 }
 function fieldEditor(f){

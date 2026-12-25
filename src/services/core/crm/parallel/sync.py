@@ -274,6 +274,8 @@ class Sync:
                 stage = "outbox"
                 await self.store.recover()
                 failures = await self.dispatch()
+            # A database error here is retried like any other pull error, not as an outbox one.
+            stage = KINDS[0]
             await self.refresh_fields()
             pending = []
             for kind in KINDS:

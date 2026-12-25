@@ -30,7 +30,8 @@ EDITABLE = {
 CHOICES = {"select", "multiselect"}
 TEXT_LIMITS = {"text": 256, "textarea": 5000}
 _TASHKENT = 5 * 3600
-_NUMBER = re.compile(r"\d{1,15}(\.\d{1,4})?")
+# Two decimals at most: "500.000" means five hundred thousand here, never 500.
+_NUMBER = re.compile(r"\d{1,15}(\.\d{1,2})?")
 
 
 def _number(value) -> str | None:
