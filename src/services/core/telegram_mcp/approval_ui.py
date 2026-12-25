@@ -35,10 +35,18 @@ def _redacted(value: Any, key: str = "") -> Any:
     return value
 
 
+BATCH_LINE = 260
+
+
 def safe_arguments_preview(arguments: dict[str, Any]) -> str:
     return json.dumps(
         _redacted(arguments), ensure_ascii=False, sort_keys=True, indent=2
     )[:900]
+
+
+def fits_batch_line(arguments: dict[str, Any]) -> bool:
+    """Karta amalni toʻliq koʻrsata oladimi (kesilmasdan)?"""
+    return _redacted(arguments) == arguments and len(json.dumps(arguments, ensure_ascii=False)) <= BATCH_LINE
 
 
 def batch_actions_preview(arguments: dict[str, Any], budget: int = 3000) -> str:
@@ -47,10 +55,11 @@ def batch_actions_preview(arguments: dict[str, Any], budget: int = 3000) -> str:
     used = 0
     actions = arguments.get("actions") or []
     for index, action in enumerate(actions, 1):
-        args = json.dumps(
-            _redacted(action.get("arguments") or {}), ensure_ascii=False, sort_keys=True
-        )
-        line = f"{index}. {action.get('tool', '?')} {args[:140]}"
+        # Kimga ketishi doim birinchi koʻrinadi, uzun matn uni kesib qoʻymaydi.
+        fields = _redacted(action.get("arguments") or {})
+        order = sorted(fields, key=lambda k: (k not in ("chat_id", "to_chat_id"), k not in ("file_path", "file_paths"), k))
+        args = json.dumps({k: fields[k] for k in order}, ensure_ascii=False)
+        line = f"{index}. {action.get('tool', '?')} {args[:BATCH_LINE]}"
         used += len(line) + 1
         if used > budget:
             lines.append(f"... yana {len(actions) - index + 1} ta amal koʻrsatilmadi")

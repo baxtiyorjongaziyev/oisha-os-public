@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from .models import ExecutionOutcome
 from .policy import classify_tool
+from .results import failure, receipt
 from .store import payload_digest
 import logging
 logger = logging.getLogger(__name__)
@@ -52,6 +54,15 @@ class ApprovalExecutor:
             return ExecutionOutcome(
                 "failed", "Telegram amali bajarilmadi.", "⚠️ Xato", operation_id
             )
+        reason = failure(result)
+        if reason is not None:
+            # Upstream xatoni oddiy matn qilib qaytarsa ham "Bajarildi" deyilmaydi.
+            logger.warning("Approved %s failed upstream", operation.tool_name)
+            note = json.dumps({"reason": reason[:200], "done": receipt(result)[:3]}, ensure_ascii=False)
+            await self.store.finish(operation_id, "failed", note if len(note) <= 500 else '{"reason": "xato"}')
+            return ExecutionOutcome(
+                "failed", f"Bajarilmadi: {reason}"[:190], "⚠️ Bajarilmadi", operation_id, result
+            )
         summary = _result_summary(result)
         await self.store.finish(operation_id, "succeeded", summary)
         return ExecutionOutcome(
@@ -75,6 +86,10 @@ class ApprovalExecutor:
 
 def _result_summary(result: Any) -> str:
     # Never persist Telegram message bodies returned by the upstream tool.
+    done = receipt(result)
+    if done:
+        text = json.dumps({"done": done}, ensure_ascii=False)
+        return text if len(text) <= 500 else json.dumps({"done_count": len(done)})
     is_error = bool(getattr(result, "isError", False))
     return f"{type(result).__name__}:is_error={is_error}"
 

@@ -9,7 +9,7 @@ from starlette.testclient import TestClient
 from src.services.core.amocrm_mcp.oauth import OwnerApprovedOAuth
 from src.services.core.telegram_mcp.gateway import GatewayService
 from src.services.core.telegram_mcp.remote import (
-    CONSENT, REQUESTER, SCOPE, STATUS_TOOL, RemoteTelegram, build_app,
+    BATCH_SEND_TOOL, CONSENT, REQUESTER, SCOPE, STATUS_TOOL, RemoteTelegram, build_app,
 )
 from src.services.core.telegram_mcp.store import ApprovalStore
 
@@ -112,7 +112,7 @@ def test_reads_run_and_writes_wait_for_owner(env):
     bearer = _token(c, sent)
     assert c.post("/mcp", json=INIT, headers=bearer).status_code == 200
     tools = c.post("/mcp", json=_rpc(2, "tools/list"), headers=bearer).json()["result"]["tools"]
-    assert {t["name"] for t in tools} == {"list_chats", "send_message", "delete_messages", STATUS_TOOL}
+    assert {t["name"] for t in tools} == {"list_chats", "send_message", "delete_messages", STATUS_TOOL, BATCH_SEND_TOOL}
 
     read = c.post("/mcp", json=_rpc(3, "tools/call", {"name": "list_chats", "arguments": {}}),
                   headers=bearer).json()["result"]
@@ -311,6 +311,6 @@ def test_telegram_remote_allows_chatgpt_and_gemini_full_oauth(tmp_path, platform
         bearer = {**H, "authorization": f"Bearer {tok['access_token']}", "origin": origin}
         assert c.post("/mcp", json=INIT, headers=bearer).status_code == 200
         tools = c.post("/mcp", json=_rpc(2, "tools/list"), headers=bearer).json()["result"]["tools"]
-        assert {t["name"] for t in tools} == {"list_chats", "send_message", "delete_messages", STATUS_TOOL}
+        assert {t["name"] for t in tools} == {"list_chats", "send_message", "delete_messages", STATUS_TOOL, BATCH_SEND_TOOL}
         evil = {**bearer, "origin": "https://evil.example"}
         assert c.post("/mcp", json=INIT, headers=evil).status_code in (403, 421)
