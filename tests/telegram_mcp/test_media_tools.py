@@ -345,6 +345,14 @@ async def test_read_photo_returns_a_picture(telegram):
     assert list(telegram.root.glob("job_*")) == []
 
 
+async def test_open_sessions_can_read_through_the_old_name(telegram):
+    """Ochiq suhbatlar yangi vosita nomini koʻrmaydi, eski nom ham mazmunni bersin."""
+    telegram.messages[5] = telegram_photo()
+    assert json.loads(await read.get_media_info("me", 5))["kind"] == "photo"
+    _info, image = await read.get_media_info("me", 5, content=True)
+    assert image.data.startswith(b"\xff\xd8")
+
+
 def file_message(name, content, kind="document", **flags):
     file = SimpleNamespace(name=name, ext="", size=len(content), mime_type="x/y", duration=None, width=None, height=None)
     fields = {"id": 8, "media": types.MessageMediaDocument(), "noforwards": False, "file": file, "content": content,
