@@ -46,6 +46,7 @@ function fittingTags(tags){
 }
 function leadCard(lead){
   const card=el("button",undefined,"lead-card"), details=data.cards?.[lead.id];card.type="button";
+  cardNodes.set(lead.id,card);
   const top=el("span",undefined,"card-top");
   top.append(el("span",details?.contact||"Kontakt koʻrsatilmagan","card-contact"),el("span",shortDate(lead.created_at),"card-date"));
   card.append(top,el("strong",lead.name,"card-title"));
@@ -100,6 +101,8 @@ function renderBoard() {
     (data.pipelines.find(p=>String(p.id)===pipeline)?.name || "Sotuv bo‘limi");
   $("show-empty").disabled=gapsOnly;
   const stages=boardStages(leads,pipeline,searching), board=$("board");
+  const before=measureCards(), view=[pipeline,seller,searching,gapsOnly].join();
+  cardNodes=new Map();
   board.replaceChildren();
   if(!stages.length || (!leads.length && !showEmpty)){
     board.append(el("p",!stages.length && !gapsOnly ? "Hali bitim yoki voronka yuklanmagan."
@@ -113,4 +116,5 @@ function renderBoard() {
     if(!items.length && (!showEmpty || stage.type===1))continue;
     board.append(stageColumn(stage,items));
   }
+  playBoard(before,view);
 }

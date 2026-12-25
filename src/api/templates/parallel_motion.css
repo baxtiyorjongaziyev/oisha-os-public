@@ -1,0 +1,43 @@
+/* Harakat va yumshoq koʻrinish. Joylashuv parallel_board.css da. */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--lift:0 6px 18px #1d334824}
+button,summary,.rail-item{transition:background-color .16s,border-color .16s,color .16s,box-shadow .16s,transform .16s var(--ease)}
+button:active:enabled{transform:scale(.97)}
+.primary:hover:enabled{background:#3678ee;box-shadow:0 4px 12px #4c8bf755}
+.rail-item::before{transition:transform .2s var(--ease),border-color .2s,background-color .2s}
+.rail-item:hover::before{transform:scale(1.1)}
+
+.lead-card{border-color:#e6e9ec;border-radius:6px;box-shadow:0 1px 2px #1d33480d}
+.lead-card:hover{transform:translateY(-2px);box-shadow:var(--lift);border-color:#cfdcf3}
+.lead-card:active:enabled{transform:scale(.985)}
+.lead-card.dragging{box-shadow:none;transform:scale(.97)}
+.column{border-radius:8px;transition:background-color .18s,box-shadow .18s}
+.column-head{transition:background-color .18s}
+.pending{animation:breathe 1.6s ease-in-out infinite}
+
+dialog{opacity:0;transform:translateX(40px);transition:opacity .22s,transform .28s var(--ease),overlay .28s allow-discrete,display .28s allow-discrete}
+dialog[open]{opacity:1;transform:none}
+dialog:not([open]){pointer-events:none}
+dialog::backdrop{opacity:0;transition:opacity .22s,overlay .28s allow-discrete,display .28s allow-discrete}
+dialog[open]::backdrop{opacity:1}
+@starting-style{
+  dialog[open]{opacity:0;transform:translateX(40px)}
+  dialog[open]::backdrop{opacity:0}
+}
+.feed-item{animation:rise .3s var(--ease) backwards}
+#stage-line{transition:background-color .25s}
+.field-row input,.field-row select,.search input{transition:border-color .16s,box-shadow .16s}
+#activity{transition:box-shadow .2s,border-color .2s}
+#activity:focus-within{border-color:#b9cff8;box-shadow:0 4px 16px #4c8bf726}
+.menu[open] .menu-body{animation:pop .18s var(--ease);transform-origin:top right}
+#error:not([hidden]){animation:rise .25s var(--ease)}
+
+.ghost{height:66px;margin-bottom:6px;border-radius:6px;background:linear-gradient(100deg,#eceff2 40%,#f8f9fa 50%,#eceff2 60%) 0 0/300% 100%;animation:shimmer 1.3s linear infinite}
+.ghost-head{height:34px;margin:8px 40px 14px}
+
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes pop{from{opacity:0;transform:scale(.96) translateY(-6px)}}
+@keyframes breathe{50%{opacity:.55}}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}
+}

@@ -72,6 +72,7 @@ function settleMoves(){
     const lead=data.leads.find(l=>l.id===id);
     if(op)failed.push("“"+move.name+"” koʻchirilmadi. "+operationText(op)+". Kartani ochib, oʻzgarishni bekor qiling.");
     else if(lead && lead.status_id!==move.status_id)failed.push("“"+move.name+"” boshqa bosqichda qoldi. Kartani tekshiring.");
+    else if(lead)justMoved.add(id);
   }
   return failed.join(" ");
 }
