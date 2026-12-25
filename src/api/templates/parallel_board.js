@@ -104,6 +104,8 @@ function renderBoard() {
   const before=measureCards(), view=[pipeline,seller,searching,gapsOnly].join();
   cardNodes=new Map();
   board.replaceChildren();
+  const inbox=unsortedColumn(pipeline,seller,showEmpty);
+  if(inbox)board.append(inbox);
   if(!stages.length || (!leads.length && !showEmpty)){
     board.append(el("p",!stages.length && !gapsOnly ? "Hali bitim yoki voronka yuklanmagan."
       : "Filtrga mos bitim yoʻq. Qidiruv yoki filtrni oʻzgartiring.","empty"));
@@ -112,7 +114,7 @@ function renderBoard() {
   if(gapsOnly && data.followup)sortFollowupStages(stages,leads);
   for(const stage of stages){
     const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&shownStage(l)===stage.id);
-    // "Saralanmagan" arizalar nusxaga olinmaydi, shuning uchun "0 ta" deb koʻrsatilmaydi.
+    // "Saralanmagan" arizalar bitim emas, ularni unsortedColumn alohida ustunda koʻrsatadi.
     if(!items.length && (!showEmpty || stage.type===1))continue;
     board.append(stageColumn(stage,items));
   }

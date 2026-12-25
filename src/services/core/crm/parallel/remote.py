@@ -86,7 +86,7 @@ class AmoRemote:
     async def request(self, method: str, path: str, **kwargs) -> dict:
         if not path.startswith("/api/v4/"):
             raise ValueError("Unsupported endpoint")
-        if method in ("post", "patch"):
+        if method in ("post", "patch", "delete"):
             # A 307/308 could replay a mutation, a 302 could replace its receipt with a GET.
             kwargs["allow_redirects"] = False
         try:

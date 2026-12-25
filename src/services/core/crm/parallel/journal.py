@@ -31,6 +31,8 @@ WITH visible AS MATERIALIZED (
            o.state IN {active} AS pending,
            CASE WHEN o.state='applied' THEN CASE o.reason
                WHEN 'lead_verified_after_send' THEN 'leads'
+               WHEN 'unsorted_accept_verified' THEN 'leads'
+               WHEN 'unsorted_decline_verified' THEN 'leads'
                WHEN 'note_verified_after_send' THEN 'notes'
                WHEN 'task_verified_after_send' THEN 'tasks'
                WHEN 'matched_before_send' THEN 'already_matched'

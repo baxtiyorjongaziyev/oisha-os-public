@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from src.time_utils import is_quiet_hours
 
-from . import write_scope
+from . import unsorted, write_scope
 from .custom_fields import sets_seller
 from .schema import RemoteLead, baseline, matches
 from .remote import RemoteMissing, RemoteUnavailable
@@ -165,6 +165,8 @@ class Sync:
         lead_id, op_id = operation["lead_id"], operation["id"]
         patch, base = json.loads(operation["patch"]), json.loads(operation["base"])
         base.pop("actor_scope", None)
+        if "unsorted" in patch:
+            return await unsorted.dispatch(self, operation, patch["unsorted"])
         await self.renew()
         try:
             current = await self.remote.lead(lead_id)
@@ -277,6 +279,7 @@ class Sync:
             # A database error here is retried like any other pull error, not as an outbox one.
             stage = KINDS[0]
             await self.refresh_fields()
+            await unsorted.pull(self)
             pending = []
             for kind in KINDS:
                 stage = kind

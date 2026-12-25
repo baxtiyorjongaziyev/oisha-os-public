@@ -190,7 +190,8 @@ def wake():
     _wake.set()
 
 
-NUDGE_KINDS = {"leads", "contacts", "companies", "customers", "notes", "task", "tasks", "talks"}
+NUDGE_KINDS = {"leads", "contacts", "companies", "customers", "notes", "task", "tasks", "talks",
+               "unsorted"}
 
 
 def wake_after_disconnect() -> bool:
