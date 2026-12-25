@@ -168,8 +168,8 @@ def _add(uid: str, chat: str, contact: int, lead: int, name: str, side: str, tex
             ours = [row["message"] for row in db.execute(
                 "SELECT message, text FROM ig_crm_answers WHERE chat=? AND state<>'ushlandi' ORDER BY at DESC LIMIT 5",
                 (chat,)) if plain(row["text"]) == plain(text)]
-            if ours:  # Oishaning oʻz javobi mijozga yetdi
-                db.execute("UPDATE ig_crm_answers SET state='yetdi' WHERE message=?", (ours[0],))
+            if ours:  # amoCRM javobimizni chiqardi. Instagram rad etsa (2113), bu yerda koʻrinmaydi: «yetdi» emas
+                db.execute("UPDATE ig_crm_answers SET state='yuborildi' WHERE message=?", (ours[0],))
                 return
             if db.execute("SELECT 1 FROM ig_crm_own WHERE text=?", (plain(text),)).fetchone():
                 side = OISHA  # suhbat izohga yozgan shaxsiy javobimizdan boshlangan
@@ -282,7 +282,7 @@ def too_many(chat: str, now: float) -> bool:
 def stuck(now: float, pause: int) -> bool:
     """Oxirgi ikkita javob ham yetmagan: yoʻlning oʻzi buzilgan boʻlishi mumkin. Tasdiq kechikib kelsa, oʻzi ochiladi."""
     with _db() as db:
-        last = db.execute("SELECT state, at FROM ig_crm_answers WHERE state IN ('yetdi','tasdiqsiz') "
+        last = db.execute("SELECT state, at FROM ig_crm_answers WHERE state IN ('yuborildi','tasdiqsiz') "
                           "ORDER BY at DESC, rowid DESC LIMIT 2").fetchall()
     return [row["state"] for row in last] == ["tasdiqsiz"] * 2 and now - last[0]["at"] < pause
 

@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import os
+import sqlite3
 
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
@@ -59,7 +60,13 @@ async def instagram_webhook(request: Request):
         if not verify_signature(raw_body, signature):
             return PlainTextResponse(status_code=403, content="Invalid signature")
 
+        # Kalit soʻz navbatga yozilmaguncha 200 qaytmaydi: aks holda Meta hodisani qayta yubormaydi va u yoʻqoladi.
+        from src.services.core.instagram import keyword_queue
+        await asyncio.to_thread(keyword_queue.absorb, body)
         asyncio.create_task(process_instagram_webhook(body))
+    except (sqlite3.Error, OSError) as exc:
+        logger.error("[INSTAGRAM] event not stored, Meta will retry: %s", type(exc).__name__)
+        return PlainTextResponse(status_code=503, content="Try again")
     except ImportError:
         logger.warning("[INSTAGRAM] instagram_agent not available")
     except Exception as exc:

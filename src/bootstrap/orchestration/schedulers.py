@@ -83,6 +83,8 @@ def _spawn_social_and_media_loops(bot_runtime: Any) -> None:
     _spawn(airtable_missing_fields_loop(bot_runtime, settings.TEAM_GROUP_ID), "airtable_missing_fields_loop")
     from src.schedulers.meta_health_scheduler import meta_health_check_loop
     _spawn(meta_health_check_loop(bot_runtime), "meta_health_check_loop")
+    from src.services.core.instagram.keyword_queue import loop as instagram_keyword_loop
+    _spawn(instagram_keyword_loop(), "instagram_keyword_loop")
     try:
         from src.schedulers.instagram_comment_backfill_scheduler import (
             instagram_comment_backfill_loop,

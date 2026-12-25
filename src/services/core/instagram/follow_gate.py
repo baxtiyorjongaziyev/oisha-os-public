@@ -145,6 +145,17 @@ async def _set(session: Dict[str, Any], flow: Dict[str, Any], state: str, data: 
     await asyncio.to_thread(store.set_session, session["user_id"], flow["id"], state, data)
 
 
+async def _by_rule(comment_id: str, text: str, person: str, name: str, timestamp: Any) -> bool:
+    """Kalit soʻz qoidasi. Vaqti nomaʼlum izoh yangi deb olinmaydi: webhook uni oʻzi yozib qoʻyadi."""
+    from src.services.core.instagram import keyword_queue, keyword_store
+    from src.services.core.instagram.comment_ai import parse_time
+
+    written = parse_time(timestamp)
+    if written is None:
+        return await asyncio.to_thread(keyword_store.seen, keyword_store.COMMENT, comment_id)
+    return await asyncio.to_thread(keyword_queue.comment, comment_id, text, person, name, written.timestamp())
+
+
 async def try_comment(
     permalink: Optional[str], *, comment_id: str, comment_text: str, commenter_id: str,
     commenter_name: str, access_token: str, timestamp: Any = None,
@@ -152,6 +163,8 @@ async def try_comment(
     """None: hech qaysi oqimga tegishli emas. "sent" / "failed" / "held" (ishlangan yoki eskirgan)."""
     if not commenter_id:
         return None
+    if await _by_rule(comment_id, comment_text, commenter_id, commenter_name, timestamp):
+        return "held"  # javobni navbat yuboradi
     if uslub.matches(comment_text):
         return await uslub.deliver(comment_id, commenter_id, timestamp, access_token, _post, is_following)
     flow = await asyncio.to_thread(match_flow, permalink, comment_text)
