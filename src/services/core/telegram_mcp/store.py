@@ -319,4 +319,5 @@ class ApprovalStore:
             created_at=_parse_datetime(row["created_at"]),
             expires_at=_parse_datetime(row["expires_at"]),
             approved_by=row["approved_by"],
+            result_summary=row["result_summary"],
         )

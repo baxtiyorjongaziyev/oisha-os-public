@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from .policy import classify_call, classify_tool
+from .results import failure
 import logging
 from src.private_identity import private_str
 logger = logging.getLogger(__name__)
@@ -148,7 +149,7 @@ class GatewayService:
         ok = False
         try:
             result = await self.upstream.call_tool(name, payload)
-            ok = not bool(getattr(result, "isError", False))
+            ok = failure(result) is None
             return result
         finally:
             notify_done = getattr(self.notifier, "notify_done", None)

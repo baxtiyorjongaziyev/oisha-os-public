@@ -47,6 +47,8 @@ READ_ALLOWLIST = frozenset(
         "get_recent_actions",
         "get_scheduled_messages",
         "get_sticker_sets",
+        "get_stickers",
+        "get_stories",
         "get_user_photos",
         "get_user_status",
         "list_accounts",
@@ -56,6 +58,7 @@ READ_ALLOWLIST = frozenset(
         "list_inline_buttons",
         "list_messages",
         "list_topics",
+        "read_media",
         "resolve_username",
         "search_contacts",
         "search_global",
@@ -95,7 +98,7 @@ NEVER_AUTO_PREFIXES = (
     "kick", "leave", "join", "import_chat_invite", "invite", "promote", "demote", "set_",
     "update_", "create_", "press_", "pin", "unpin", "remove", "revoke", "discard",
     "subscribe", "export_chat_invite", "upload", "archive", "unarchive", "toggle_",
-    "enable_", "add_chat_to_folder", "delete", "reorder",
+    "enable_", "add_chat_to_folder", "delete", "reorder", "vote_",
 )
 AUTO_TOOLS_ENV = "TELEGRAM_MCP_AUTO_TOOLS"
 
