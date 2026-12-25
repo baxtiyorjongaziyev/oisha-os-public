@@ -120,6 +120,10 @@ def _session_kind(request: Request) -> str:
         return "other"
     if payload.get("amr") == "pwd":
         return "pwd"
+    # Uzoq saqlangan sessiya parolni almashtira olmaydi: oxirgi 12 soatdagi Telegram kirish kerak.
+    issued = payload.get("iat")
+    if type(issued) is not int or time.time() - issued > auth_service.SESSION_TTL_SECONDS:
+        return "anon"
     owner_id = str(getattr(settings, "OWNER_ID", "") or "").strip()
     return "owner" if owner_id and str(payload.get("sub") or "") == owner_id else "other"
 

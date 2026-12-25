@@ -203,7 +203,9 @@ def _reusable_browser_session(request: Request, target: str) -> bool:
     if type(issued) is not int or type(expires) is not int:
         return False
     now = int(time.time())
-    if not issued <= now < expires or expires - issued > auth_service.SESSION_TTL_SECONDS:
+    if not issued <= now < expires or expires - issued > auth_service.session_ttl(
+        payload["sub"], role, payload.get("amr")
+    ):
         return False
     # A seller's existing JWT scope must not be widened during redirection.
     scope = payload.get("path_prefix", "")
@@ -386,13 +388,14 @@ async def telegram_callback(
         last_name=last_name
     )
 
+    ttl = auth_service.session_ttl(id, role)
     token = auth_service.issue_session_jwt(
         user_id=id,
         username=username,
         first_name=first_name,
         role=role,
         secret=jwt_secret,
-        ttl_seconds=auth_service.SESSION_TTL_SECONDS,
+        ttl_seconds=ttl,
     )
 
     # Create response that stores the cookie and redirects to Dashboard or next URL
@@ -401,7 +404,7 @@ async def telegram_callback(
     response.set_cookie(
         key="oisha_token",
         value=token,
-        max_age=auth_service.SESSION_TTL_SECONDS,
+        max_age=ttl,
         httponly=True,
         samesite="lax",
     )

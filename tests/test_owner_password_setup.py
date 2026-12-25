@@ -71,6 +71,21 @@ def _setup(client, email="boss@example.com", password=GOOD):
     return _submit(client, _token(page.text), email=email, password=password)
 
 
+def test_long_kept_owner_session_cannot_change_the_password(client, monkeypatch):
+    import time
+
+    now = time.time()
+    with monkeypatch.context() as past:
+        past.setattr(auth_service.time, "time", lambda: now - 13 * 3600)
+        token = auth_service.issue_session_jwt(
+            user_id=OWNER_ID, username="boss", first_name="Boss", role="owner", secret=JWT,
+            ttl_seconds=auth_service.OWNER_SESSION_TTL_SECONDS)
+    client.cookies.set("oisha_token", token)
+    for res in (client.get(SETUP), _submit(client, "x")):
+        assert res.status_code == 303
+        assert "/telegram/login" in res.headers["location"]
+
+
 def test_anonymous_is_sent_to_telegram_login(client):
     res = client.get(SETUP)
     assert res.status_code == 303
