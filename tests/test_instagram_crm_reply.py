@@ -106,7 +106,7 @@ async def test_client_is_answered_once_and_delivery_is_confirmed(crm):
     assert [await crm_reply.run_once(crm) for _ in range(2)] == [1, 0]
     assert crm.runs == [ASK] and state() == ["ketyapti"]
     message(ASK + "\n", uid="out-1", ago=0, side="outgoing_message")
-    assert state() == ["yetdi"]
+    assert state() == ["yuborildi"]
     message("Kafe uchun", uid="m2", ago=25)
     crm.model.return_value = "Kafengiz nomi bormi?" + TAG
     assert await crm_reply.run_once(crm) == 1

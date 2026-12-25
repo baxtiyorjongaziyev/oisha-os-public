@@ -32,7 +32,7 @@ async def test_start_is_answered_once_and_the_team_is_told(crm):  # noqa: F811
     crm.model.assert_not_awaited()
     assert "START" in crm.team.call_args[0][0]
     message(start_offer.TEXT, uid="out", ago=0, chat="a", side="outgoing_message")
-    assert state() == ["yetdi"]
+    assert state() == ["yuborildi"]
     message("Kafe ochyapman, 90 123 45 67", uid="m2", chat="a")
     message("start", uid="m3", chat="a")
     crm_inbox.clean(time.time())

@@ -193,6 +193,6 @@ def test_direct_answers_are_counted_by_state_from_the_real_tables(monkeypatch, t
     talk, = crm_inbox.waiting(now, pause=0, human_wait=1, window=86400)
     assert crm_inbox.claim(talk, "Logo nomi bormi?", now)
     crm_inbox._add("m2", "chat", 5, 7, "", crm_inbox.TEAM, "Logo nomi bormi?", now)
-    assert probe.crm_talks(path, now) == "answers={'yetdi': 1} messages_3h={'mijoz': 1, 'oisha': 1}"
+    assert probe.crm_talks(path, now) == "answers={'yuborildi': 1} messages_3h={'mijoz': 1, 'oisha': 1}"
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT COUNT(*) FROM ig_crm_answers").fetchone()[0] == 1

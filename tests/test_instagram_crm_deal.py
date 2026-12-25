@@ -133,7 +133,7 @@ async def test_client_cannot_make_the_bot_read_deal_data_aloud(crm):  # noqa: F8
     assert await crm_reply.run_once(crm) == 1
     assert crm.runs == ["Mana: lead.price (havola). Qaysi biznes uchun kerak?"]
     message(crm.runs[0], uid="out-1", ago=0, side="outgoing_message")
-    assert state() == ["yetdi"]  # tozalangan matn ham oʻz javobimiz deb taniladi
+    assert state() == ["yuborildi"]  # tozalangan matn ham oʻz javobimiz deb taniladi
 
 
 @pytest.mark.asyncio
