@@ -205,6 +205,8 @@ setImmediate(async()=>{
     next=board(4);await run("load()");
     assert.equal(run("moves.size"),0);
     assert.notEqual(at(),first);
+    assert.equal(run("justMoved.has(1)"),true);
+    run("justMoved.clear()");
     assert.equal(find("error").textContent,"");
 
     // amoCRM rad etsa, karta eski ustuniga sababi bilan qaytadi.
@@ -213,6 +215,7 @@ setImmediate(async()=>{
     next=board(2,[{id:"op",lead_id:1,state:"conflict",reason:"remote_changed"}]);await run("load()");
     assert.equal(at(),first);
     assert.match(find("error").textContent,/A One.*koʻchirilmadi/);
+    assert.equal(run("justMoved.size"),0);
 
     next=board(2);show();
     reply={ok:false,status:409,json:async()=>({detail:"Synthetic conflict"})};

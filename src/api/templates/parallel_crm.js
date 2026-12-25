@@ -154,6 +154,7 @@ async function load(review=requestedGaps) {
     if(data && [401,403].includes(e.status))return resetConsole();
     if(selected && sameCard(watch) && pendingEdit && !pendingEdit.saving)lockEdit("Yangilash amalga oshmadi. Jurnalni tekshiring.");
     requestedGaps=gapsOnly;
+    if(!data)$("board").replaceChildren();
     resetSalesReport({});
     resetTaskLinks();
     resetReceiptReview({});
