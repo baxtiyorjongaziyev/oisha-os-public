@@ -370,6 +370,16 @@ async def test_read_round_video_gives_frames_and_speech(telegram, clip):
     assert Image.open(io.BytesIO(frames.data)).size == (1280, 1280)
 
 
+@needs_ffmpeg
+async def test_video_sent_as_a_file_still_shows_frames(telegram, clip):
+    message = file_message("reklama.mp4", (telegram.root / clip).read_bytes())
+    message.file.mime_type = "video/mp4"
+    telegram.messages[8] = message
+    info, frames = await read.read_media("me", 8)
+    assert json.loads(info)["kind"] == "document"
+    assert Image.open(io.BytesIO(frames.data)).format == "JPEG"
+
+
 async def test_voice_without_premium_says_so(telegram):
     from telethon import errors
 
