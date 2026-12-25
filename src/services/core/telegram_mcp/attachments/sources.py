@@ -257,11 +257,14 @@ async def _from_url(url: str, folder: Path) -> Source:
 
 async def _write_stream(reply: Any, path: Path) -> None:
     total = 0
-    with path.open("wb") as out:
+    out = await asyncio.to_thread(path.open, "wb")
+    try:
         async for chunk in reply.aiter_bytes(1 << 20):
             total += len(chunk)
             if total > MAX_BYTES:
                 raise MediaError("Fayl juda katta (500 MB dan oshmasin).")
             await asyncio.to_thread(out.write, chunk)
+    finally:
+        await asyncio.to_thread(out.close)
     if not total:
         raise MediaError("Havoladagi fayl boʻsh.")

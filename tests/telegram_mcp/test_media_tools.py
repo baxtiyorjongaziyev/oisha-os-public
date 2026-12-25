@@ -265,6 +265,29 @@ async def test_connected_address_is_checked_too():
             sources._check_peer(SimpleNamespace(extensions={"network_stream": Stream(address)}))
 
 
+async def test_https_file_is_streamed_with_a_name_and_a_limit(telegram, monkeypatch):
+    import httpx
+
+    def answer(request):
+        if request.url.path == "/r":
+            return httpx.Response(302, headers={"location": "/fayl"})
+        if request.url.path == "/sahifa":
+            return httpx.Response(200, headers={"content-type": "text/html"}, text="<html>")
+        return httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF" * 10)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
+    monkeypatch.setattr(sources, "_public_address", lambda host: None)
+    monkeypatch.setattr(sources, "_check_peer", lambda reply: None)
+    await send.send_file("me", "https://example.com/r")
+    assert attribute(telegram.sent[0][1], types.DocumentAttributeFilename).file_name == "fayl.pdf"
+    with pytest.raises(MediaError, match="veb-sahifa"):
+        await send.send_file("me", "https://example.com/sahifa")
+    monkeypatch.setattr(sources, "MAX_BYTES", 5)
+    with pytest.raises(MediaError, match="katta"):
+        await send.send_file("me", "https://example.com/fayl")
+
+
 async def test_data_source_and_temp_cleanup(telegram):
     body = base64.b64encode(b"a,b\n1,2").decode()
     assert json.loads(await send.send_file("me", f"data:text/csv;name=jadval.csv;base64,{body}"))["kind"] == "document"

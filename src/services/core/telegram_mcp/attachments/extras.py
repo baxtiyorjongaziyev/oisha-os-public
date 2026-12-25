@@ -136,7 +136,7 @@ async def send_location(chat_id: int | str, latitude: float, longitude: float, t
             raise MediaError("Jonli joylashuv 1 daqiqadan 24 soatgacha boʻladi.")
         media, kind = types.InputMediaGeoLive(geo_point=point, period=live_minutes * 60), "live_location"
     elif title or address:
-        media, kind = types.InputMediaVenue(geo_point=point, title=title or address or "", address=address or "",
+        media, kind = types.InputMediaVenue(geo_point=point, title=title or str(address), address=address or "",
                                             provider="", venue_id="", venue_type=""), "venue"
     else:
         media, kind = types.InputMediaGeoPoint(point), "location"
