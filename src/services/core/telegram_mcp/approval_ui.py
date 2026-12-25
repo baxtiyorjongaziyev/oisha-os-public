@@ -213,7 +213,13 @@ class TelegramApprovalNotifier:
         self, tool_name: str, arguments: dict[str, Any], requester: str, ok: bool
     ) -> None:
         """Tasdiqsiz amal bajarilgach — faqat xabarnoma, tasdiqlash tugmasi yoʻq."""
-        await self._send(build_auto_notice(tool_name, arguments, requester, ok), None)
+        text = build_auto_notice(tool_name, arguments, requester, ok)
+        if not ok:
+            from src.services.core.oisha_mood import SAD, send_with_mood
+
+            if await send_with_mood(SAD, self.owner_id, text):
+                return
+        await self._send(text, None)
 
     async def _send(self, text: str, keyboard: dict[str, Any] | None) -> None:
         import httpx

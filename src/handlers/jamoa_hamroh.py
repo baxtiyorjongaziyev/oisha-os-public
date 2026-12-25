@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 CONTEXT_SECONDS = 24 * 3600
 CONTEXT_LIMIT = 60
 EMPTY_MENTION_REPLY = "Ha, shu yerdaman. Nima yordam kerak?"
+FAILURE_REPLY = "Javob berolmadim, menda xato chiqdi. Birozdan keyin yana soʻrang."
 ADMINS_TTL_SECONDS = 600
 
 
@@ -279,6 +280,19 @@ async def _negotiation_handled(message: Any, group_id: Optional[int]) -> bool:
     return await try_handle_reply(message, negotiator, group_id)
 
 
+async def _admit_failure(message: Any) -> None:
+    """Savol javobsiz qolmasin: xafa GIF bilan bitta qator. GIF chegarasi toʻlgan boʻlsa jim qoladi."""
+    from src.services.core.oisha_mood import SAD, send_with_mood
+
+    try:
+        await send_with_mood(
+            SAD, message.chat.id, FAILURE_REPLY, reply_to=message.message_id,
+            thread_id=message.message_thread_id if getattr(message, "is_topic_message", False) else None,
+        )
+    except Exception:
+        logger.warning("[HAMROH] Xato haqida xabar ketmadi.")
+
+
 def register_jamoa_hamroh_handlers(
     dispatcher: Any,
     *,
@@ -322,6 +336,7 @@ def register_jamoa_hamroh_handlers(
             await service.respond(message)
         except Exception:
             logger.error("[HAMROH] Javob berishda xato.", exc_info=True)
+            await _admit_failure(message)
 
     dispatcher.message.outer_middleware.register(_observer)
     dispatcher.message.register(_reply, _addressed)
