@@ -126,6 +126,13 @@ def _to_team(tool_name: str, arguments: dict[str, Any]) -> bool:
         return False
 
 
+MEDIA_TITLES = {
+    "send_file": "📎 <b>FAYL YUBORILDI</b>", "send_album": "🖼 <b>ALBOM YUBORILDI</b>",
+    "send_voice": "🎙 <b>OVOZLI XABAR YUBORILDI</b>", "send_video_note": "⏺ <b>AYLANA VIDEO YUBORILDI</b>",
+    "send_sticker": "😀 <b>STIKER YUBORILDI</b>", "send_gif": "🎞 <b>GIF YUBORILDI</b>",
+}
+
+
 def build_auto_notice(tool_name: str, arguments: dict[str, Any], requester: str, ok: bool) -> str:
     """Tasdiqsiz bajarilgan amal haqida egaga xabarnoma (tugmasiz): qaysi amal, qachon, nechta yozuv."""
     from datetime import datetime, timedelta, timezone
@@ -137,6 +144,8 @@ def build_auto_notice(tool_name: str, arguments: dict[str, Any], requester: str,
         title = "👥 <b>JAMOAGA XABAR</b>"
     elif tool_name in TEAM_AUTO_TOOLS:
         title = "✉️ <b>XABAR YUBORILDI</b>"
+    elif tool_name in MEDIA_TITLES:
+        title = MEDIA_TITLES[tool_name]
     else:
         title = "⚙️ <b>AVTOMATIK AMAL</b>"
     status = "✅ Bajarildi (tasdiq soʻralmadi)" if ok else "❌ Bajarilmadi"

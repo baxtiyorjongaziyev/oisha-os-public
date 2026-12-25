@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import os
 import re
 from typing import Any
 
@@ -49,8 +50,8 @@ OWNER_CONNECTOR = "claude-ai"
 ASSIGNMENT_REQUESTERS = frozenset({"codex", OWNER_CONNECTOR})
 
 # --- Tashqi odamga matnli xabar tasdiqsiz (egasi, 2026-12-23: "Ha, olib tashla") ---
-# Faqat egasining claude.ai ulagichi orqali, faqat oddiy matn: fayl, ovoz, albom,
-# stiker, forward, tahrir, oʻchirish va boshqalar avvalgidek tasdiq bilan qoladi.
+# Faqat egasining claude.ai ulagichi orqali. Forward, tahrir, oʻchirish va
+# boshqalar avvalgidek tasdiq bilan qoladi.
 # Har bir yuborilgan xabar haqida egaga xabarnoma boradi. Oʻchirish uchun:
 # TELEGRAM_MCP_OUTSIDE_TEXT_AUTO=0.
 OUTSIDE_TEXT_ENV = "TELEGRAM_MCP_OUTSIDE_TEXT_AUTO"
@@ -60,10 +61,38 @@ _OUTSIDE_TEXT_KEYS = {
 }
 
 
-def outside_text_enabled() -> bool:
-    import os
+# --- Rasm, video, ovoz va fayl ham tasdiqsiz (egasi, 2026-12-25: "Ha, hammaga tasdiqsiz") ---
+# Matn bilan bir xil shart: faqat egasining ulagichi, har biri haqida xabarnoma.
+# Fayl serverning media papkasi, Telegram, Drive yoki ochiq havoladan olinadi
+# (attachments/sources.py). Story, rejalashtirilgan xabar, profil va guruh rasmi
+# tasdiq bilan qoladi. Oʻchirish uchun: TELEGRAM_MCP_OUTSIDE_MEDIA_AUTO=0.
+OUTSIDE_MEDIA_ENV = "TELEGRAM_MCP_OUTSIDE_MEDIA_AUTO"
+_COMMON = {"chat_id", "file_path", "caption", "reply_to", "silent"}
+_OUTSIDE_MEDIA_KEYS = {
+    "send_file": _COMMON | {"kind", "parse_mode", "spoiler", "trim"},
+    "send_album": (_COMMON - {"file_path"}) | {"file_paths", "parse_mode"},
+    "send_voice": _COMMON,
+    "send_video_note": (_COMMON - {"caption"}) | {"trim"},
+    "send_sticker": (_COMMON - {"caption"}) | {"sticker_id", "emoji"},
+    "send_gif": _COMMON | {"gif_id"},
+}
 
-    return (os.getenv(OUTSIDE_TEXT_ENV) or "1").strip().lower() not in {"0", "false", "no", "off"}
+
+def _enabled(variable: str) -> bool:
+    return (os.getenv(variable) or "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def outside_text_enabled() -> bool:
+    return _enabled(OUTSIDE_TEXT_ENV)
+
+
+def owner_media(name: str, payload: dict[str, Any], requester: str) -> bool:
+    """Egasi ruxsat bergan: claude.ai ulagichidan media tasdiqsiz ketadi. Notanish maydon boʻlsa tasdiq soʻraladi."""
+    if requester != OWNER_CONNECTOR or not _enabled(OUTSIDE_MEDIA_ENV):
+        return False
+    present = {k for k, v in payload.items() if v is not None}
+    keys = _OUTSIDE_MEDIA_KEYS.get(name)
+    return keys is not None and "chat_id" in present and len(present) > 1 and present <= keys
 
 
 def owner_outside_text(name: str, payload: dict[str, Any], requester: str) -> bool:
@@ -172,7 +201,8 @@ class GatewayService:
         decision = classify_call(name, getattr(tool, "annotations", None), payload)
         if not force_approval and internal_assignment(name, payload, requester):
             return await self._run_and_notify(name, payload, requester)
-        if not force_approval and owner_outside_text(name, payload, requester):
+        if not force_approval and (owner_outside_text(name, payload, requester)
+                                   or owner_media(name, payload, requester)):
             return await self._run_and_notify(name, payload, requester)
         if not force_approval and decision.automatic and decision.notify_owner:
             return await self._run_and_notify(name, payload, requester)

@@ -40,7 +40,10 @@ class Notifier:
 
 
 @pytest.fixture
-def world(tmp_path):
+def world(tmp_path, monkeypatch):
+    """Tasdiq yoʻli: media qoidasi oʻchirilgan holat (kalit, boshqa ulagich, story va hokazo shu yoʻldan yuradi)."""
+    monkeypatch.setenv("TELEGRAM_MCP_OUTSIDE_MEDIA_AUTO", "0")
+
     def build(*answers):
         upstream, notifier = Upstream(*answers), Notifier()
         store = ApprovalStore(tmp_path / "a.db")
@@ -88,6 +91,27 @@ async def test_batch_is_one_approval_and_nothing_runs_before_it(world):
     assert outcome.status == "failed" and "2-amal" in outcome.user_message
     status = await remote.status(queued["operation_id"])
     assert status["done"] == [{"kind": "photo", "message_id": 5}] and "2-amal" in status["reason"]
+
+
+async def test_owner_media_batch_goes_at_once_and_stops_at_a_failure(world, monkeypatch):
+    remote, upstream, notifier, _ = world(
+        text('{"ok": true, "kind": "photo", "message_id": 5}'), text("Fayl buzilgan", error=True))
+    monkeypatch.delenv("TELEGRAM_MCP_OUTSIDE_MEDIA_AUTO")
+    action = {"tool": "send_file", "arguments": {"chat_id": "me", "file_path": "tg:me/1"}}
+    result = await remote.call_tool("send_batch", {"actions": [action, action, action]})
+    assert result["status"] == "failed" and result["not_sent"] == 1 and "2-amal" in result["reason"]
+    assert result["done"] == [{"kind": "photo", "message_id": 5}]
+    assert len(upstream.calls) == 2 and notifier.operations == []
+
+
+async def test_mixed_batch_still_waits(world, monkeypatch):
+    remote, upstream, notifier, _ = world()
+    monkeypatch.delenv("TELEGRAM_MCP_OUTSIDE_MEDIA_AUTO")
+    result = await remote.call_tool("send_batch", {"actions": [
+        {"tool": "send_file", "arguments": {"chat_id": "me", "file_path": "tg:me/1"}},
+        {"tool": "send_file", "arguments": {"chat_id": "me", "file_path": "tg:me/1",
+                                            "schedule_date": "2030-01-01T10:00"}}]})
+    assert result["status"] == "pending_approval" and upstream.calls == [] and len(notifier.operations) == 1
 
 
 @pytest.mark.parametrize("bad", [
