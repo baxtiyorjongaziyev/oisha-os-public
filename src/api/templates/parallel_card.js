@@ -131,7 +131,8 @@ async function loadNotes(id,version,tasks){
     const {notes}=await request("/leads/"+id+"/notes");
     if(version!==detailVersion)return;
     // amoCRM tartibi: eskisi yuqorida, yangisi pastda.
-    const items=[...notes.map(n=>({at:n.created_at||0,row:feedItem(n.call?"call":"note",time(n.created_at),noteText(n))})),
+    const noteRow=n=>{const row=feedItem(n.call?"call":"note",time(n.created_at),noteText(n));if(n.call)row.append(callPlayer(id,n));return row;};
+    const items=[...notes.map(n=>({at:n.created_at||0,row:noteRow(n)})),
       ...tasks.filter(t=>t.is_completed).map(t=>({at:t.updated_at||0,row:feedItem("done",time(t.updated_at),t.text+(t.result?.text?"\n"+t.result.text:""))}))];
     $("notes").replaceChildren(...items.sort((a,b)=>a.at-b.at).map(i=>i.row));
     if(!items.length)$("notes").append(el("p","So‘nggi izohlar yo‘q.","subtle"));
