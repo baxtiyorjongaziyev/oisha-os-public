@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_crm.css">
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_board.css">
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_motion.css">
+  <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_chats.css">
   <script src="/api/crm/parallel/assets/parallel_receipts.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_followup.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_sales.js" defer></script>
@@ -14,6 +15,7 @@
   <script src="/api/crm/parallel/assets/parallel_motion.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_drag.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_board.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_chats.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_card.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_crm.js" defer></script>
 </head>
@@ -163,7 +165,7 @@
         </div>
       </div>
       <div class="card-main">
-        <div id="feed"><div id="notes"></div><h3>Ochiq vazifalar</h3><div id="tasks"></div></div>
+        <div id="feed"><div id="notes"></div><section id="chats" aria-label="Mijoz bilan yozishma" hidden></section><h3>Ochiq vazifalar</h3><div id="tasks"></div></div>
         <div id="activity">
           <textarea id="activity-text" maxlength="1000" rows="2" aria-label="Yangi izoh yoki vazifa" placeholder="Izoh yozing. Muddat qoʻysangiz, vazifa boʻladi."></textarea>
           <div class="activity-actions"><label>Vazifa muddati<input type="datetime-local" id="due"></label>
