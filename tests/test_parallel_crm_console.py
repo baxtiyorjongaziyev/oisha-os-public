@@ -168,6 +168,74 @@ setImmediate(async()=>{
     subprocess.run([node, "-"], input=script, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
+DRAG = SETUP + BOOT + r"""
+setImmediate(async()=>{
+    const run=code=>vm.runInContext(code,context), find=id=>nodes.get(id);
+    const lead={id:1,name:"A One",revision:"r1",status_id:2,pipeline_id:3};
+    const board=(status_id,ops=[])=>({writeback:true,can_write:true,account:{},users:[],pipelines:[{id:3,name:"P",_embedded:{statuses:[
+        {id:1,name:"Unsorted",type:1},{id:2,name:"First"},{id:4,name:"Second"},{id:142,name:"Won"}]}}],
+        sync:{state:"ready"},operations:ops,active_operations:ops,leads:[{...lead,status_id}],loaded_total:1,limit:200,offset:0});
+    const sent=[];let next=board(2), reply={ok:true,json:async()=>({state:"queued"})};
+    context.crypto={randomUUID:()=>"synthetic"};
+    context.fetch=async(path,options)=>{
+        if(options.method!=="PATCH")return {ok:true,json:async()=>next};
+        sent.push([path,JSON.parse(options.body)]);return reply;
+    };
+    context.next=()=>next;
+    const show=()=>run("data=next();renderBoard()");
+    const at=()=>find("board").children.findIndex(c=>c.children.some(x=>x.className==="lead-card"));
+    const allowed=(id,type=0)=>run(`dragged=data.leads[0];var ok=dropAllowed({id:${id},type:${type},pipeline_id:3});dragged=null;ok`);
+    show();
+    find("show-empty").checked=true;show();
+    const first=at();
+    assert.deepEqual([allowed(4),allowed(2),allowed(142),allowed(143),allowed(1,1)],[true,false,false,false,false]);
+
+    // Sudrash paytida kelgan yangilanish kartani oʻchirmaydi.
+    const before=find("board").children[0];
+    run("dragged=data.leads[0];renderBoard()");
+    assert.equal(find("board").children[0],before);
+    run("dragged=null");
+
+    next=board(2,[{id:"op",lead_id:1,state:"queued"}]);
+    await run("moveLead(data.leads[0],4)");
+    assert.deepEqual(sent,[["/api/crm/parallel/leads/1",{request_id:"synthetic",revision:"r1",patch:{status_id:4}}]]);
+    assert.notEqual(at(),first);
+    await run("moveLead(data.leads[0],2)");
+    assert.equal(sent.length,1);
+    next=board(4);await run("load()");
+    assert.equal(run("moves.size"),0);
+    assert.notEqual(at(),first);
+    assert.equal(find("error").textContent,"");
+
+    // amoCRM rad etsa, karta eski ustuniga sababi bilan qaytadi.
+    next=board(2,[{id:"op",lead_id:1,state:"queued"}]);run("data={...next(),active_operations:[]}");
+    await run("moveLead(data.leads[0],4)");
+    next=board(2,[{id:"op",lead_id:1,state:"conflict",reason:"remote_changed"}]);await run("load()");
+    assert.equal(at(),first);
+    assert.match(find("error").textContent,/A One.*koʻchirilmadi/);
+
+    next=board(2);show();
+    reply={ok:false,status:409,json:async()=>({detail:"Synthetic conflict"})};
+    await run("moveLead(data.leads[0],4)");
+    assert.equal(at(),first);
+    assert.equal(run("moves.size"),0);
+    assert.match(find("error").textContent,/Synthetic conflict/);
+
+    next={...board(2),can_write:false};show();
+    assert.equal(run("movable(data.leads[0])"),false);
+});
+process.on("unhandledRejection",e=>{throw e});
+"""
+
+
+def test_dragging_a_card_sends_one_checked_stage_edit():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node runtime unavailable")
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    subprocess.run([node, "-"], input=DRAG, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
+
+
 def test_simple_crm_uses_website_warning_and_does_not_send_on_cancel():
     import json
 

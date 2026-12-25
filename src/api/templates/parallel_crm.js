@@ -147,7 +147,8 @@ async function load(review=requestedGaps) {
     $("prev").disabled=offset===0;
     $("next").disabled=offset+data.limit>=data.loaded_total;
     $("page").textContent=data.loaded_total ? (offset+1)+"–"+Math.min(offset+data.limit,data.loaded_total)+" / "+data.loaded_total : "Bitim yo‘q";
-    renderBoard();renderOperations();error("");return true;
+    const failed=settleMoves();
+    renderBoard();renderOperations();error(failed);return true;
   } catch(e) {
     if(version!==boardVersion)return;
     if(data && [401,403].includes(e.status))return resetConsole();
@@ -303,4 +304,4 @@ function refreshBoard(review=requestedGaps){
   load(review).catch(()=>error("Bitimlarni yangilab boʻlmadi."));
 }
 refreshBoard();
-setInterval(()=>{if(!document.hidden && !boardLoading)refreshBoard();},60000);
+setInterval(()=>{if(!document.hidden && !boardLoading && !dragged)refreshBoard();},60000);

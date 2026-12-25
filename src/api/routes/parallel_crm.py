@@ -93,7 +93,7 @@ async def checks(principal: Principal = manage_access):
 @router.get("/assets/{asset}", dependencies=[read_access])
 async def asset(asset: str):
     if asset not in {"parallel_crm.css", "parallel_callbacks.css", "parallel_callbacks.js",
-                     "parallel_board.css", "parallel_board.js", "parallel_card.js",
+                     "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_drag.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),

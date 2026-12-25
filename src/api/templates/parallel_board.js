@@ -58,7 +58,9 @@ function leadCard(lead){
   card.append(foot);
   if(gapsOnly)card.append(el("span",sellerLabel(lead),"card-meta"));
   addFollowup(card,lead);
-  const op=activeOp(lead.id);if(op)card.append(el("span",labels[op.state],"pending"));
+  const op=activeOp(lead.id), waiting=op?labels[op.state]:moves.has(lead.id)?"Saqlanmoqda…":"";
+  if(waiting)card.append(el("span",waiting,"pending"));
+  draggableCard(card,lead);
   card.addEventListener("click",()=>openLead(lead.id));
   return card;
 }
@@ -82,10 +84,12 @@ function stageColumn(stage,items){
   // Rang amoCRM voronka sozlamasidan keladi.
   if(/^#[0-9a-f]{6}$/i.test(stage.color||""))head.style.borderBottomColor=stage.color;
   col.append(head,...items.map(leadCard));
+  dropColumn(col,stage);
   return col;
 }
 function renderBoard() {
-  if(!data)return;
+  // Sudrash paytida karta oʻchib ketmasin. Tugagach doska qayta chiziladi.
+  if(!data || dragged)return;
   const pipeline=gapsOnly?"":$("pipeline").value, seller=$("seller").value, searching=!!$("search").value;
   // Voronka boʻyicha server saralaydi.
   const leads=data.leads.filter(l=>(!seller || l.seller===seller) && !l.is_deleted);
@@ -104,7 +108,7 @@ function renderBoard() {
   }
   if(gapsOnly && data.followup)sortFollowupStages(stages,leads);
   for(const stage of stages){
-    const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&l.status_id===stage.id);
+    const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&shownStage(l)===stage.id);
     // "Saralanmagan" arizalar nusxaga olinmaydi, shuning uchun "0 ta" deb koʻrsatilmaydi.
     if(!items.length && (!showEmpty || stage.type===1))continue;
     board.append(stageColumn(stage,items));
