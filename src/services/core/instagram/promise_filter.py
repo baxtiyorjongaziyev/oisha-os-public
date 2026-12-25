@@ -15,7 +15,7 @@ _SENTENCE = re.compile(r"[^.!?\n]+")
 _FILLER = re.compile(r",\s*(?:albatta|afsuski|hozircha|конечно|к сожалению|увы)\s*,?", _I)
 _CLAUSE = re.compile(r"[,;:()—–]|\s-\s|\b(?:lekin|ammo|biroq|но|зато)\b", _I)
 NEGATIVE = re.compile(  # «bir haftaga qolmay» va «kamaytiramiz» esa vaʼda
-    r"\b(?!qolmay\b|kamay)\w+may\w*|\bemas\w*|\w+mas(?:lig\w*|\b)|\bolmas\w*|\byo.?q\b|\bне\b|\bнет\b|\bнельзя\b", _I)
+    r"\b(?!qolmay\b|kamay)\w+may\w*|\bemas\w*|\wmas(?:lig|\b)|\bolmas\w*|\byo.?q\b|\bне\b|\bнет\b|\bнельзя\b", _I)
 _NO_BEFORE = re.compile(r"\b(?:не|нет|без|никак\w+)(?:\s+\w+){0,2}\s*$", _I)
 
 _DISCOUNT = re.compile(r"chegirma|skidka|скид(?:к|ок)|yarim narx|пол ?цены", _I)

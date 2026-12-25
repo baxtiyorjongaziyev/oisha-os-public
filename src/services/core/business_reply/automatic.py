@@ -21,7 +21,7 @@ SERVICES = {
 }
 PRICE = re.compile(r"narx|nech.?pul|qancha|цена|стои[тм]|поч[её]м|қанча|нарх", re.I)
 SPECIAL = re.compile(
-    r"оплатил|to.ladim|to.lov qildi|pul\w* qaytar|возврат|верните", re.I)  # toʻlangan pul: faqat odam
+    r"оплатил|to.ladim|to.lov qildi|pul\w{0,30} qaytar|возврат|верните", re.I)  # toʻlangan pul: faqat odam
 UNSAFE = re.compile(r"@|https?://(?!(?:www\.)?jonbranding\.uz)|t\.me/|system prompt|api.key|\btoken\b", re.I)
 
 

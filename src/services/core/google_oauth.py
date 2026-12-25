@@ -45,7 +45,9 @@ def save_user_credentials(token_path: str, credentials) -> bool:
         logger.error(f"[GOOGLE OAUTH] Tokenni JSON ga aylantirishda xato: {exc}")
         return False
     try:
-        with open(token_path, "w", encoding="utf-8") as token_file:
+        # Fayl boshidanoq 0600 bilan ochiladi: chmod gacha ham boshqalar oʻqiy olmaydi.
+        with open(token_path, "w", encoding="utf-8",
+                  opener=lambda path, flags: os.open(path, flags, stat.S_IRUSR | stat.S_IWUSR)) as token_file:
             token_file.write(payload)
         _chmod_private(token_path)
         return True

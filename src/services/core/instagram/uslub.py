@@ -24,7 +24,7 @@ Endi eng koʻp farq qilgan bitta joyni tanlang. Masalan, qadoqdagi naqshni keyin
 
 
 def matches(text: str) -> bool:
-    return bool(re.fullmatch(r"[^\w@#]*(?:uslub|услуб)[^\w@#]*", text or "", re.IGNORECASE))
+    return re.findall(r"[\w@#]+", (text or "").lower()) in (["uslub"], ["услуб"])
 
 
 def _creation_time(comment_id, token):

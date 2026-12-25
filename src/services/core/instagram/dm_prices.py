@@ -50,7 +50,7 @@ AMOUNT_RE = re.compile(
 _SEPARATOR = re.compile(r"[,;:]\s")
 _TOGETHER = re.compile(r"birga|jami|hammasi|ikkala|ikkov|uchala|uchov|umumiy|вместе|итого|всего|\bоба\b|общ", re.IGNORECASE)
 _APART = re.compile(r"alohida|отдельно|yoki|или", re.IGNORECASE)
-_QUESTION = re.compile(r"[^.,!?;:\n]*\?")
+_QUESTION = re.compile(r"(?<![^.,!?;:\n])[^.,!?;:\n]*\?")  # faqat boʻlak boshidan: uzun matnda ham tez
 _PARTS = re.compile(
     r"boshida|avval|yarmi|yarim|ikkiga|bo.?lib|qolgan|tasdiqla|boshlash|boshlanish|в начале|сначала|половин|част|остал|после|"
     r"для начала|для старта|чтобы начать", re.IGNORECASE)
@@ -74,7 +74,7 @@ _UNLISTED = re.compile(  # roʻyxatda yoʻq ishlar
     re.IGNORECASE)
 _PACKAGE = re.compile(r"paket|пакет", re.IGNORECASE)
 _BETWEEN = re.compile(  # «nom, logo va yangi qadoq»
-    r"[\wʻʼ'-]*\s*(?:,|\+|va|hamda|bilan|yoki|ham|и|с|плюс|или)\s*(?:\w+\s+)?", re.IGNORECASE)
+    r"[\wʻʼ'-]{0,40}\s{0,9}(?:,|\+|va|hamda|bilan|yoki|ham|и|с|плюс|или)\s{0,9}(?:\w{1,40}\s{1,9})?", re.IGNORECASE)
 _MLN, _MING = 1_000_000, 1_000
 
 
