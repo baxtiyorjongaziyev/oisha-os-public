@@ -116,11 +116,6 @@ def _start(talk: inbox.Talk) -> bool:
         inbox.plain(turn["content"]) != inbox.plain(start_offer.TEXT) for turn in talk.history)
 
 
-def _offer(talk: inbox.Talk) -> Draft:
-    return Draft(start_offer.TEXT, start_offer.TEXT, sales.rebuild_lead(talk.history), talk.history,
-                 False, True, start_offer.INTEREST, False)
-
-
 async def write(text: str, turns: list[dict]) -> Draft | None:
     """Keyingi javob. None: modellar jim, keyinroq qayta soʻraladi."""
     history = [{**turn, "content": inbox.TRIAL.sub("", _visible(turn["content"])).strip()} for turn in turns]
@@ -174,10 +169,10 @@ async def _answer(talk: inbox.Talk, crm, target: tuple[int, int]) -> bool:
     try:
         lead = await deals.find(talk, crm)
     except deals.NoDeal as exc:
+        if _start(talk):
+            return await _hold_start(talk)
         if str(exc) or time.time() - talk.since < _NO_DEAL_WAIT:
             return await _later(talk, str(exc), _NO_DEAL_RETRY)
-        if _start(talk):
-            return await _hold(talk, "START deb yozdi, lekin ochiq bitimi yoʻq. Javobni siz yozing.")
         return await _skip(talk, "no open deal")  # mavjud mijoz: ishini jamoa olib boryapti
     except deals.Person as exc:
         return await _hold(talk, str(exc))
@@ -187,13 +182,15 @@ async def _answer(talk: inbox.Talk, crm, target: tuple[int, int]) -> bool:
             await asyncio.to_thread(inbox.forget, talk.chat)
         return False
     talk = replace(talk, lead=lead["id"])
+    if _start(talk):
+        return await _hold_start(talk)
     if lead["status_id"] == SALES_CLOSING_STATUS_ID:
         return await _hold(talk, "Bitim kelishuv bosqichida, narx va shartni siz aytgansiz. Javobni ham siz yozing.")
     if _LEAVE_ME.search(talk.text) or _LEAVE_ME.search(_to_latin(talk.text.lower())):
         return await _hold(talk, "Yozmaslikni soʻraganga oʻxshaydi, Oisha javob bermadi. Oʻqib koʻring.")
     if await asyncio.to_thread(inbox.too_many, talk.chat, time.time()):  # modeldan oldin: kredit umumiy
         return await _hold(talk, "Juda koʻp yozdi, bot boʻlishi mumkin. Suhbatni koʻring.")
-    draft = _offer(talk) if _start(talk) else await write(talk.text, talk.history)
+    draft = await write(talk.text, talk.history)
     if not draft:
         return await _later(talk, "Oisha javob yoza olmadi. Mijozga siz javob bering.")
     if not draft.ok:
@@ -298,6 +295,12 @@ async def _skip(talk: inbox.Talk, why: str) -> bool:
     await asyncio.to_thread(inbox.hold, talk, time.time(), True)
     log.info("[IG-CRM] held: %s", why)
     return False
+
+
+async def _hold_start(talk: inbox.Talk) -> bool:
+    """amoCRM bu javobni chiqaradi, lekin Instagram rad etadi (2113) va xatosi bizga koʻrinmaydi (2026-12-25)."""
+    return await _hold(talk, f"{start_offer.INTEREST}. Oisha javobi Instagramʼga yetmayapti: tayyor matnni "
+                             "Instagramʼning oʻzidan yuboring.", start_offer.TEXT)
 
 
 async def _hold(talk: inbox.Talk, note: str, draft: str = "", said: str | None = None) -> bool:

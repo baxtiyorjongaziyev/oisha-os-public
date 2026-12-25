@@ -1,4 +1,4 @@
-"""START deb yozgan odam sinov holatida ham bitta tasdiqlangan javob oladi, boshqa yozishmasi saqlanmaydi."""
+"""START deb yozgan odam haqida jamoa tayyor matn bilan biladi, odamning boshqa yozishmasi saqlanmaydi."""
 import time
 from datetime import datetime, timezone
 
@@ -25,19 +25,15 @@ def test_only_the_word_itself():
 
 
 @pytest.mark.asyncio
-async def test_start_is_answered_once_and_the_team_is_told(crm):  # noqa: F811
+async def test_start_goes_to_the_team_because_crm_replies_are_rejected(crm):  # noqa: F811
+    """2113: amoCRM javobi Instagramga yetmaydi, sotuvchi tayyor matnni oʻzi yuboradi."""
     message("START", chat="a")
-    assert [await crm_reply.run_once(crm) for _ in range(2)] == [1, 0]
-    assert crm.runs == [start_offer.TEXT]
-    crm.model.assert_not_awaited()
-    assert "START" in crm.team.call_args[0][0]
-    message(start_offer.TEXT, uid="out", ago=0, chat="a", side="outgoing_message")
-    assert state() == ["yetdi"]
+    assert [await crm_reply.run_once(crm) for _ in range(2)] == [0, 0]
+    assert crm.runs == [] and crm.team.call_count == 1
+    said = crm.team.call_args[0][0]
+    assert start_offer.INTEREST in said and "22 million" in said
     message("Kafe ochyapman, 90 123 45 67", uid="m2", chat="a")
-    message("start", uid="m3", chat="a")
-    crm_inbox.clean(time.time())
-    assert await crm_reply.run_once(crm) == 0
-    assert stored() == [("mijoz", "START"), ("oisha", start_offer.TEXT)]
+    assert stored() == [("mijoz", "START")]
 
 
 @pytest.mark.asyncio
@@ -67,26 +63,14 @@ async def test_offer_stops_by_itself(crm, monkeypatch):  # noqa: F811
 
 
 @pytest.mark.asyncio
-async def test_start_without_an_open_deal_reaches_the_team(crm, monkeypatch):  # noqa: F811
+async def test_private_person_who_writes_start_stays_private(crm, monkeypatch):  # noqa: F811
     async def find(talk, crm):
-        raise crm_reply.deals.NoDeal("")
+        raise crm_reply.deals.Private("private")
 
     monkeypatch.setattr(crm_reply.deals, "find", find)
-    message("START", ago=400, chat="a")
-    assert await crm_reply.run_once(crm) == 0
-    assert crm.runs == [] and crm.team.call_count == 1
-
-
-@pytest.mark.asyncio
-async def test_start_in_full_mode_is_not_repeated(crm, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("INSTAGRAM_CRM_REPLY", "1")
     message("START", chat="a")
-    assert await crm_reply.run_once(crm) == 1
-    message(start_offer.TEXT, uid="out", ago=0, chat="a", side="outgoing_message")
-    message("START", uid="m2", ago=25, chat="a")
-    await crm_reply.run_once(crm)
-    crm.model.assert_awaited_once()
-    assert crm.runs.count(start_offer.TEXT) == 1
+    assert await crm_reply.run_once(crm) == 0
+    assert crm.team.call_count == 0 and stored() == []
 
 
 def test_deadline_is_the_end_of_31_december_in_tashkent():
