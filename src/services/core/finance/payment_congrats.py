@@ -78,7 +78,8 @@ async def _send(name: str, request: Dict[str, Any], chat_id: int, message_id: in
         logger.warning("[PAYMENT_CONGRATS] %s: bot kaliti yoʻq, oʻtkazib yuborildi", name)
         return
     text = _message(name, request)
-    if name == "oisha" and await send_with_mood(GLAD, chat_id, text, reply_to=message_id, thread_id=thread_id):
+    if name == "oisha" and await send_with_mood(
+            GLAD, chat_id, text, reply_to=message_id, thread_id=thread_id, sale=True):
         logger.info("[PAYMENT_CONGRATS] oisha sent with GIF msg=%s", message_id)
         return
     await TelegramBotAPI10Client(token).call("sendMessage", {

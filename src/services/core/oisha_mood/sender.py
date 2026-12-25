@@ -67,35 +67,35 @@ async def _bot_api(payload: Dict[str, Any], media: Optional[bytes]) -> Dict[str,
     return response.json()
 
 
-async def _deliver(mood: str, payload: Dict[str, Any], store: MoodStore, api: Api) -> bool:
-    """Avval Telegramdan topilgan GIF, boʻlmasa chizilgani (file_id, keyin fayl). False — hech narsa ketmadi."""
+async def _deliver(mood: str, gif: str, payload: Dict[str, Any], store: MoodStore, api: Api) -> bool:
+    """Oisha avatarining GIFʼi (file_id, keyin fayl). Qidiruv yoqilgan boʻlsa avval topilgani. False — hech narsa ketmadi."""
     from src.services.core.oisha_mood.finder import enabled as search_enabled
 
-    found = await asyncio.to_thread(store.take_found, mood) if search_enabled() else None
+    found = await asyncio.to_thread(store.take_found, mood) if gif == mood and search_enabled() else None
     if found:
         data = await api(payload, found)
         if data.get("ok"):
             return True
         logger.warning("[MOOD] Topilgan GIF qabul qilinmadi: %s", data.get("description"))
-    media = await asyncio.to_thread((GIF_DIR / f"{mood}.mp4").read_bytes)
+    media = await asyncio.to_thread((GIF_DIR / f"{gif}.mp4").read_bytes)
     digest = hashlib.sha256(media).hexdigest()
-    cached = await asyncio.to_thread(store.file_id, mood, digest)
+    cached = await asyncio.to_thread(store.file_id, gif, digest)
     if cached:
         data = await api({**payload, "animation": cached}, None)
         if data.get("ok"):
             return True
-        await asyncio.to_thread(store.forget_file, mood)
+        await asyncio.to_thread(store.forget_file, gif)
     data = await api(payload, media)
     if not data.get("ok"):
         logger.warning("[MOOD] Telegram GIFʼni qabul qilmadi: %s", data.get("description"))
         return False
     file_id = ((data.get("result") or {}).get("animation") or {}).get("file_id")
     if file_id:
-        await asyncio.to_thread(store.save_file_id, mood, digest, str(file_id))
+        await asyncio.to_thread(store.save_file_id, gif, digest, str(file_id))
     return True
 
 
-async def _reserve(store: MoodStore, chat: int, mood: str, asked: bool) -> tuple[bool, Optional[int]]:
+async def _reserve(store: MoodStore, chat: int, mood: str, asked: bool, sale: bool) -> tuple[bool, Optional[int]]:
     """(yuborish mumkinmi, band qilingan joy). Begona chatga faqat soʻralganda va ichki ishsiz holat ketadi."""
     if chat not in await asyncio.to_thread(allowed_chats):
         if not asked or mood not in PUBLIC_MOODS:
@@ -109,6 +109,8 @@ async def _reserve(store: MoodStore, chat: int, mood: str, asked: bool) -> tuple
 
     if is_quiet_hours():
         return False, None
+    if sale:
+        return True, None
     slot = await asyncio.to_thread(store.reserve, chat)
     return slot is not None, slot
 
@@ -123,6 +125,7 @@ async def send_with_mood(
     thread_id: Optional[int] = None,
     event: bool = True,
     asked: bool = False,
+    sale: bool = False,
     business_connection_id: str = "",
     store: Optional[MoodStore] = None,
     api: Optional[Api] = None,
@@ -130,7 +133,8 @@ async def send_with_mood(
     """``text`` ni GIF izohi qilib yuboradi. False — GIF ketmadi, chaqiruvchi matnni odatdagidek yuborsin.
 
     ``event`` — holat tarixga yoziladi (GIF ketmasa ham). ``asked`` — odam oʻzi soʻradi:
-    tun chegarasi qoʻllanmaydi, begona (mijoz) chatga ham ketadi. Yetgan-yetmagani nomaʼlum boʻlsa
+    tun chegarasi qoʻllanmaydi, begona (mijoz) chatga ham ketadi. ``sale`` — sotuv tabrigi: xursand,
+    tabrik va qarsak navbat bilan, har sotuvga ketadi (3 soatlik chegarasiz). Yetgan-yetmagani nomaʼlum boʻlsa
     ``MoodDeliveryUnknown`` chiqadi (oddiy sendMessage taymauti kabi).
     """
     if mood not in MOODS or not enabled():
@@ -143,7 +147,7 @@ async def send_with_mood(
         chat = int(chat_id)
         if not fits_caption(text):
             return False
-        allowed, slot = await _reserve(store, chat, mood, asked)
+        allowed, slot = await _reserve(store, chat, mood, asked, sale)
         if not allowed:
             return False
         payload: Dict[str, Any] = {"chat_id": chat, "caption": text}
@@ -155,7 +159,8 @@ async def send_with_mood(
             payload["business_connection_id"] = business_connection_id
         if reply_to:
             payload["reply_parameters"] = {"message_id": int(reply_to), "allow_sending_without_reply": True}
-        delivered = await _deliver(mood, payload, store, api or _bot_api)
+        gif = await asyncio.to_thread(store.next_sale_gif) if sale else mood
+        delivered = await _deliver(mood, gif, payload, store, api or _bot_api)
     except (httpx.ConnectError, httpx.ConnectTimeout):
         delivered = False
     except httpx.HTTPError as exc:

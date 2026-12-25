@@ -2,8 +2,8 @@
 
 Bot oʻzi qidira olmaydi, shuning uchun jamoa akkaunti (userbot) qidiradi. Topilgan GIFʼni model
 koʻradi: holatga mos va odobli boʻlsagina zaxiraga tushadi. Yuborilgan GIF qayta ishlatilmaydi,
-oʻrniga yangisi qidiriladi. Zaxira boʻsh boʻlsa Oishaning chizilgan GIFʼi ketadi.
-Oʻchirish: ``OISHA_MOOD_SEARCH=0``.
+oʻrniga yangisi qidiriladi. Zaxira boʻsh boʻlsa Oisha avatarining GIFʼi ketadi.
+Odatda oʻchiq (egasi Oishaning oʻz avatarini tanladi). Yoqish: ``OISHA_MOOD_SEARCH=1``.
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ Judge = Callable[[bytes, str], Awaitable[Optional[bool]]]
 
 
 def enabled() -> bool:
-    return (os.getenv("OISHA_MOOD_SEARCH") or "1").strip() != "0"
+    return (os.getenv("OISHA_MOOD_SEARCH") or "0").strip() == "1"
 
 
 async def search(client: Any, query: str) -> list[Any]:
@@ -109,7 +109,7 @@ async def refill(client: Any, store: MoodStore, check: Judge = judge) -> bool:
             if await asyncio.to_thread(store.count_found, mood) > round_no:
                 continue
             if await find_one(client, mood, store, check) is None:
-                logger.warning("[MOOD] GIFʼni tekshiradigan model ishlamadi, chizilgani ishlatiladi.")
+                logger.warning("[MOOD] GIFʼni tekshiradigan model ishlamadi, avatar GIFʼi ishlatiladi.")
                 return False
             await asyncio.sleep(2)
     return True

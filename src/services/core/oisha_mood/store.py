@@ -13,6 +13,7 @@ from typing import Callable, Optional
 GLAD, SAD, WAITING = "xursand", "xafa", "zerikdi"
 BUSY, SLEEP, CALM = "ishda", "uxlayapti", "tinch"
 MOODS = (GLAD, SAD, WAITING, BUSY, SLEEP, CALM)
+SALE_GIFS = (GLAD, "tabrik", "qarsak")  # sotuv tabrigida navbat bilan ketadi
 PUBLIC_MOODS = frozenset({GLAD, BUSY, SLEEP, CALM})  # xato va kutish ichki ish: mijozga aytilmaydi
 
 DB = Path("data/oisha_mood.db")
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS events(mood TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS sent(id INTEGER PRIMARY KEY, chat TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, digest TEXT NOT NULL, file_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS found(id INTEGER PRIMARY KEY, mood TEXT NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS turn(name TEXT PRIMARY KEY, n INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS checked(key TEXT PRIMARY KEY, at REAL NOT NULL);
 """
 
@@ -77,6 +79,13 @@ class MoodStore:
             return
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM sent WHERE id = ?", (slot,))
+
+    def next_sale_gif(self) -> str:
+        """Sotuv tabrigi uchun navbatdagi GIF: ketma-ket ikki sotuvga bir xili tushmaydi."""
+        with closing(self._connect()) as db, db:
+            db.execute("INSERT INTO turn VALUES('sale', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1")
+            count = db.execute("SELECT n FROM turn WHERE name = 'sale'").fetchone()[0]
+        return SALE_GIFS[count % len(SALE_GIFS)]
 
     def file_id(self, name: str, digest: str) -> Optional[str]:
         with closing(self._connect()) as db:

@@ -6,6 +6,25 @@ import pytest
 from src.handlers import kirim
 
 
+@pytest.fixture(autouse=True)
+def gif(monkeypatch):
+    sent = AsyncMock(return_value=False)
+    monkeypatch.setattr(kirim, "send_with_mood", sent)
+    return sent
+
+
+@pytest.mark.asyncio
+async def test_kirim_celebration_travels_with_a_sale_gif_once(monkeypatch, gif):
+    gif.return_value = True
+    event = MagicMock(id=77, reply=AsyncMock())
+    monkeypatch.setattr(kirim.settings, "TEAM_GROUP_ID", -100123, raising=False)
+    monkeypatch.setattr(kirim.settings, "TOPIC_KIRIM_ID", 168, raising=False)
+    await kirim._send_kirim_celebration(event, "Tabriklaymiz!")
+    assert gif.await_args.args[1:] == (-100123, "Tabriklaymiz!")
+    assert gif.await_args.kwargs == {"parse_mode": None, "reply_to": 77, "thread_id": 168, "sale": True}
+    event.reply.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 async def test_kirim_send_falls_back_to_userbot_reply(monkeypatch):
     from src.context import app_ctx
