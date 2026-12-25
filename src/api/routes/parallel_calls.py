@@ -7,22 +7,24 @@ import re
 from typing import Annotated
 
 import requests
-from fastapi import APIRouter, HTTPException, Path, Request
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 
 from src.api.rbac import Permission, Principal, require_any_permission
 from src.services.call_analytics.recording_recovery import _trusted_link
 from src.services.core.crm.parallel import runtime
-from src.services.core.crm.parallel.remote import CALL_TYPES, RemoteMissing
+from src.services.core.crm.parallel.remote import CALL_TYPES, RemoteMissing, safe_note
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 MAX_BYTES = 30 * 1024 * 1024
+MAX_CONTACTS = 5
 PLACEHOLDER_BYTES = 60027  # Moizvonki answers with this stub when the audio is gone.
 _RANGE = re.compile(r"bytes=(\d{1,12}-\d{0,12}|-\d{1,12})")
 _CONTENT_RANGE = re.compile(r"bytes (?:\d+-\d+|\*)/(\d+)")
 EntityId = Annotated[int, Path(gt=0, le=2**63 - 1)]
+ContactId = Annotated[int | None, Query(gt=0, le=2**63 - 1)]
 MISSING = "Bu qoʻngʻiroqning yozuvi yoʻq."
 BUSY = "Yozuvni hozir olib boʻlmadi. Birozdan keyin qayta bosing."
 
@@ -35,26 +37,71 @@ def _host():
     return (settings.MOIZVONKI_DOMAIN or "").strip().lower().removeprefix("https://").rstrip("/")
 
 
-async def _call(lead_id, note_id, principal):
-    """The live note decides: a reassigned deal or a foreign note yields nothing."""
+async def _live(lead_id, principal, use):
+    """Run one amoCRM read for a deal the caller may still see right now."""
     await runtime.owned_lead(await runtime.get_store(), lead_id, principal)
     scope = runtime.seller_scope(principal)
     remote = runtime.get_remote()
     try:
-        if scope is not None and not runtime.visible_to(await remote.lead(lead_id), scope):
+        # A deal reassigned or a contact detached since the last pull counts at once.
+        lead = await remote.lead(lead_id)
+        if not runtime.visible_to(lead, scope):
             raise HTTPException(404, "Bitim topilmadi", headers=HEADERS)
-        note = await remote.request("get", f"/api/v4/leads/{lead_id}/notes/{note_id}")
+        contacts = (lead.get("_embedded") or {}).get("contacts") or []
+        return await use(remote, [c["id"] for c in contacts if isinstance(c, dict) and type(c.get("id")) is int])
     except HTTPException:
         raise
     except RemoteMissing as exc:
         raise HTTPException(404, MISSING, headers=HEADERS) from exc
     except Exception as exc:
         raise HTTPException(503, BUSY, headers=HEADERS) from exc
+
+
+async def _call(lead_id, note_id, contact_id, principal):
+    """The live note decides. Telephony writes most calls on the contact, not on the deal."""
+    async def read(remote, contacts):
+        if contact_id is not None and contact_id not in contacts:
+            raise HTTPException(404, MISSING, headers=HEADERS)
+        owner = f"leads/{lead_id}" if contact_id is None else f"contacts/{contact_id}"
+        return await remote.request("get", f"/api/v4/{owner}/notes/{note_id}")
+    note = await _live(lead_id, principal, read)
     params = note.get("params")
-    if (note.get("id") != note_id or note.get("entity_id") != lead_id
+    if (note.get("id") != note_id or note.get("entity_id") != (contact_id or lead_id)
             or note.get("note_type") not in CALL_TYPES or not isinstance(params, dict)):
         raise HTTPException(404, MISSING, headers=HEADERS)
     return params
+
+
+def _same_call(note):
+    return note.get("note_type"), note.get("created_at"), (note.get("params") or {}).get("duration")
+
+
+@router.get("/leads/{lead_id}/calls")
+async def contact_calls(lead_id: EntityId, principal: Principal = call_access):
+    """Latest calls kept on the deal's contacts, without the ones the deal already shows."""
+    from src.api.routes.parallel_crm import public_note
+
+    async def read(remote, contacts):
+        rows = []
+        for contact in contacts[:MAX_CONTACTS]:
+            data = await remote.request("get", f"/api/v4/contacts/{contact}/notes", params={
+                "filter[note_type][]": sorted(CALL_TYPES), "order[updated_at]": "desc", "limit": 50})
+            found = (data.get("_embedded") or {}).get("notes") or []
+            rows += [note for note in found if note.get("entity_id") == contact
+                     and note.get("note_type") in CALL_TYPES]
+        return rows
+    rows = await _live(lead_id, principal, read)
+    store = await runtime.get_store()
+    shown = {_same_call(note) for note in await store.notes_for(lead_id)}
+    calls, seen = [], set()
+    for note in rows:
+        # Two contacts of one deal can carry the same telephony call.
+        unique = (note.get("params") or {}).get("uniq") or ("note", note.get("id"))
+        if unique in seen or _same_call(note) in shown:
+            continue
+        seen.add(unique)
+        calls.append({**public_note(safe_note(note)), "contact_id": note["entity_id"]})
+    return JSONResponse({"calls": calls}, headers=HEADERS)
 
 
 def _trusted(link):
@@ -95,8 +142,8 @@ def _fetch(url, byte_range):
 
 @router.get("/leads/{lead_id}/calls/{note_id}/recording")
 async def recording(request: Request, lead_id: EntityId, note_id: EntityId,
-                    principal: Principal = call_access):
-    link = _trusted((await _call(lead_id, note_id, principal)).get("link"))
+                    contact: ContactId = None, principal: Principal = call_access):
+    link = _trusted((await _call(lead_id, note_id, contact, principal)).get("link"))
     wanted = request.headers.get("range", "")
     try:
         status, body, mime, content_range = await asyncio.to_thread(
@@ -117,15 +164,16 @@ async def recording(request: Request, lead_id: EntityId, note_id: EntityId,
 
 
 @router.get("/leads/{lead_id}/calls/{note_id}/transcript")
-async def transcript(lead_id: EntityId, note_id: EntityId, principal: Principal = text_access):
+async def transcript(lead_id: EntityId, note_id: EntityId,
+                     contact: ContactId = None, principal: Principal = text_access):
     """Only a text Oisha already has. Nothing is transcribed here."""
     from src.database_pool import db_pool
     # The call analyzer stores its row under the telephony ID, else the note ID.
-    call_id = str((await _call(lead_id, note_id, principal)).get("uniq") or note_id)
+    call_id = str((await _call(lead_id, note_id, contact, principal)).get("uniq") or note_id)
     try:
         rows = await db_pool.execute(
-            "SELECT transcript FROM call_analyses WHERE call_id = ? AND lead_id = ? "
-            "AND transcript IS NOT NULL AND transcript != '' LIMIT 1", [call_id, lead_id])
+            "SELECT transcript FROM call_analyses WHERE call_id = ? "
+            "AND transcript IS NOT NULL AND transcript != '' LIMIT 1", [call_id])
     except Exception as exc:
         logger.warning("CRM call transcript unavailable: %s", type(exc).__name__)
         raise HTTPException(503, "Matnni hozir olib boʻlmadi. Birozdan keyin qayta bosing.",

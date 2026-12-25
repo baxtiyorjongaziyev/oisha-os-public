@@ -24,12 +24,17 @@ SELLER_A = Principal("seller-a", Role.SELLER, "test")
 class Remote(FakeRemote):
     def __init__(self, link=LINK, **note):
         super().__init__()
-        self.item = lead(custom_fields_values=seller(5))
+        self.item = lead(custom_fields_values=seller(5), _embedded={"contacts": [{"id": 9}]})
+        self.owner = "leads/101"
+        self.found = []
         self.note = {"id": 42, "entity_id": 101, "note_type": "call_in",
                      "params": {"link": link, "uniq": "777", "duration": 9}, **note}
 
     async def request(self, method, path, **kwargs):
-        assert (method, path) == ("get", "/api/v4/leads/101/notes/42")
+        if path == "/api/v4/contacts/9/notes":
+            assert kwargs["params"]["filter[note_type][]"] == ["call_in", "call_out"]
+            return {"_embedded": {"notes": self.found}}
+        assert (method, path) == ("get", f"/api/v4/{self.owner}/notes/42")
         if isinstance(self.note, Exception):
             raise self.note
         return self.note
@@ -116,6 +121,53 @@ def test_a_note_of_another_deal_or_type_is_refused(panel, change, path):
     assert client.get(path).status_code == 404 and not sent
 
 
+@pytest.mark.parametrize("path", [URL, TEXT])
+def test_contact_call_needs_a_contact_of_this_deal(panel, monkeypatch, path):
+    from src.database_pool import db_pool
+
+    async def execute(self, sql, params=None):
+        return [{"transcript": "SYNTHETIC"}]
+    monkeypatch.setattr(type(db_pool), "execute", execute)
+    remote = Remote(entity_id=9)
+    remote.owner = "contacts/9"
+    client, _ = panel(SELLER_A, remote)
+    assert client.get(path + "?contact=9").status_code == 200
+    client, sent = panel(SELLER_A, remote)
+    assert client.get(path + "?contact=10").status_code == 404
+    assert client.get(path + "?contact=0").status_code == 422 and not sent
+    detached = Remote(entity_id=9)
+    detached.item = lead(custom_fields_values=seller(5))
+    assert panel(SELLER_A, detached)[0].get(path + "?contact=9").status_code == 404
+
+
+def _found(note_id, created, uniq, **params):
+    return {"id": note_id, "entity_id": 9, "note_type": "call_out", "created_at": created,
+            "params": {"uniq": uniq, "duration": 9, "link": LINK, "phone": "SYNTHETIC-PHONE", **params}}
+
+
+def test_contact_calls_are_listed_once_without_private_fields(panel, store):  # noqa: F811
+    asyncio.run(store.upsert("notes", {"id": 5, "entity_id": 101, "note_type": "call_out",
+                                       "created_at": 300, "params": {"duration": 9}}, 100))
+    remote = Remote()
+    remote.found = [_found(1, 100, "a"), _found(2, 101, "a"), _found(3, 200, "b"), _found(4, 300, "c"),
+                    {**_found(6, 400, "d"), "note_type": "common"}]
+    client, _ = panel(SELLER_A, remote)
+    got = client.get("/api/crm/parallel/leads/101/calls")
+    assert [c["id"] for c in got.json()["calls"]] == [1, 3]
+    assert got.json()["calls"][0] == {"id": 1, "created_at": 100, "type": "call_out", "text": "",
+                                      "call": {"direction": "out", "duration": 9}, "contact_id": 9}
+    assert "moizvonki" not in got.text and "SYNTHETIC-PHONE" not in got.text
+
+
+def test_contact_calls_follow_deal_access(panel):
+    path = "/api/crm/parallel/leads/101/calls"
+    assert panel(Principal("seller-b", Role.SELLER, "test"))[0].get(path).status_code == 404
+    assert panel(Principal("ads", Role.TARGETOLOG, "test"))[0].get(path).status_code == 403
+    moved = Remote()
+    moved.item = lead(custom_fields_values=seller(6))
+    assert panel(SELLER_A, moved)[0].get(path).status_code == 404
+
+
 @pytest.mark.parametrize("link", [
     "https://evil.invalid/calls/recordings/a.mp3", "http://" + LINK[8:], "https://127.0.0.1/calls/recordings/a.mp3",
     f"https://{HOST}.evil.invalid/calls/recordings/a.mp3", f"https://{HOST}@evil.invalid/calls/recordings/a.mp3",
@@ -165,7 +217,7 @@ def test_transcript_comes_only_from_the_same_deal(panel, monkeypatch):
     monkeypatch.setattr(type(db_pool), "execute", execute)
     client, sent = panel(SELLER_A)
     assert client.get(TEXT).json() == {"text": "SYNTHETIC suhbat"}
-    assert asked == [["777", 101]] and not sent
+    assert asked == [["777"]] and not sent
     assert client.get(TEXT).status_code == 404
 
     async def broken(self, sql, params=None):
@@ -201,6 +253,7 @@ vm.runInContext(fs.readFileSync("parallel_calls.js","utf8"),context);
 (async()=>{
   context.callPlayer(7,{id:8,call:{duration:0}});
   assert.ok(!made.some(n=>n.tag==="button"||n.tag==="audio"));
+  assert.equal(context.callPath(7,{id:8,contact_id:9},"recording"),"/leads/7/calls/8/recording?contact=9");
   context.callPlayer(7,{id:8,call:{duration:30}});
   assert.ok(!made.some(n=>n.tag==="audio"));  // nothing loads before the press
   const button=made.find(n=>n.tag==="button");

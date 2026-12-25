@@ -12,6 +12,14 @@ async function recordingProblem(url){
   }catch(e){/* aloqa yoʻq: pastdagi umumiy xabar */}
   return "Yozuvni hozir olib boʻlmadi. Birozdan keyin qayta bosing.";
 }
+function callPath(leadId,note,what){
+  return "/leads/"+leadId+"/calls/"+note.id+"/"+what+(note.contact_id?"?contact="+note.contact_id:"");
+}
+async function contactCalls(leadId){
+  // Telefoniya qoʻngʻiroqni koʻpincha kontaktga yozadi. Ular ochilmasa ham, tarix koʻrinadi.
+  try{return {calls:(await request("/leads/"+leadId+"/calls")).calls || [],problem:""};}
+  catch(e){return {calls:[],problem:e.status===403?"":"Kontakt qoʻngʻiroqlarini hozir olib boʻlmadi. Kartani qayta oching."};}
+}
 function callText(leadId,note){
   const more=el("details",undefined,"call-text"), text=el("p","","feed-text");
   let asked=false;
@@ -19,7 +27,7 @@ function callText(leadId,note){
   more.addEventListener("toggle",async()=>{
     if(!more.open || asked)return;
     asked=true;text.textContent="Matn yuklanmoqda…";
-    try{text.textContent=(await request("/leads/"+leadId+"/calls/"+note.id+"/transcript")).text;}
+    try{text.textContent=(await request(callPath(leadId,note,"transcript"))).text;}
     catch(e){asked=false;text.textContent=e.status===403?"Matnni oʻqishga ruxsat yoʻq.":e.message;}
   });
   return more;
@@ -34,7 +42,7 @@ function callPlayer(leadId,note){
   const button=el("button","▶ Tinglash","call-play"), status=el("span","","subtle");
   button.type="button";status.setAttribute("role","status");
   button.addEventListener("click",()=>{
-    const url=API+"/leads/"+leadId+"/calls/"+note.id+"/recording", audio=el("audio");
+    const url=API+callPath(leadId,note,"recording"), audio=el("audio");
     audio.controls=true;audio.preload="auto";audio.src=url;
     audio.setAttribute("aria-label","Qoʻngʻiroq yozuvi");
     button.disabled=true;status.textContent="Yozuv yuklanmoqda…";
