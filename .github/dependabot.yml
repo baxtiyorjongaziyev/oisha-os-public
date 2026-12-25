@@ -66,5 +66,10 @@ updates:
         versions: ["0.23"]
       - dependency-name: "sphinx-press-theme"
         versions: ["0.9.1"]
+      # python-telegram-bot (22.8) requires httpx<0.29, so 0.29+ cannot be installed.
+      # Remove this entry, and the <0.29.0 cap in requirements.txt, once a released
+      # python-telegram-bot accepts httpx 0.29 (check its requires_dist on PyPI).
+      - dependency-name: "httpx"
+        versions: [">=0.29.0"]
       - dependency-name: "mcp"
         update-types: ["version-update:semver-major"]
