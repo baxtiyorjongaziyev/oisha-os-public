@@ -198,7 +198,9 @@ async def read_media(chat_id: int | str, message_id: int, page: int = 1):
         if int(info.get("size") or 0) > MAX_VIEW_BYTES or source.name.endswith(".tgs"):
             return blocks + await _preview_only(client, message, folder)
         path = await to_disk(client, source, folder)
-        if kind in ("video", "gif", "video_note") or path.suffix.lower() == ".webm":
+        # Video "fayl qilib" yuborilgan boʻlsa ham kadrlari koʻrsatiladi.
+        if (kind in ("video", "gif", "video_note") or path.suffix.lower() == ".webm"
+                or str(info.get("mime") or "").startswith("video/")):
             return blocks + _picture(await convert.contact_sheet(path, folder))
         if kind in ("photo", "sticker"):
             return blocks + _picture(path)
