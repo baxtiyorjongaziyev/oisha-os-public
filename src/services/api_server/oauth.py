@@ -52,8 +52,10 @@ from src.services.api_server.telegram_extension import (
 router.include_router(telegram_extension_router)
 
 from src.services.api_server.password_auth import router as password_auth_router  # noqa: E402
+from src.services.api_server.signout import router as signout_router  # noqa: E402
 
 router.include_router(password_auth_router)
+router.include_router(signout_router)
 
 # =====================================================================
 # Airtable OAuth 2.0 Integratsiyasi

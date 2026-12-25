@@ -52,6 +52,7 @@ def public_note(note):
 
 
 CHECKS_LINK = '<a class="rail-item" href="/api/crm/parallel/checks">Tekshiruvlar</a>'
+SIGNOUT_LINK = '<a class="rail-item" href="/api/auth/signout-everywhere">Chiqish</a>'
 CHECKS_HEADING = ("<div><h1>Tekshiruvlar</h1><p>Rahbar uchun nazorat boʻlimlari. "
                   "Sotuvchilar bu sahifani koʻrmaydi.</p></div>")
 
@@ -66,6 +67,8 @@ def _page(principal, view):
                             """<p><a href="/api/crm/parallel/my-callbacks">Menga biriktirilgan soʻrovlar</a></p>""")
     if has_permission(principal, Permission.USERS_MANAGE_LIMITED):
         page = page.replace("<!-- checks-link -->", CHECKS_LINK)
+    if principal.role is Role.OWNER and principal.auth_type == "session":
+        page = page.replace("<!-- signout-link -->", SIGNOUT_LINK)
     if view == "checks":
         page = page.replace('<body data-view="board">', '<body data-view="checks">')
         page = page.replace(' active" href="/api/crm/parallel/console" aria-current="page"',

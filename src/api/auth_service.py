@@ -125,11 +125,22 @@ def issue_session_jwt(
     return jwt.encode(payload, clean_secret, algorithm="HS256")
 
 
+def session_revoked(payload: Dict[str, Any]) -> bool:
+    """True when the owner signed out everywhere after this session was issued."""
+    if str(payload.get("role") or "").strip().lower() != "owner":
+        return False
+    from src.api.web_auth_store import role_session_cutoff
+
+    cutoff = role_session_cutoff("owner")
+    return bool(cutoff) and int(payload.get("iat") or 0) <= cutoff
+
+
 def decode_session_jwt(token: str, secret: str) -> Optional[Dict[str, Any]]:
     """Decode/verify a session token; return the payload or None if invalid."""
     try:
         clean_secret = _strong_session_secret(secret)
-        return jwt.decode(token, clean_secret, algorithms=["HS256"])
+        payload = jwt.decode(token, clean_secret, algorithms=["HS256"])
+        return None if session_revoked(payload) else payload
     except Exception:
         logger.error("Exception handled in %s", __name__, exc_info=True)
         return None
