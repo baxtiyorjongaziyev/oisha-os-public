@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from ..chat_manager import store
 from ..crm.privacy_exclusions import is_private_chat, is_private_contact
 from . import direct_events as events
+from . import start_offer
 from .direct_sources import instagram
 from .dm_policy import crm_reply_mode
 
@@ -88,12 +89,23 @@ def _on_trial(db, chat: str) -> bool:
         "SELECT text FROM ig_crm_messages WHERE chat=? AND side=?", (chat, CLIENT)))
 
 
+def _asked_start(db, chat: str) -> bool:
+    return any(start_offer.matches(row["text"]) for row in db.execute(
+        "SELECT text FROM ig_crm_messages WHERE chat=? AND side=?", (chat, CLIENT)))
+
+
 def _wanted(chat: str, side: str, text: str) -> bool:
-    """Sinov holatida boshqa mijozlarning yozishmasi saqlanmaydi: egasi faqat sinov suhbatiga ruxsat bergan."""
+    """Sinov holatida boshqa mijozlarning yozishmasi saqlanmaydi: egasi faqat sinov suhbatiga ruxsat bergan.
+
+    START deb yozganning shu bitta soʻzi va jamoa unga yozgani saqlanadi: usiz javob ikki marta ketishi mumkin."""
     if crm_reply_mode() != "test" or (side == CLIENT and TRIAL.search(text)):
         return True
     with _db() as db:
-        return _on_trial(db, chat)
+        if _on_trial(db, chat):
+            return True
+        if side == TEAM:
+            return _asked_start(db, chat)
+        return start_offer.wanted(text, time.time()) and not _asked_start(db, chat)
 
 
 def record(data: dict) -> None:
@@ -139,7 +151,7 @@ def clean(now: float) -> None:
         if crm_reply_mode() == "test":
             chats = db.execute("SELECT DISTINCT chat FROM ig_crm_messages "
                                "WHERE chat NOT IN (SELECT chat FROM ig_crm_answers)").fetchall()
-            for chat in [row["chat"] for row in chats if not _on_trial(db, row["chat"])]:
+            for chat in [row["chat"] for row in chats if not (_on_trial(db, row["chat"]) or _asked_start(db, row["chat"]))]:
                 db.execute(_FORGET[0], (chat,))
 
 

@@ -17,6 +17,7 @@ from ..crm.privacy_exclusions import is_private_chat, is_private_contact
 from . import crm_deal as deals
 from . import crm_inbox as inbox
 from . import dm_manager as sales
+from . import start_offer
 from .dm_policy import crm_reply_mode as mode
 from .dm_prices import is_russian
 from .lead_qualifier import _to_latin
@@ -106,7 +107,18 @@ def _in_scope(talk: inbox.Talk) -> bool:
     if is_private_chat(talk.chat, talk.name) or is_private_contact(contact_id=talk.contact, lead_id=talk.lead or None):
         return False
     said = [talk.text, *(turn["content"] for turn in talk.history if turn["role"] == "user")]
-    return mode() == "on" or any(map(inbox.TRIAL.search, said))
+    return mode() == "on" or _start(talk) or any(map(inbox.TRIAL.search, said))
+
+
+def _start(talk: inbox.Talk) -> bool:
+    """START deb yozdi va shu javobni hali olmagan."""
+    return start_offer.wanted(talk.text, time.time()) and all(
+        inbox.plain(turn["content"]) != inbox.plain(start_offer.TEXT) for turn in talk.history)
+
+
+def _offer(talk: inbox.Talk) -> Draft:
+    return Draft(start_offer.TEXT, start_offer.TEXT, sales.rebuild_lead(talk.history), talk.history,
+                 False, True, start_offer.INTEREST, False)
 
 
 async def write(text: str, turns: list[dict]) -> Draft | None:
@@ -164,6 +176,8 @@ async def _answer(talk: inbox.Talk, crm, target: tuple[int, int]) -> bool:
     except deals.NoDeal as exc:
         if str(exc) or time.time() - talk.since < _NO_DEAL_WAIT:
             return await _later(talk, str(exc), _NO_DEAL_RETRY)
+        if _start(talk):
+            return await _hold(talk, "START deb yozdi, lekin ochiq bitimi yoʻq. Javobni siz yozing.")
         return await _skip(talk, "no open deal")  # mavjud mijoz: ishini jamoa olib boryapti
     except deals.Person as exc:
         return await _hold(talk, str(exc))
@@ -179,7 +193,7 @@ async def _answer(talk: inbox.Talk, crm, target: tuple[int, int]) -> bool:
         return await _hold(talk, "Yozmaslikni soʻraganga oʻxshaydi, Oisha javob bermadi. Oʻqib koʻring.")
     if await asyncio.to_thread(inbox.too_many, talk.chat, time.time()):  # modeldan oldin: kredit umumiy
         return await _hold(talk, "Juda koʻp yozdi, bot boʻlishi mumkin. Suhbatni koʻring.")
-    draft = await write(talk.text, talk.history)
+    draft = _offer(talk) if _start(talk) else await write(talk.text, talk.history)
     if not draft:
         return await _later(talk, "Oisha javob yoza olmadi. Mijozga siz javob bering.")
     if not draft.ok:
