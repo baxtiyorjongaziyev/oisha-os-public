@@ -23,6 +23,7 @@ from fastapi import Depends, HTTPException
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 
+from src.api.auth_service import session_revoked
 from src.api.crm_navigation import login_redirect
 from src.api.rbac import Principal, Role
 
@@ -225,6 +226,8 @@ def authorize_request_values(
 
     try:
         payload = jwt.decode(token, dedicated_jwt_secret, algorithms=["HS256"])
+        if session_revoked(payload):
+            return None
     except Exception:
         logger.error("Exception handled in %s", __name__, exc_info=True)
         return None

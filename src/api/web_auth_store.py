@@ -8,6 +8,7 @@ Supports:
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -54,7 +55,23 @@ def _conn() -> sqlite3.Connection:
         )
         """
     )
+    conn.execute("CREATE TABLE IF NOT EXISTS session_cutoffs (role TEXT PRIMARY KEY, cutoff INTEGER NOT NULL)")
     return conn
+
+
+def revoke_role_sessions(role: str) -> int:
+    """Reject every session of ``role`` issued up to now, with its unused login approvals."""
+    cutoff = int(time.time())
+    with contextlib.closing(_conn()) as c, c:
+        c.execute("INSERT OR REPLACE INTO session_cutoffs (role, cutoff) VALUES (?, ?)", (role, cutoff))
+        c.execute("DELETE FROM tg_login_states WHERE status = 'approved' AND role = ?", (role,))
+    return cutoff
+
+
+def role_session_cutoff(role: str) -> int:
+    with contextlib.closing(_conn()) as c:
+        row = c.execute("SELECT cutoff FROM session_cutoffs WHERE role = ?", (role,)).fetchone()
+    return int(row["cutoff"]) if row else 0
 
 
 def create_tg_login_state(next_url: str = "/api/marketing/capi/console", ttl: int = 600) -> str:
