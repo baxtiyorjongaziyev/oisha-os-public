@@ -3,6 +3,7 @@ Oisha-OS Main Entry Point.
 Modular entrypoint facade delegating to src.entrypoint.
 """
 import asyncio
+import faulthandler
 import logging
 import sys
 from pathlib import Path
@@ -13,6 +14,9 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 load_dotenv()
+
+# A native crash leaves no Python traceback; print one to the service journal.
+faulthandler.enable()
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)

@@ -10,7 +10,7 @@ from src.services.core.google_oauth import (
 
 try:
     from google.oauth2.service_account import Credentials as ServiceAccountCredentials
-    from googleapiclient.discovery import build
+    from src.services.core.google_client import build
 except ImportError:
     ServiceAccountCredentials = None
     build = None
