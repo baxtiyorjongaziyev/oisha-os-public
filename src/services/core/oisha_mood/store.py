@@ -13,17 +13,22 @@ from typing import Callable, Optional
 GLAD, SAD, WAITING = "xursand", "xafa", "zerikdi"
 BUSY, SLEEP, CALM = "ishda", "uxlayapti", "tinch"
 MOODS = (GLAD, SAD, WAITING, BUSY, SLEEP, CALM)
+PUBLIC_MOODS = frozenset({GLAD, BUSY, SLEEP, CALM})  # xato va kutish ichki ish: mijozga aytilmaydi
 
 DB = Path("data/oisha_mood.db")
 COOLDOWN_SECONDS = 3 * 3600  # bitta chatga ketma-ket GIF tushmasin
 DAILY_LIMIT = 3
+PUBLIC_COOLDOWN_SECONDS, PUBLIC_DAILY_LIMIT = 30, 10  # begona chat ketma-ket soʻrab bezovta qilmasin
 DAY_SECONDS = 24 * 3600
 KEEP_SECONDS = 7 * DAY_SECONDS
+SEEN_SECONDS = 60 * DAY_SECONDS  # bir marta koʻrilgan GIF shuncha vaqt qayta olinmaydi
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS events(mood TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS sent(id INTEGER PRIMARY KEY, chat TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, digest TEXT NOT NULL, file_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS found(id INTEGER PRIMARY KEY, mood TEXT NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS checked(key TEXT PRIMARY KEY, at REAL NOT NULL);
 """
 
 
@@ -55,7 +60,7 @@ class MoodStore:
             ).fetchone()
         return (str(row[0]), max(0.0, now - float(row[1]))) if row else None
 
-    def reserve(self, chat: int) -> Optional[int]:
+    def reserve(self, chat: int, *, cooldown: float = COOLDOWN_SECONDS, limit: int = DAILY_LIMIT) -> Optional[int]:
         """Shu chatga hozir GIF mumkin boʻlsa joy band qiladi (ikki jarayon birga yubormasin)."""
         now, key = self.clock(), str(chat)
         with closing(self._connect()) as db, db:
@@ -63,7 +68,7 @@ class MoodStore:
             count, last = db.execute(
                 "SELECT COUNT(*), MAX(at) FROM sent WHERE chat = ? AND at > ?", (key, now - DAY_SECONDS)
             ).fetchone()
-            if count >= DAILY_LIMIT or (last is not None and now - last < COOLDOWN_SECONDS):
+            if count >= limit or (last is not None and now - last < cooldown):
                 return None
             return db.execute("INSERT INTO sent(chat, at) VALUES(?,?)", (key, now)).lastrowid
 
@@ -85,3 +90,36 @@ class MoodStore:
     def forget_file(self, name: str) -> None:
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM files WHERE name = ?", (name,))
+
+    def start_check(self, key: str, daily_limit: int) -> bool:
+        """Yangi topilgan GIFʼni koʻrishga ruxsat: oldin koʻrilmagan va kunlik chegara tugamagan boʻlsa."""
+        now = self.clock()
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM checked WHERE at < ?", (now - SEEN_SECONDS,))
+            today = db.execute("SELECT COUNT(*) FROM checked WHERE at > ?", (now - DAY_SECONDS,)).fetchone()[0]
+            if today >= daily_limit:
+                return False
+            return db.execute("INSERT OR IGNORE INTO checked VALUES(?,?)", (key, now)).rowcount == 1
+
+    def forget_check(self, key: str) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM checked WHERE key = ?", (key,))
+
+    def add_found(self, mood: str, data: bytes) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("INSERT INTO found(mood, data) VALUES(?,?)", (mood, data))
+
+    def count_found(self, mood: str) -> int:
+        with closing(self._connect()) as db:
+            return int(db.execute("SELECT COUNT(*) FROM found WHERE mood = ?", (mood,)).fetchone()[0])
+
+    def take_found(self, mood: str) -> Optional[bytes]:
+        """Zaxiradan bitta GIF oladi va oʻchiradi: bitta GIF ikki marta yuborilmaydi."""
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT id, data FROM found WHERE mood = ? ORDER BY id LIMIT 1", (mood,)).fetchone()
+            if row is None:
+                return None
+            db.execute("DELETE FROM found WHERE id = ?", (row[0],))
+        return bytes(row[1])

@@ -13,7 +13,9 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 import httpx
 
-from src.services.core.oisha_mood.store import MOODS, MoodStore
+from src.services.core.oisha_mood.store import (
+    MOODS, PUBLIC_COOLDOWN_SECONDS, PUBLIC_DAILY_LIMIT, PUBLIC_MOODS, MoodStore,
+)
 
 logger = logging.getLogger("OishaMood")
 
@@ -33,7 +35,7 @@ def enabled() -> bool:
 
 
 def allowed_chats() -> frozenset[int]:
-    """Faqat egasi, ichki guruhlar va faol xodimlar. Mijoz chati bu roʻyxatga tushmaydi."""
+    """Egasi, ichki guruhlar va faol xodimlar. Oʻzicha ketadigan GIF faqat shularga boradi."""
     from src.services.core.jamoa_ritm.config import load_config
     from src.services.core.team_pulse import internal_group_ids
     from src.services.core.telegram_mcp.policy import team_chats
@@ -66,7 +68,15 @@ async def _bot_api(payload: Dict[str, Any], media: Optional[bytes]) -> Dict[str,
 
 
 async def _deliver(mood: str, payload: Dict[str, Any], store: MoodStore, api: Api) -> bool:
-    """Avval keshdagi file_id, Telegram uni rad etsa faylning oʻzi. False — hech narsa ketmadi."""
+    """Avval Telegramdan topilgan GIF, boʻlmasa chizilgani (file_id, keyin fayl). False — hech narsa ketmadi."""
+    from src.services.core.oisha_mood.finder import enabled as search_enabled
+
+    found = await asyncio.to_thread(store.take_found, mood) if search_enabled() else None
+    if found:
+        data = await api(payload, found)
+        if data.get("ok"):
+            return True
+        logger.warning("[MOOD] Topilgan GIF qabul qilinmadi: %s", data.get("description"))
     media = await asyncio.to_thread((GIF_DIR / f"{mood}.mp4").read_bytes)
     digest = hashlib.sha256(media).hexdigest()
     cached = await asyncio.to_thread(store.file_id, mood, digest)
@@ -85,6 +95,24 @@ async def _deliver(mood: str, payload: Dict[str, Any], store: MoodStore, api: Ap
     return True
 
 
+async def _reserve(store: MoodStore, chat: int, mood: str, asked: bool) -> tuple[bool, Optional[int]]:
+    """(yuborish mumkinmi, band qilingan joy). Begona chatga faqat soʻralganda va ichki ishsiz holat ketadi."""
+    if chat not in await asyncio.to_thread(allowed_chats):
+        if not asked or mood not in PUBLIC_MOODS:
+            return False, None
+        slot = await asyncio.to_thread(
+            store.reserve, chat, cooldown=PUBLIC_COOLDOWN_SECONDS, limit=PUBLIC_DAILY_LIMIT)
+        return slot is not None, slot
+    if asked:
+        return True, None
+    from src.time_utils import is_quiet_hours
+
+    if is_quiet_hours():
+        return False, None
+    slot = await asyncio.to_thread(store.reserve, chat)
+    return slot is not None, slot
+
+
 async def send_with_mood(
     mood: str,
     chat_id: Any,
@@ -95,13 +123,14 @@ async def send_with_mood(
     thread_id: Optional[int] = None,
     event: bool = True,
     asked: bool = False,
+    business_connection_id: str = "",
     store: Optional[MoodStore] = None,
     api: Optional[Api] = None,
 ) -> bool:
     """``text`` ni GIF izohi qilib yuboradi. False — GIF ketmadi, chaqiruvchi matnni odatdagidek yuborsin.
 
     ``event`` — holat tarixga yoziladi (GIF ketmasa ham). ``asked`` — odam oʻzi soʻradi:
-    chastota va tun chegarasi qoʻllanmaydi. Yetgan-yetmagani nomaʼlum boʻlsa
+    tun chegarasi qoʻllanmaydi, begona (mijoz) chatga ham ketadi. Yetgan-yetmagani nomaʼlum boʻlsa
     ``MoodDeliveryUnknown`` chiqadi (oddiy sendMessage taymauti kabi).
     """
     if mood not in MOODS or not enabled():
@@ -112,21 +141,18 @@ async def send_with_mood(
         if event:
             await asyncio.to_thread(store.record, mood)
         chat = int(chat_id)
-        if chat not in await asyncio.to_thread(allowed_chats) or not fits_caption(text):
+        if not fits_caption(text):
             return False
-        if not asked:
-            from src.time_utils import is_quiet_hours
-
-            if is_quiet_hours():
-                return False
-            slot = await asyncio.to_thread(store.reserve, chat)
-            if slot is None:
-                return False
+        allowed, slot = await _reserve(store, chat, mood, asked)
+        if not allowed:
+            return False
         payload: Dict[str, Any] = {"chat_id": chat, "caption": text}
         if parse_mode:
             payload["parse_mode"] = parse_mode
         if thread_id:
             payload["message_thread_id"] = int(thread_id)
+        if business_connection_id:
+            payload["business_connection_id"] = business_connection_id
         if reply_to:
             payload["reply_parameters"] = {"message_id": int(reply_to), "allow_sending_without_reply": True}
         delivered = await _deliver(mood, payload, store, api or _bot_api)

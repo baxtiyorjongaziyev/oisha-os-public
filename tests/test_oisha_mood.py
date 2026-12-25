@@ -60,12 +60,28 @@ def test_text_travels_as_caption_and_file_is_uploaded_once(mood):
     assert api.calls[1][1] is None and api.calls[1][0]["animation"] == "F1"
 
 
-def test_client_chat_never_gets_a_gif(mood):
+def test_client_gets_a_gif_only_when_asked_and_never_internal_moods(mood):
     api = Api()
-    assert not send(mood, api, chat=CLIENT)
-    assert not send(mood, api, chat=CLIENT, asked=True)
-    assert not send(mood, api, chat="@mijoz")
+    assert not any(send(mood, api, name=name, chat=CLIENT) for name in MOODS)
+    assert not send(mood, api, name=SAD, chat=CLIENT, asked=True)
+    assert not send(mood, api, name=WAITING, chat=CLIENT, asked=True)
+    assert not send(mood, api, chat="@mijoz", asked=True)
     assert api.calls == []
+    assert send(mood, api, name=SLEEP, chat=CLIENT, asked=True)
+    assert not send(mood, api, name=SLEEP, chat=CLIENT, asked=True)  # ketma-ket soʻrasa matn ketadi
+    mood.clock.now += 31
+    assert send(mood, api, name=SLEEP, chat=CLIENT, asked=True)
+
+
+def test_client_is_not_told_about_internal_trouble(mood, monkeypatch):
+    monkeypatch.setattr("src.time_utils.is_quiet_hours", real_quiet_hours)
+    day = datetime(2030, 1, 7, 11)
+    for name in (SAD, WAITING):
+        mood.store.record(name)
+        shown, text = current_mood(mood.store, day, public=True)
+        assert shown == BUSY and "xato" not in text
+    mood.store.record(GLAD)
+    assert current_mood(mood.store, day, public=True)[0] == GLAD
 
 
 def test_one_gif_per_three_hours_and_three_per_day(mood):
@@ -126,6 +142,9 @@ def test_current_mood_follows_last_event_then_the_clock(mood, monkeypatch):
 
 @pytest.mark.parametrize("text,expected", [
     ("/kayfiyat", True), ("/kayfiyat@jonairobot", True), ("Oisha, kayfiyating qanday?", True),
+    ("Oyisha, bugun kayfiyating qanday?", True), ("@jonairobot kayfiyating qalay?", True),
+    ("Ойша, кайфиятинг қандай?", True), ("Оиша, как настроение?", True), ("Kayfiyating qanday, Oisha?", True),
+    ("Aisha, kayfiyating qanday?", False), ("/kayfiyat@boshqabot", False),
     ("Oisha kayfiyatingiz qalay", True), ("holating qanday", True),
     ("Mijozning kayfiyati qanday?", False), ("Loyiha holati qanday?", False), ("Oisha, sotuv qanday?", False), ("", False),
 ])
@@ -138,12 +157,24 @@ def _message(text, chat=1, kind="private"):
                            from_user=SimpleNamespace(id=1, is_bot=False), message_thread_id=None)
 
 
-def test_question_only_from_team_and_named_in_groups(monkeypatch):
-    monkeypatch.setattr(handler, "allowed_chats", lambda: frozenset({1, TEAM}))
-    ask = lambda *a: asyncio.run(handler.is_mood_question(_message(*a)))  # noqa: E731
-    assert ask("kayfiyating qanday?") and ask("Oisha, kayfiyating qanday?", TEAM, "supergroup")
-    assert not ask("kayfiyating qanday?", TEAM, "supergroup")
-    assert not ask("/kayfiyat", CLIENT)
+def test_anyone_may_ask_but_groups_need_the_name():
+    ask = lambda message: asyncio.run(handler.is_mood_question(message))  # noqa: E731
+    assert ask(_message("kayfiyating qanday?", CLIENT)) and ask(_message("/kayfiyat", CLIENT))
+    group = _message("kayfiyating qanday?", -555, "supergroup")
+    assert not ask(group) and ask(_message("Oisha, kayfiyating qanday?", -555, "supergroup"))
+    group.reply_to_message = SimpleNamespace(from_user=SimpleNamespace(username="jonairobot"))
+    assert ask(group)
+
+
+def test_stranger_and_team_get_different_words(monkeypatch, mood):
+    gif = AsyncMock(return_value=True)
+    monkeypatch.setattr(handler, "MoodStore", lambda: mood.store)
+    monkeypatch.setattr(handler, "allowed_chats", lambda: frozenset({1}))
+    monkeypatch.setattr(handler, "send_with_mood", gif)
+    mood.store.record(SAD)
+    for chat in (1, CLIENT):
+        asyncio.run(handler.answer_mood(_message("/kayfiyat", chat)))
+    assert gif.await_args_list[0].args[0] == SAD and gif.await_args_list[1].args[0] != SAD
 
 
 def test_answer_falls_back_to_text(monkeypatch, mood):
