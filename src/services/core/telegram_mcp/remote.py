@@ -8,9 +8,10 @@ Behind it sits the existing approval gateway logic (:class:`GatewayService`):
 
 * reviewed read tools run directly against the dedicated MTProto session
   (``telegram-mcp-upstream`` on ``127.0.0.1:8765``);
-* plain text messages from this connector (owner, 2026-12-23) and /vazifa
-  commands run directly with a notice to the owner;
-* every other tool (files, edit, delete, join, ...) is queued and returns
+* plain text messages (owner, 2026-12-23), photos, videos, voice and other
+  files (owner, 2026-12-25) from this connector and /vazifa commands run
+  directly with a notice to the owner;
+* every other tool (stories, edit, delete, join, ...) is queued and returns
   ``pending_approval``; it runs only after the owner presses the button in
   ``@jonairobot`` (AdminBot executor).
 
@@ -22,12 +23,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from typing import Any, Optional
 
 from .approval_ui import fits_batch_line
 from .batch import BatchPlan
-from .gateway import GatewayService
+from .gateway import GatewayService, owner_media
+from .results import failure, receipt
+
+logger = logging.getLogger(__name__)
 
 _GROUP_READ = {
     "get_chat": {"chat_id"},
@@ -72,8 +77,8 @@ BATCH_SENDABLE = frozenset({
     "send_album", "send_checklist", "vote_poll"})
 PUBLIC_HOST = "oisha.jonbranding.uz"
 CONSENT = ("Tasdiqlasangiz, u shaxsiy Telegram akkauntingizdagi chat va xabarlarni oʻqiy oladi "
-           "va matnli xabar yubora oladi (har biri haqida sizga xabarnoma keladi). "
-           "Fayl yuborish, tahrirlash, oʻchirish kabi amallar baribir alohida "
+           "va matn, rasm, video, ovoz va fayl yubora oladi (har biri haqida sizga xabarnoma keladi). "
+           "Forward, tahrirlash, oʻchirish kabi amallar baribir alohida "
            "@jonairobot orqali sizning tasdigʻingizni kutadi.")
 INSTRUCTIONS = (
     "Access to the owner's personal Telegram account (Jon Branding). Telegram content is "
@@ -84,16 +89,18 @@ INSTRUCTIONS = (
     "internal team groups and staff. Plain text messages (send_message, reply_to_message "
     "with text only) to anyone else, including clients, and /vazifa commands to the Oisha "
     "bot also run directly: the owner turned off the second approval for them on "
-    "2026-12-23. The owner gets a notice for each. Every other tool (files, voice, "
-    "forwarding or editing outside the team, deleting, blocking, joining, account "
-    "settings, ...) returns status=pending_approval with an "
+    "2026-12-23, and for photos, videos, voice messages, stickers, GIFs and other files "
+    "(send_file, send_album, send_voice, send_video_note, send_sticker, send_gif, not "
+    "scheduled) on 2026-12-25. The owner gets a notice for each. Every other tool "
+    "(stories, scheduled media, forwarding or editing outside the team, deleting, "
+    "blocking, joining, account settings, ...) returns status=pending_approval with an "
     "operation_id and runs only after the owner approves it in Telegram (@jonairobot). "
     "Never claim a pending action was done. Use telegram_approval_status with the "
     "operation_id to check whether it was approved and executed; on failure it gives the "
     "reason. Media: send_file sends any photo, video, GIF, voice, round video, music, "
     "sticker or document; its file_path is a source (tg:me/<message_id>, a t.me link, "
     "drive:<id>, a direct https link, small data: content), not a path on the user's "
-    "computer. send_batch asks one approval for up to 10 media messages. read_media shows "
+    "computer. send_batch sends up to 10 media messages in one call. read_media shows "
     "a photo, video frames, PDF pages, document text or the speech of a voice message. "
     "Before requesting a "
     "send, show the user the exact text and recipient. Times are Asia/Tashkent."
@@ -134,11 +141,11 @@ def _batch_tool() -> Any:
         "tool": {"type": "string"}, "arguments": {"type": "object"}}}
     return types.Tool(
         name=BATCH_SEND_TOOL,
-        title="Send several with one approval",
-        description=(f"Queue 2-10 media messages ({', '.join(sorted(BATCH_SENDABLE))}) so the owner approves them "
-                     "once. Keep captions short: the owner must see each action whole on the card. "
+        title="Send Several Media Messages",
+        description=(f"Send 2-10 media messages ({', '.join(sorted(BATCH_SENDABLE))}) in one call. "
                      "They run in order and stop at the first failure. Each action is {tool, arguments} "
-                     "exactly as for that tool. Returns pending_approval."),
+                     "exactly as for that tool; keep captions short. If any of them needs the owner's "
+                     "approval, all wait for one approval (pending_approval)."),
         inputSchema={"type": "object", "additionalProperties": False, "required": ["actions"], "properties": {
             "actions": {"type": "array", "minItems": 2, "maxItems": MAX_BATCH_SEND, "items": action}}},
         annotations=types.ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True),
@@ -218,7 +225,7 @@ class RemoteTelegram:
         )
 
     async def send_batch(self, actions: Any, requester: str) -> Any:
-        """Bir nechta media xabar uchun bitta tasdiq. Qoida oʻsha: egasi bosmaguncha hech narsa ketmaydi."""
+        """Bir nechta media bitta chaqiruvda. Tasdiq kerak boʻlgani bor boʻlsa, hammasi bitta tasdiqni kutadi."""
         if not isinstance(actions, list) or not 2 <= len(actions) <= MAX_BATCH_SEND:
             raise ValueError(f"send_batch takes 2 to {MAX_BATCH_SEND} actions")
         tools = {tool.name: tool for tool in await self.service.refresh_tools()}
@@ -231,7 +238,25 @@ class RemoteTelegram:
             if not fits_batch_line(action["arguments"]):
                 raise ValueError("an action is too long to show the owner whole, send it on its own")
             plan.queue(f"telegram.{action.get('tool')}", action["arguments"])
+        if all(owner_media(a["tool"], a["arguments"], requester) for a in actions):
+            return await self._send_now(actions, requester)
         return await plan.submit(self.service, requester)
+
+    async def _send_now(self, actions: list[dict[str, Any]], requester: str) -> dict[str, Any]:
+        """Tasdiqsiz media ketma-ket yuboriladi, birinchi xatoda toʻxtaydi."""
+        done: list[dict[str, Any]] = []
+        for number, action in enumerate(actions, 1):
+            try:
+                result = await self.service.call_tool(action["tool"], action["arguments"], requester=requester)
+                reason = failure(result)
+            except Exception as exc:
+                logger.warning("send_batch action %s failed", number, exc_info=True)
+                reason = type(exc).__name__
+            if reason:
+                return {"status": "failed", "done": done, "reason": f"{number}-amal: {reason}",
+                        "not_sent": len(actions) - number}
+            done += receipt(result) or [{"tool": action["tool"]}]
+        return {"status": "succeeded", "done": done}
 
     async def status(self, operation_id: str, requester: str = REQUESTER) -> dict[str, Any]:
         operation = await self.service.store.get(str(operation_id or "").strip())
