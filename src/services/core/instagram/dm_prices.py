@@ -50,7 +50,7 @@ AMOUNT_RE = re.compile(
 _SEPARATOR = re.compile(r"[,;:]\s")
 _TOGETHER = re.compile(r"birga|jami|hammasi|ikkala|ikkov|uchala|uchov|umumiy|вместе|итого|всего|\bоба\b|общ", re.IGNORECASE)
 _APART = re.compile(r"alohida|отдельно|yoki|или", re.IGNORECASE)
-_QUESTION = re.compile(r"(?<![^.,!?;:\n])[^.,!?;:\n]*\?")  # faqat boʻlak boshidan: uzun matnda ham tez
+_CLAUSE = re.compile(r"[^.,!?;:\n]+\??|\?")  # «?» bilan tugagani savol
 _PARTS = re.compile(
     r"boshida|avval|yarmi|yarim|ikkiga|bo.?lib|qolgan|tasdiqla|boshlash|boshlanish|в начале|сначала|половин|част|остал|после|"
     r"для начала|для старта|чтобы начать", re.IGNORECASE)
@@ -264,12 +264,16 @@ def split_tag(reply: str) -> tuple[str, str]:
     return _LEAD_DATA_RE.sub("", reply or "").strip(), f"\n{tag.group(0)}" if tag else ""
 
 
+def _without_question(clause: re.Match) -> str:
+    return " " if clause[0].endswith("?") and not AMOUNT_RE.search(clause[0]) else clause[0]
+
+
 def drop_price_figures(reply: str, user_text: str = "") -> str:
     """Roʻyxatda yoʻq yoki dollardagi narx bor gaplarni olib tashlaydi, oʻrniga umumiy javob yozadi."""
     body, tag = split_tag(reply)
     body, user_text = _CURRENCY.sub("usd", body), user_text[-3000:]  # suhbat har gapda qayta oʻqiladi, uzuni hisobni choʻzadi
     # «Logongiz bormi?» degan savol boshqa xizmat narxini oʻzgartirmaydi
-    context = user_text + " " + _QUESTION.sub(lambda found: found[0] if AMOUNT_RE.search(found[0]) else " ", body)
+    context = user_text + " " + _CLAUSE.sub(_without_question, body)
     kept = [sentence for sentence in SENTENCE_RE.findall(body) if not off_list(sentence, context, user_text)]
     if len(kept) == len(SENTENCE_RE.findall(body)):
         return reply
