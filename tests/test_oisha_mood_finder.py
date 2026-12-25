@@ -90,8 +90,9 @@ def _send(store, api):
     return asyncio.run(sender.send_with_mood(GLAD, 1, "Tayyor", asked=True, store=store, api=api))
 
 
-def test_found_gif_goes_first_once_then_the_drawn_one(store, monkeypatch):
+def test_avatar_goes_unless_search_is_switched_on(store, monkeypatch):
     monkeypatch.setenv("OISHA_MOOD_GIF", "1")
+    monkeypatch.setenv("OISHA_MOOD_SEARCH", "1")
     monkeypatch.setattr(sender, "allowed_chats", lambda: frozenset({1}))
     store.add_found(GLAD, MP4)
     sent = []
@@ -100,15 +101,16 @@ def test_found_gif_goes_first_once_then_the_drawn_one(store, monkeypatch):
         sent.append(media)
         return {"ok": True, "result": {}}
 
-    drawn = (sender.GIF_DIR / f"{GLAD}.mp4").read_bytes()
-    assert _send(store, api) and _send(store, api) and sent == [MP4, drawn]
+    avatar = (sender.GIF_DIR / f"{GLAD}.mp4").read_bytes()
+    assert _send(store, api) and _send(store, api) and sent == [MP4, avatar]
     store.add_found(GLAD, MP4)
-    monkeypatch.setenv("OISHA_MOOD_SEARCH", "0")
-    assert _send(store, api) and sent[-1] == drawn
+    monkeypatch.delenv("OISHA_MOOD_SEARCH")
+    assert _send(store, api) and sent[-1] == avatar
 
 
-def test_refused_found_gif_falls_back_to_the_drawn_one(store, monkeypatch):
+def test_refused_found_gif_falls_back_to_the_avatar(store, monkeypatch):
     monkeypatch.setenv("OISHA_MOOD_GIF", "1")
+    monkeypatch.setenv("OISHA_MOOD_SEARCH", "1")
     monkeypatch.setattr(sender, "allowed_chats", lambda: frozenset({1}))
     store.add_found(GLAD, MP4)
     replies, sent = [{"ok": False, "description": "bad"}, {"ok": True, "result": {}}], []

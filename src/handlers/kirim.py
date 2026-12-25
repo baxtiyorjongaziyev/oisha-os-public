@@ -6,6 +6,7 @@ import re
 from typing import Any, Dict
 
 from src.context import app_ctx
+from src.services.core.oisha_mood import GLAD, send_with_mood
 from src.settings import settings
 from src.handlers.sales_payment_congrats import parse_payment_card
 from src.handlers.income_workflow import (
@@ -121,7 +122,10 @@ def _is_kirim_topic_message(message: Any) -> bool:
 
 
 async def _send_kirim_celebration(event, celebration: str) -> None:
-    """Prefer the bot head, then use the listening userbot when group access is absent."""
+    """Oishaning GIFʼi bilan; ketmasa bot matni, guruhga kira olmasa userbot javobi."""
+    if await send_with_mood(GLAD, settings.TEAM_GROUP_ID, celebration.replace("**", ""), parse_mode=None,
+                            reply_to=event.id, thread_id=settings.TOPIC_KIRIM_ID, sale=True):
+        return
     if app_ctx.bot_client:
         try:
             await app_ctx.bot_client.send_message(

@@ -12,6 +12,7 @@ from src.handlers import oisha_mood as handler
 from src.services.core.oisha_mood import (
     BUSY, CALM, GLAD, MOODS, SAD, SLEEP, WAITING, MoodStore, current_mood, sender, wants_mood,
 )
+from src.services.core.oisha_mood.store import SALE_GIFS
 from src.services.core.telegram_mcp.approval_ui import TelegramApprovalNotifier
 from src.time_utils import is_quiet_hours as real_quiet_hours
 
@@ -45,7 +46,7 @@ def send(mood, api, name=GLAD, chat=1, text="<b>Tayyor</b>", **kw):
 
 
 def test_every_mood_has_a_small_mp4():
-    for name in MOODS:
+    for name in {*MOODS, *SALE_GIFS}:
         data = (sender.GIF_DIR / f"{name}.mp4").read_bytes()
         assert data[4:8] == b"ftyp" and len(data) < 300_000
 
@@ -91,6 +92,16 @@ def test_one_gif_per_three_hours_and_three_per_day(mood):
         mood.clock.now += 1.5 * 3600
     assert sent == [True, False, True, False, True, False, False, False, False]
     assert send(mood, api, asked=True)  # odam oʻzi soʻrasa chegara yoʻq
+
+
+def test_every_sale_gets_a_different_gif_but_never_outside_the_team(mood, monkeypatch):
+    api = Api(*({"ok": True, "result": {}} for _ in range(3)))
+    assert all(send(mood, api, chat=TEAM, sale=True) for _ in range(3))
+    assert {media for _, media in api.calls} == {(sender.GIF_DIR / f"{n}.mp4").read_bytes() for n in SALE_GIFS}
+    assert send(mood, api, chat=TEAM)  # sotuv tabrigi oddiy holat GIFʼining navbatini olmaydi
+    assert not send(mood, api, chat=CLIENT, sale=True)
+    monkeypatch.setattr("src.time_utils.is_quiet_hours", lambda *a, **k: True)
+    assert not send(mood, api, chat=TEAM, sale=True)
 
 
 def test_quiet_hours_and_switch(mood, monkeypatch):
