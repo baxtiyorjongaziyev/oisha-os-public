@@ -606,7 +606,7 @@ def test_api(meta, monkeypatch):
     app = FastAPI()
     app.include_router(instagram_rules.router)
     assert TestClient(app).get("/api/chat/instagram-rules").status_code in (401, 403)
-    for route in app.routes:
+    for route in instagram_rules.router.routes:
         for need in getattr(getattr(route, "dependant", None), "dependencies", []):
             app.dependency_overrides[need.call] = lambda: None
     web = TestClient(app)
