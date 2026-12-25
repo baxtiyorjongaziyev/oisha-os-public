@@ -4,8 +4,8 @@
 
 **Autonomous AI Operating System & Business Intelligence Platform for Modern Agencies**
 
-[![CI Build](https://img.shields.io/github/actions/workflow/status/baxtiyorjongaziyev/oisha-os/test.yml?branch=main&label=CI%20Build&logo=github&style=for-the-badge)](https://github.com/baxtiyorjongaziyev/oisha-os/actions/workflows/test.yml)
-[![CodeQL Security](https://img.shields.io/github/actions/workflow/status/baxtiyorjongaziyev/oisha-os/codeql.yml?branch=main&label=CodeQL%20Security&logo=github&style=for-the-badge)](https://github.com/baxtiyorjongaziyev/oisha-os/actions/workflows/codeql.yml)
+[![CI Build](https://img.shields.io/github/actions/workflow/status/baxtiyorjongaziyev/oisha-os-public/test.yml?branch=main&label=CI%20Build&logo=github&style=for-the-badge)](https://github.com/baxtiyorjongaziyev/oisha-os-public/actions/workflows/test.yml)
+[![CodeQL Security](https://img.shields.io/github/actions/workflow/status/baxtiyorjongaziyev/oisha-os-public/codeql.yml?branch=main&label=CodeQL%20Security&logo=github&style=for-the-badge)](https://github.com/baxtiyorjongaziyev/oisha-os-public/actions/workflows/codeql.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB.svg?logo=python&logoColor=white&style=for-the-badge)](https://www.python.org/)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js&style=for-the-badge)](https://nextjs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi&logoColor=white&style=for-the-badge)](https://fastapi.tiangolo.com/)
@@ -133,8 +133,8 @@ oisha-os/
 
 ```bash
 # Clone the repository
-git clone https://github.com/baxtiyorjongaziyev/oisha-os.git
-cd oisha-os
+git clone https://github.com/baxtiyorjongaziyev/oisha-os-public.git
+cd oisha-os-public
 
 # Copy environment template
 cp .env.example .env

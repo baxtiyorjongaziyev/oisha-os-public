@@ -241,3 +241,6 @@ data/**/*.jsonl
 data/**/*.lock
 data/**/*.fingerprint
 data/**/*.bak-*
+
+# Mahalliy ishga tushirish loglari
+*.err
