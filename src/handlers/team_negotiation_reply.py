@@ -34,7 +34,8 @@ async def try_handle_reply(message: Any, negotiator: Any, group_id: Optional[int
         to_bot = bool(reply_user is not None and own_id is not None and getattr(reply_user, "id", None) == own_id)
         from src.services.core.team_negotiation.autonomous import enabled
         if enabled():
-            parts = (getattr(reply, "text", "") or "").split()
+            # Eslatma GIF bilan ketgan boʻlsa matn caption ichida turadi.
+            parts = (getattr(reply, "text", None) or getattr(reply, "caption", None) or "").split()
             if not to_bot or not parts:
                 return False
             return await negotiator.handle_reply(int(user.id), text, reference=parts[0]) is not None

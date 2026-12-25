@@ -52,7 +52,13 @@ def get_negotiator(bot: Any, *, db: Any = None, group_id: Optional[int] = None,
     async def to_owner(text: str) -> None:
         await bot.send_message(int(owner_id or group_id), text, disable_web_page_preview=True)
 
-    _NEGOTIATOR = DeadlineNegotiator(db, to_group, to_owner)
+    async def to_group_waiting(text: str) -> None:
+        from src.services.core.oisha_mood import WAITING, send_with_mood
+
+        if not await send_with_mood(WAITING, int(group_id), text, parse_mode=None):
+            await to_group(text)
+
+    _NEGOTIATOR = DeadlineNegotiator(db, to_group, to_owner, wait_fn=to_group_waiting)
     return _NEGOTIATOR
 
 

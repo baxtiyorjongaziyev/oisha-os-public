@@ -14,6 +14,7 @@ from typing import Any, Dict, Optional
 
 from src.services.core.crm.staff_address import address_name_of
 from src.services.core.crm.team_roster import find_staff
+from src.services.core.oisha_mood import GLAD, send_with_mood
 from src.services.core.telegram.ai_features.bot_api_client import TelegramBotAPI10Client
 from src.settings import settings
 from src.time_utils import is_quiet_hours
@@ -76,8 +77,12 @@ async def _send(name: str, request: Dict[str, Any], chat_id: int, message_id: in
     if not token:
         logger.warning("[PAYMENT_CONGRATS] %s: bot kaliti yoʻq, oʻtkazib yuborildi", name)
         return
+    text = _message(name, request)
+    if name == "oisha" and await send_with_mood(GLAD, chat_id, text, reply_to=message_id, thread_id=thread_id):
+        logger.info("[PAYMENT_CONGRATS] oisha sent with GIF msg=%s", message_id)
+        return
     await TelegramBotAPI10Client(token).call("sendMessage", {
-        "chat_id": chat_id, "text": _message(name, request), "parse_mode": "HTML",
+        "chat_id": chat_id, "text": text, "parse_mode": "HTML",
         "message_thread_id": thread_id, "link_preview_options": {"is_disabled": True},
         "reply_parameters": {"message_id": message_id, "allow_sending_without_reply": True},
     })
