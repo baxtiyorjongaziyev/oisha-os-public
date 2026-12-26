@@ -18,21 +18,33 @@ import requests
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from src.api.crm_lead_create import _amocrm
 from src.api.rbac import Permission, Principal, Role, require_any_permission
-from src.api.routes.simple_crm import (
-    _BOARD_STAGES,
-    _MAX_STAGE_PAGES,
-    STATUS_LOST,
-    _amocrm,
-)
 from src.services.core.airtable_config import airtable_records_page, airtable_request_headers
 from src.services.core.crm import seller_panel as panel
-from src.services.core.crm.amocrm_pipeline_config import SALES_PIPELINE_ID, STATUS_WON
+from src.services.core.crm.amocrm_pipeline_config import (
+    SALES_CLOSING_STATUS_ID,
+    SALES_CONTACT_STATUS_ID,
+    SALES_MEETING_STATUS_ID,
+    SALES_NEW_STATUS_ID,
+    SALES_PIPELINE_ID,
+    SALES_QUALIFICATION_STATUS_ID,
+    STATUS_WON,
+)
 from src.services.core.crm.seller_field import SELLER_FIELD_ID, lead_seller_enum, seller_enum
 
 router = APIRouter(tags=["seller-panel"])
 logger = logging.getLogger(__name__)
 
+STATUS_LOST = 143
+_MAX_STAGE_PAGES = 4  # 250 leads a page
+_BOARD_STAGES = [
+    {"title": "Yangi", "status_id": SALES_NEW_STATUS_ID},
+    {"title": "Gaplashdik", "status_id": SALES_CONTACT_STATUS_ID},
+    {"title": "Qiziqdi", "status_id": SALES_QUALIFICATION_STATUS_ID},
+    {"title": "Uchrashuv", "status_id": SALES_MEETING_STATUS_ID},
+    {"title": "Kelishyapmiz", "status_id": SALES_CLOSING_STATUS_ID},
+]
 _FULL_ACCESS = {Role.OWNER, Role.ADMIN}
 _MONTH = re.compile(r"^20\d\d-(0[1-9]|1[0-2])$")
 

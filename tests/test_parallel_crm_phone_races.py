@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.api import crm_phone_check
-from src.api.routes import simple_crm
+from src.api import crm_lead_create
 from src.services.core.crm.parallel import duplicates
 from src.services.core.crm.seller_field import seller_field_payload
 from src.services.core.leads import meta_replay
@@ -40,7 +40,7 @@ def _remap(monkeypatch):
 
 
 def _lead(seller):
-    return {"id": 99, "pipeline_id": simple_crm.SALES_PIPELINE_ID,
+    return {"id": 99, "pipeline_id": crm_lead_create.SALES_PIPELINE_ID,
             "custom_fields_values": seller_field_payload(seller)}
 
 

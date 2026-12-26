@@ -175,7 +175,6 @@ from src.api.routes.product_suite import router as product_router
 from src.api.routes.sales_quality import router as sales_quality_router
 from src.api.routes.seller_panel import router as seller_panel_router
 from src.services.sales_quality.console_routes import router as sales_quality_console_router
-from src.api.routes.simple_crm import router as simple_crm_router
 from src.api.routes.system_dashboard import router as system_router
 from src.api.routes.telegram_mcp import router as telegram_mcp_router
 from src.api.routes.telegram_routes import router as telegram_router
@@ -204,7 +203,6 @@ app.include_router(product_router)
 app.include_router(business_commands_router)
 app.include_router(crm_dashboard_router)
 app.include_router(parallel_crm_router)
-app.include_router(simple_crm_router)
 app.include_router(seller_panel_router)
 app.include_router(chat_manager_router)
 app.include_router(instagram_flows_router)

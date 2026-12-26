@@ -25,7 +25,6 @@ EXEMPT = {
     "/docs/oauth2-redirect",
     "/redoc",
     # HTML qobiqlar: maʼlumot alohida, ruxsatli yoʻllardan keladi
-    "/api/simple-crm/",
     "/api/chat/",
     "/api/chat/analitika",
     "/api/chat/zayavkalar",
