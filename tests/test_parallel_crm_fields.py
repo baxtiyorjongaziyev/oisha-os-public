@@ -48,7 +48,7 @@ def test_mirror_keeps_fields_and_api_returns_them(monkeypatch):
 
     from src.api import security
     from src.api.rbac import Principal, Role
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
 
     store = Store(SQLitePool())
     asyncio.run(store.init())

@@ -3,7 +3,13 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from src.api import security
-from src.api.rbac import Permission, Principal, Role, has_permission, require_permissions
+from src.api.rbac import (
+    Permission,
+    Principal,
+    Role,
+    has_permission,
+    require_permissions,
+)
 from src.services.core.crm.parallel import delivery_links, runtime
 
 router = APIRouter()

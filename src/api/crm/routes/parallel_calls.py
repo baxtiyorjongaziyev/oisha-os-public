@@ -79,7 +79,7 @@ def _same_call(note):
 @router.get("/leads/{lead_id}/calls")
 async def contact_calls(lead_id: EntityId, principal: Principal = call_access):
     """Latest calls kept on the deal's contacts, without the ones the deal already shows."""
-    from src.api.routes.parallel_crm import public_note
+    from src.api.crm.routes.parallel_crm import public_note
 
     async def read(remote, contacts):
         rows = []

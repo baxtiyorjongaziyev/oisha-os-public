@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Path, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from src.api.crm_navigation import same_origin
+from src.api.crm.navigation import same_origin
 from src.api.rbac import Permission, Principal, has_permission, require_permissions
 from src.services.core.crm.parallel import runtime, unsorted, write_scope
 from src.services.core.crm.parallel.journal import public_operation

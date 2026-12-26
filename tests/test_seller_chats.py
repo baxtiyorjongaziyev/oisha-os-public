@@ -284,7 +284,7 @@ def test_advice_is_shown_only_on_request_and_asked_once(world, monkeypatch):
     first = world.client.post(url, headers=HEAD).json()
     assert first == {"analysis": "xohlaydi", "step": "savol bering", "reply": "Loyihangiz haqida aytib bering"}
     assert world.client.post(url, headers=HEAD).json() == first and len(asked) == 1
-    from src.api.routes import parallel_seller_chats
+    from src.api.crm.routes import parallel_seller_chats
     parallel_seller_chats._advice.clear()
 
 
@@ -342,7 +342,7 @@ def test_card_tools():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(chats.__file__).resolve().parents[4] / "api" / "templates"
+    templates = Path(chats.__file__).resolve().parents[4] / "api" / "crm" / "templates"
     result = subprocess.run([node, "-e", SCRIPT], cwd=templates, capture_output=True, text=True,
                             encoding="utf-8", timeout=60)
     assert result.returncode == 0, result.stderr

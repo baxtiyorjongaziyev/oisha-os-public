@@ -97,7 +97,7 @@ def test_console_boots_and_recovers_without_reloading():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     subprocess.run([node, "-"], input=SCRIPT, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
@@ -105,7 +105,7 @@ def test_read_block_does_not_offer_an_unchecked_duplicate_override():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     script = SETUP + r"""
 context.fetch=async path=>{
     requests++;
@@ -130,7 +130,7 @@ def test_console_requires_deliberate_choice_for_visible_website_request():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     script = SETUP + BOOT + r"""
 setImmediate(async()=>{
     const baseline = context.fetch, sent = [], notice = "Synthetic website request";
@@ -235,7 +235,7 @@ def test_dragging_a_card_sends_one_checked_stage_edit():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     subprocess.run([node, "-"], input=DRAG, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
@@ -335,7 +335,7 @@ def test_touch_move_follows_the_same_rules_as_the_mouse():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     subprocess.run([node, "-"], input=TOUCH, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
@@ -343,7 +343,7 @@ def test_visual_board_metrics_match_only_filtered_visible_leads():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     script = SETUP + BOOT + r"""
 setImmediate(()=>{
     vm.runInContext(`

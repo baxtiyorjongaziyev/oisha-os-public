@@ -10,18 +10,45 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from src.api import crm_menu
-from src.api.crm_navigation import same_origin
-from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_chats, parallel_contacts, parallel_deliveries, parallel_my_tasks, parallel_tasks, parallel_unsorted
-from src.api.crm_lead_create import NewLead, create_lead, normalize_lead_phone
+from src.api.crm import menu as crm_menu
+from src.api.crm.lead_create import NewLead, create_lead, normalize_lead_phone
+from src.api.crm.navigation import same_origin
+from src.api.crm.routes import (
+    callback_comparison,
+    callback_inbox,
+    parallel_calls,
+    parallel_chats,
+    parallel_contacts,
+    parallel_deliveries,
+    parallel_my_tasks,
+    parallel_tasks,
+    parallel_unsorted,
+)
 from src.api.rbac import (
-    Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
+    Permission,
+    Principal,
+    Role,
+    has_permission,
+    require_any_permission,
+    require_permissions,
 )
 from src.services.core.crm.parallel import (
-    assignment_review, board_cards, contact_edits, contact_lookup, custom_fields, edit_block, followup as task_review, runtime, task_edits, unsorted, write_scope,
+    assignment_review,
+    board_cards,
+    contact_edits,
+    contact_lookup,
+    custom_fields,
+    edit_block,
+    runtime,
+    task_edits,
+    unsorted,
+    write_scope,
 )
-from src.services.core.crm.parallel.fields import lead_fields, seller_name
+from src.services.core.crm.parallel import (
+    followup as task_review,
+)
 from src.services.core.crm.parallel import journal as history
+from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel.journal import public_operation
 from src.services.core.crm.parallel.read_guard import ReadsBlocked
 from src.services.core.crm.parallel.schema import EditRequest, baseline, revision
@@ -290,7 +317,10 @@ async def sales_report(principal: Principal = read_access):
     if (_scope(principal) is not None or not has_permission(principal, Permission.LEAD_READ_ALL)
             or not has_permission(principal, Permission.USERS_MANAGE_LIMITED)):
         raise HTTPException(403, "Manager access required")
-    from src.services.core.sales_analytics.snapshot import SalesUnavailable, sales_snapshot
+    from src.services.core.sales_analytics.snapshot import (
+        SalesUnavailable,
+        sales_snapshot,
+    )
     try:
         result = await sales_snapshot(manager=True)
     except SalesUnavailable as exc:
@@ -314,7 +344,7 @@ async def meta_receipts(principal: Principal = read_access):
 @router.get("/overlaps")
 async def overlaps(principal: Principal = read_access):
     """Review only visible active deals. Never return phone numbers or contact IDs."""
-    from src.api import crm_phone_check
+    from src.api.crm import phone_check as crm_phone_check
     scope = _scope(principal)
     if scope is None and not has_permission(principal, Permission.LEAD_READ_ALL):
         raise HTTPException(403, "Missing lead scope")
@@ -329,7 +359,7 @@ async def overlaps(principal: Principal = read_access):
 @router.post("/phone-check")
 async def phone_check(body: NewLead, request: Request, principal: Principal = write_access,
                       reader: Principal = read_access):
-    from src.api.crm_phone_check import preflight
+    from src.api.crm.phone_check import preflight
     from src.services.core.crm.parallel.duplicates import digits
     same_origin(request)
     scope = _scope(reader)

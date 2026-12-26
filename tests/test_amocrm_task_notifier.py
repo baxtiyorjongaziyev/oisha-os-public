@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock
-from src.services.core.amocrm_task_notifier import (
+from src.services.core.crm.amocrm_task_notifier import (
     AmoCrmTaskNotifier,
     format_task_notification,
     parse_amocrm_task_webhook_data,

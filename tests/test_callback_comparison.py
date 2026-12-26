@@ -14,9 +14,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.api import security
-from src.api.crm_navigation import CALLBACKS, INBOX
+from src.api.crm.navigation import CALLBACKS, INBOX
 from src.api.rbac import Principal, Role
-from src.api.routes import parallel_crm
+from src.api.crm.routes import parallel_crm
 from src.services.core.crm.parallel import duplicates, runtime
 from src.services.core.crm.parallel.read_guard import ReadsBlocked
 from src.services.core.crm.parallel.storage import SQLiteMirror
@@ -244,7 +244,7 @@ def test_check_button_shows_scoped_results_and_removes_stale_labels_on_error():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     script = r"""
 const assert = require("node:assert/strict");
 let check, sent=0, fail=false;

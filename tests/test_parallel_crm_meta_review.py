@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from src.api import security
 from src.api.rbac import Permission, Principal, Role
-from src.api.routes import parallel_crm as api
+from src.api.crm.routes import parallel_crm as api
 from src.services.core.crm.parallel import runtime
 from src.services.core.crm.parallel.storage import SQLiteMirror, Store
 from src.services.core.instagram import leadgen_delivery as delivery
@@ -283,7 +283,7 @@ def test_archive_conflict_needs_no_hunter_or_local_reservation(panel):
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node needed for isolated UI test")
 def test_manager_partial_review_and_late_response():
-    path = Path(__file__).resolve().parents[1] / "src/api/templates/parallel_receipts.js"
+    path = Path(__file__).resolve().parents[1] / "src/api/crm/templates/parallel_receipts.js"
     js = """
 const assert = require("assert").strict;
 const nodes = {};

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.auth_service import issue_session_jwt
-from src.api.routes import seller_panel as routes
+from src.api.crm.routes import seller_panel as routes
 from src.services.api_server.core import app
 from src.services.core.crm.team_roster import CANONICAL_STAFF
 from src.services.core.dispatcher import handlers_web_auth as web_auth
@@ -111,7 +111,7 @@ def test_active_otp_is_not_overwritten(monkeypatch):
 
 def test_seller_session_reaches_crm_console_only_for_own_leads(monkeypatch, tmp_path):
     """The CRM console is the one other place a seller session may go."""
-    from src.api.routes import parallel_crm as crm
+    from src.api.crm.routes import parallel_crm as crm
 
     import asyncio
     from src.services.core.crm.parallel.storage import SQLiteMirror, Store

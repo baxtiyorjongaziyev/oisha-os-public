@@ -13,8 +13,14 @@ from pydantic import BaseModel, Field
 
 from src.api.rbac import Principal
 from src.api.routes.state import api_state
-from src.services.core.crm.amocrm.phone_format import has_phone_syntax, normalize_amocrm_phone
-from src.services.core.crm.amocrm_pipeline_config import SALES_NEW_STATUS_ID, SALES_PIPELINE_ID
+from src.services.core.crm.amocrm.phone_format import (
+    has_phone_syntax,
+    normalize_amocrm_phone,
+)
+from src.services.core.crm.amocrm_pipeline_config import (
+    SALES_NEW_STATUS_ID,
+    SALES_PIPELINE_ID,
+)
 from src.services.core.crm.seller_field import (
     lead_seller_enum,
     seller_enum,
@@ -78,9 +84,12 @@ async def create_lead(body: NewLead, principal: Principal):
     phone = normalize_lead_phone(body.phone)
     # A conditional warning reveals contact existence. Require the same scope as phone-check.
     owner = seller_enum(principal)
+    from src.api.crm.phone_check import needs_confirmation
     from src.services.core.crm.parallel import runtime
-    from src.api.crm_phone_check import needs_confirmation
-    from src.services.core.crm.parallel.intake import ManualIntakeReplay, ManualIntakeUnverified
+    from src.services.core.crm.parallel.intake import (
+        ManualIntakeReplay,
+        ManualIntakeUnverified,
+    )
     from src.services.core.crm.parallel.manual import add_note
     if body.confirm_separate and runtime.writable():
         # Confirmation can override a visible match, never a storage refusal.

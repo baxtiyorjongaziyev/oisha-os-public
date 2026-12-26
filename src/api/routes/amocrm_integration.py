@@ -186,7 +186,7 @@ async def amocrm_webhook(request: Request):
 async def _process_amocrm_event(data: Dict[str, Any]):
     try:
         # Check for task events in webhook payload
-        from src.services.core.amocrm_task_notifier import (
+        from src.services.core.crm.amocrm_task_notifier import (
             AmoCrmTaskNotifier,
             parse_amocrm_task_webhook_data,
         )

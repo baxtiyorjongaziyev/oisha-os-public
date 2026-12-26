@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 
 from src.api import security
 from src.api.rbac import Permission, Principal, Role
-from src.api import crm_lead_create
-from src.api.routes import parallel_crm
+from src.api.crm import lead_create as crm_lead_create
+from src.api.crm.routes import parallel_crm
 from src.services.core.crm.parallel import duplicates, phone_guard, runtime
 from src.services.core.crm.parallel.read_guard import ReadsBlocked
 from src.services.core.crm.seller_field import seller_field_payload

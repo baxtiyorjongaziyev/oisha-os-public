@@ -288,5 +288,5 @@ def test_card_shows_the_reason_and_keeps_a_refusal_visible():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src/api/templates"
+    templates = Path(__file__).resolve().parents[1] / "src/api/crm/templates"
     subprocess.run([node, "-"], input=SCRIPT, text=True, encoding="utf8", cwd=templates, timeout=15, check=True)

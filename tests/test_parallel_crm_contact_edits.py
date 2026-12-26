@@ -525,5 +525,5 @@ def test_browser_behaviour():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src/api/templates"
+    templates = Path(__file__).resolve().parents[1] / "src/api/crm/templates"
     subprocess.run([node, "-"], input=CARD, text=True, encoding="utf8", cwd=templates, timeout=15, check=True)

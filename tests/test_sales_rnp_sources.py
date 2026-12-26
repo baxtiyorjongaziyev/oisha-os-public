@@ -282,7 +282,7 @@ def test_plan_is_read_only_and_owner_session_only(monkeypatch):
     from fastapi.testclient import TestClient
     from src.api import security
     from src.api.rbac import Principal, Role
-    from src.api.routes import parallel_crm
+    from src.api.crm.routes import parallel_crm
 
     app = FastAPI()
     app.include_router(parallel_crm.router)

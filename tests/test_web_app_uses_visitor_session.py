@@ -1,7 +1,7 @@
 """apps/web once attached the master key to anonymous requests. Keep that from returning."""
 from pathlib import Path
 
-from src.api.crm_navigation import WEB_PAGES, otp_destination
+from src.api.crm.navigation import WEB_PAGES, otp_destination
 from src.services.api_server.oauth import _safe_login_next
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 from src.api.rbac import Principal, Role
-from src.api.routes import parallel_crm as api
+from src.api.crm.routes import parallel_crm as api
 from src.services.core.crm.parallel.schema import baseline, revision
 from tests.test_parallel_crm import lead, seller, store as store
 from tests.test_parallel_crm_write_scope import HEADERS, ROOT, case as case

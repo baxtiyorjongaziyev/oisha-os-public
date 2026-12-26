@@ -118,8 +118,8 @@ async def test_worker_coalesces_wake_without_dropping_delete_hint(mirror, monkey
 def test_registered_console_shows_private_503_without_bypassing_confirmation_or_replaying(mirror, monkeypatch):
     from src.api import security
     from src.api.rbac import Principal, Role
-    from src.api import crm_lead_create
-    from src.api.routes import parallel_crm
+    from src.api.crm import lead_create as crm_lead_create
+    from src.api.crm.routes import parallel_crm
 
     _, _, pool = mirror
     current = Principal("synthetic-owner", Role.OWNER, "session")

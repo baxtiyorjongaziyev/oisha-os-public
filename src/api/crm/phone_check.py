@@ -6,7 +6,7 @@ import logging
 import sqlite3
 from contextlib import closing
 
-from src.api.crm_navigation import INBOX
+from src.api.crm.navigation import INBOX
 from src.api.rbac import Principal, Role
 from src.services.core.crm.parallel import duplicates, phone_guard, runtime
 from src.services.core.crm.parallel.read_guard import ReadsBlocked

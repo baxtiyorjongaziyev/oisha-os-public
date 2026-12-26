@@ -95,7 +95,7 @@ def panel(store, monkeypatch):  # noqa: F811
 
     from src.api import security
     from src.api.rbac import Principal, Role
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
 
     who = [Principal("seller-a", Role.SELLER, "test")]
     monkeypatch.setattr(security, "authorize_connection", lambda request: who[0])
@@ -193,5 +193,5 @@ def test_console_posts_the_search_and_shows_pipeline_and_stage():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     subprocess.run([node, "-"], input=CONSOLE, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)

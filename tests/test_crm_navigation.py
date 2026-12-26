@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api.crm_navigation import BOARD, CALLBACKS
+from src.api.crm.navigation import BOARD, CALLBACKS
 from src.services.api_server import oauth
 from src.services.api_server import telegram_seamless_auth as seamless
 from src.services.api_server.core import app

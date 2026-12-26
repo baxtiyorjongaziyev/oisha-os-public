@@ -138,7 +138,7 @@ def test_manager_links_only_counts_and_no_stale_conclusion(store, monkeypatch):
     from fastapi.testclient import TestClient
     from src.api import security
     from src.api.rbac import Principal, Role
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
 
     asyncio.run(seed(store))
     current = [Principal("seller-a", Role.SELLER, "test")]

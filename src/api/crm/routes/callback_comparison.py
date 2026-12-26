@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.api.crm_phone_check import can_open_inbox
+from src.api.crm.phone_check import can_open_inbox
 from src.api.rbac import Role
 from src.services.core.crm.parallel import duplicates, phone_guard, runtime
 from src.services.core.crm.seller_field import SELLER_FIELD_ID

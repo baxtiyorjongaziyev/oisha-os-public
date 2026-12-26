@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.api.crm_navigation import same_origin
+from src.api.crm.navigation import same_origin
 from src.api.rbac import Permission, Principal, require_permissions
 from src.services.core.crm.parallel import contact_lookup, runtime
 from src.services.core.crm.parallel.contact_schema import MAX_ID, clean_phone

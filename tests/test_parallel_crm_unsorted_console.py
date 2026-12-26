@@ -72,5 +72,5 @@ def test_unsorted_column_and_confirmation():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node.js is not installed")
-    templates = Path(__file__).resolve().parents[1] / "src/api/templates"
+    templates = Path(__file__).resolve().parents[1] / "src/api/crm/templates"
     subprocess.run([node, "-"], input=SCRIPT, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)

@@ -7,7 +7,7 @@ import pytest
 
 from src.api import security
 from src.api.rbac import Permission, Principal, Role
-from src.api.routes import parallel_crm as api
+from src.api.crm.routes import parallel_crm as api
 from tests.test_crm_followup import task
 from tests.test_parallel_crm import lead, store as store
 from tests.test_parallel_crm_write_scope import ROOT, case as case

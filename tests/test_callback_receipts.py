@@ -12,7 +12,8 @@ import pytest
 
 from src.api import security
 from src.api.rbac import Principal, Role
-from src.api.routes import callback_widget, parallel_crm
+from src.api.routes import callback_widget
+from src.api.crm.routes import parallel_crm
 from src.services.core.crm.amocrm.phone_lookup import AmbiguousPhone
 from src.services.core.crm.parallel import runtime
 from src.services.core.leads import callback_receipts as receipts, callback_request as cb, lead_source
