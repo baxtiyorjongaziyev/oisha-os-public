@@ -1,39 +1,20 @@
+import { cookies } from 'next/headers';
+import { backendUrl } from './backend';
+
 /**
  * Base API Client for connecting Next.js Server & Client components to the FastAPI backend.
  * 100% Real va ishonchli ma'lumotlar oqimi bilan ishlash uchun sozlangan.
  */
 
-function getCleanBaseUrl(): string {
-  let raw = (
-    process.env.INTERNAL_API_URL || 
-    process.env.NEXT_PUBLIC_API_URL || 
-    'http://127.0.0.1:8080'
-  ).trim();
-  
-  // Strip trailing slashes
-  raw = raw.replace(/\/+$/, '');
-  // If raw ends with /api/v1 or /api, strip it so `${baseUrl}${endpoint}` with `/api/...` works cleanly
-  raw = raw.replace(/\/api\/v1$/, '').replace(/\/api$/, '');
-  return raw;
-}
-
-const API_BASE_URL = getCleanBaseUrl();
-const API_SECRET = (process.env.OISHA_API_SECRET || process.env.NEXT_SERVER_API_KEY || '').trim();
-
 /**
- * Helper fetch function with standard options, timeout, and automatic bearer authorization
+ * Server-side fetch with a timeout. Sends the visitor's own session, never a server key,
+ * so the backend applies that person's rights.
  */
 export async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T> {
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const url = `${API_BASE_URL}${cleanEndpoint}`;
-  
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-
-  if (API_SECRET) {
-    headers['Authorization'] = `Bearer ${API_SECRET}`;
-  }
+  const url = backendUrl(endpoint);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const session = (await cookies()).get('oisha_token')?.value;
+  if (session) headers['Cookie'] = `oisha_token=${session}`;
 
   const defaultOptions: RequestInit = {
     cache: 'no-store', // Always fetch fresh data for real-time dashboard
