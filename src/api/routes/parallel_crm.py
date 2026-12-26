@@ -415,7 +415,10 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
     except ReadsBlocked:
         raise
     except Exception as exc:
-        raise HTTPException(409, "Bu bitimda kutilayotgan o'zgarish bor") from exc
+        # A seller cannot see another person's pending edit, so say what to do about it.
+        raise HTTPException(409, "Bu bitimda kutilayotgan oʻzgarish bor" if scope is None else
+                            "Bu bitimda boshqa oʻzgarish hali tugamagan. Birozdan keyin qayta urining. "
+                            "Takrorlansa, rahbarga bitim raqamini ayting.") from exc
     runtime.wake()
     return public_operation(operation)
 

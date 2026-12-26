@@ -79,17 +79,18 @@ def handle_telegram_poll(state: str, next: Optional[str] = None) -> JSONResponse
     return resp
 
 
-def handle_telegram_otp(otp: str, next: Optional[str] = None) -> RedirectResponse:
+def handle_telegram_otp(otp: str, next: Optional[str] = None) -> RedirectResponse | HTMLResponse:
     """Authenticate using a 6-digit Telegram OTP code."""
     from src.services.api_server.oauth import _safe_redirect_target
 
     clean_code = str(otp or "").strip().replace(" ", "").replace("-", "")
     if not clean_code or not clean_code.isdigit():
-        raise HTTPException(status_code=400, detail="Kod 6 ta raqamdan iborat boʻlishi kerak")
+        return render_telegram_login_response(next, error="Kod 6 ta raqamdan iborat boʻlishi kerak.", status_code=400)
 
     data = poll_tg_login_state(f"otp_{clean_code}")
     if not data or data.get("status") != "approved":
-        raise HTTPException(status_code=401, detail="Kod notoʻgʻri yoki muddati oʻtgan")
+        return render_telegram_login_response(
+            next, error="Kod notoʻgʻri yoki muddati oʻtgan. Botga /login deb yozib, yangi kod oling.", status_code=401)
 
     jwt_secret = _get_jwt_secret()
     ttl = auth_service.session_ttl(data.get("user_id"), data.get("role"))
@@ -107,7 +108,7 @@ def handle_telegram_otp(otp: str, next: Optional[str] = None) -> RedirectRespons
     return resp
 
 
-def render_telegram_login_response(next: Optional[str] = None) -> HTMLResponse:
+def render_telegram_login_response(next: Optional[str] = None, *, error: str = "", status_code: int = 200) -> HTMLResponse:
     """Render unified login page with Deep-Link, OTP code, and master token fallbacks."""
     from src.services.api_server.oauth import _safe_login_next
 
@@ -122,6 +123,7 @@ def render_telegram_login_response(next: Optional[str] = None) -> HTMLResponse:
     auth_url = html.escape(raw_auth_url, quote=True)
     escaped_next = html.escape(safe_next, quote=True)
 
+    error_box = f'<p role="alert" style="color: #fca5a5; font-size: 13px;">{html.escape(error)}</p>' if error else ""
     state = create_tg_login_state(next_url=safe_next or "/", ttl=600)
     deep_link = f"https://t.me/{safe_bot}?start=login_{state}"
 
@@ -281,6 +283,7 @@ def render_telegram_login_response(next: Optional[str] = None) -> HTMLResponse:
         </div>
 
         <div class="divider">Yoki 6 xonali kod orqali</div>
+        {error_box}
         <form method="POST" action="/api/auth/telegram/otp" style="text-align: left;">
             <input type="hidden" name="next" value="{escaped_next}">
             <p style="font-size: 11px; color: #94a3b8; margin: 0 0 6px;">
@@ -341,4 +344,4 @@ def render_telegram_login_response(next: Optional[str] = None) -> HTMLResponse:
     </script>
 </body>
 </html>"""
-    return HTMLResponse(content=html_content)
+    return HTMLResponse(content=html_content, status_code=status_code, headers={"Cache-Control": "no-store"})
