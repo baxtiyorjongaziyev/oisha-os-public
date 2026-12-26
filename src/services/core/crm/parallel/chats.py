@@ -118,7 +118,7 @@ async def _own_messages(amojo, dialog, page):
     if rows is None:
         raise ChatsUnavailable("amoJo history")
     peers, result = set(), []
-    for row in rows:
+    for row in reversed(rows):  # amoJo gives the newest first; messages of one second keep their order
         client = not row.get("receiver")
         person = row["sender"] if client else row["receiver"]
         peers.add(str(person.get("client_id") or ""))
@@ -130,6 +130,14 @@ async def _own_messages(amojo, dialog, page):
     if len(peers) > 1:
         raise ChatsUnavailable("Several clients in one chat")
     return result, len(rows) == PAGE, next(iter(peers), "")
+
+
+async def peer(amojo, dialog) -> tuple[int, str]:
+    """(Telegram id of the client, id of the newest message), or an error when either is uncertain."""
+    messages, _, person = await _own_messages(amojo, dialog, 1)
+    if not messages or not (person.isascii() and person.isdigit()) or int(person) <= 0:
+        raise ChatsUnavailable("No certain recipient")
+    return int(person), sorted(messages, key=lambda m: m["at"])[-1]["id"]
 
 
 async def _talk_messages(remote, dialog, page):

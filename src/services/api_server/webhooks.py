@@ -54,6 +54,12 @@ async def process_telegram_ai_update(update: Dict[str, Any]):
 
     update_type = classify_bot_api_update(update)
     logger.info("[TG-AI] update_type=%s", update_type)
+    from src.services.core.crm.seller_chats import intake as seller_chats
+
+    # Sotuvchi yoki begona akkaunt ulanishi egasining javob oqimiga hech qachon tushmaydi.
+    seller_result = await seller_chats.handle(update_type, update)
+    if seller_result is not None:
+        return seller_result
     token = os.environ.get("BOT_TOKEN") or (settings.BOT_TOKEN.get_secret_value() if settings.BOT_TOKEN else "")
     runtime_db = None
     if "checklist_tasks_done" in str(update):
