@@ -165,6 +165,12 @@ async def worker(interval=None, delay=None):
                 await check(await get_store())
         except Exception as exc:
             logger.warning("Parallel CRM watch failed: %s", type(exc).__name__)
+        try:
+            if enabled() and read_status() != "blocked":
+                from .edit_watch import check as check_edits
+                await check_edits(await get_store())
+        except Exception as exc:
+            logger.warning("Parallel CRM edit watch failed: %s", type(exc).__name__)
         if read_status() == "blocked":
             # Coalesce webhooks during the hold without losing deletion hints.
             await asyncio.sleep(_store.reads.remaining())

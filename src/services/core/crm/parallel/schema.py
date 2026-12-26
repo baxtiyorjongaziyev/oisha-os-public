@@ -90,6 +90,24 @@ def baseline(lead: dict[str, Any], patch: dict | None = None) -> dict[str, Any]:
     return result
 
 
+# Won and lost. amoCRM uses the same two IDs in every funnel.
+CLOSED_STATUSES = {142, 143}
+
+
+def moved(base: dict, live: dict, patch: dict) -> bool:
+    """Did amoCRM change something this waiting edit would overwrite or depend on?
+
+    A PATCH sends only the edited fields, so any other change in amoCRM survives
+    it. A new funnel, responsible user or seller, and a deal closed or reopened,
+    always stop the edit: its author decided on a different deal.
+    """
+    guards = ("pipeline_id", "responsible_user_id", "seller_enum")
+    edited = [key for key in patch if key not in ("note", "task")]
+    if any(base.get(key) != live.get(key) for key in (*guards, *edited)):
+        return True
+    return (base.get("status_id") in CLOSED_STATUSES) != (live.get("status_id") in CLOSED_STATUSES)
+
+
 def matches(lead: dict, patch: dict) -> bool:
     return all(custom.matches(lead, value) if key == "custom_fields" else lead.get(key) == value
                for key, value in patch.items())
