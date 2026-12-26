@@ -107,7 +107,7 @@ function renderBoard() {
   cardNodes=new Map();columnNodes=new Map();
   board.replaceChildren();
   const inbox=unsortedColumn(pipeline,seller,showEmpty);
-  if(inbox)board.append(inbox);
+  if(inbox){columnNodes.set("unsorted",inbox);board.append(inbox);}
   if(!stages.length || (!leads.length && !showEmpty)){
     board.append(el("p",!stages.length && !gapsOnly ? "Hali bitim yoki voronka yuklanmagan."
       : "Filtrga mos bitim yoʻq. Qidiruv yoki filtrni oʻzgartiring.","empty"));
