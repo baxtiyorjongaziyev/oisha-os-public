@@ -55,7 +55,7 @@ function editableRow(f){
   fieldInputs.push({id:f.id,initial:rawValue(editor.nodes),...editor});
   return row;
 }
-function lockFields(locked){lockTasks(locked);for(const f of fieldInputs)for(const node of f.nodes)node.disabled=locked;}
+function lockFields(locked){lockTasks(locked);lockContacts(locked);for(const f of fieldInputs)for(const node of f.nodes)node.disabled=locked;}
 function changedFields(){
   const changes={};
   for(const f of fieldInputs)if(rawValue(f.nodes)!==f.initial)changes[f.id]=f.read();
@@ -91,24 +91,6 @@ function renderTasks(result){
   root.replaceChildren(...open.map(t=>taskCard(t,feedItem(t.complete_till<now?"late":"task","Muddat: "+time(t.complete_till),t.text))));
   if(result.tasks_total>result.tasks.length)root.append(el("p",result.tasks.length+" / "+result.tasks_total+" ta vazifa ko‘rsatilgan. Qolgan tarix amoCRM’da.","subtle"));
   if(!open.length)root.append(el("p","Ochiq vazifa yoʻq.","subtle"));
-}
-function phoneRow(number){
-  const row=fieldRow({name:"Telefon",value:""}), dial=String(number).replace(/[^\d+]/g,"");
-  if(!dial)return fieldRow({name:"Telefon",value:number});
-  const link=el("a",number);link.href="tel:"+dial;row.lastChild.append(link);
-  return row;
-}
-function renderContacts(result){
-  const root=$("contacts");root.replaceChildren();
-  for(const c of result.contacts){
-    const row=el("div",undefined,"contact");
-    row.append(el("strong",c.name || "Kontakt #"+c.id));
-    const numbers=phones(c);
-    row.append(...(numbers.length?numbers.map(phoneRow):[el("p","Telefon kiritilmagan","subtle")]));
-    root.append(row);
-  }
-  for(const co of result.companies || [])root.append(el("div","Kompaniya: "+(co.name || "#"+co.id),"contact"));
-  if(!result.contacts.length && !(result.companies || []).length)root.append(el("p","Kontakt ma’lumoti hali yuklanmagan.","subtle"));
 }
 function paintStage(){
   const pipeline=data.pipelines.find(p=>p.id===selected?.pipeline_id);

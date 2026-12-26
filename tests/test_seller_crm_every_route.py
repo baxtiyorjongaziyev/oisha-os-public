@@ -31,6 +31,7 @@ SCOPED = {
     ("GET", "/leads/{lead_id}/chats"), ("GET", "/leads/{lead_id}/chats/{chat_id}"),
     ("GET", "/my-callbacks"), ("POST", "/my-callbacks/outcome"), ("POST", "/callbacks/compare"),
     ("GET", "/tasks"), ("GET", "/my-tasks"),
+    ("POST", "/leads/{lead_id}/contact-check"),
 }
 
 
@@ -144,6 +145,17 @@ def test_task_of_a_hidden_deal_cannot_be_finished_or_moved(world, hidden):
                 "patch": {"task_update": {"id": hidden + 1, "seen_at": 0, **change}}}
         response = world.client.patch(f"{ROOT}/leads/{hidden}", json=body, headers=HEADERS)
         assert response.status_code == 404, change
+    assert asyncio.run(world.store.operations()) == []
+
+
+@pytest.mark.parametrize("hidden", HIDDEN)
+def test_contacts_of_a_hidden_deal_cannot_be_checked_or_changed(world, hidden):
+    check = world.client.post(f"{ROOT}/leads/{hidden}/contact-check", json={"phone": "+998900000001"}, headers=HEADERS)
+    assert check.status_code == 404 and SECRET not in check.text
+    for patch in ({"contact_update": {"id": 9, "seen_at": 0, "name": "x"}},
+                  {"contact_add": {"phone": "+998900000001", "name": "x"}}):
+        body = {"request_id": str(uuid4()), "revision": revision(world.rows[hidden]), "patch": patch}
+        assert world.client.patch(f"{ROOT}/leads/{hidden}", json=body, headers=HEADERS).status_code == 404
     assert asyncio.run(world.store.operations()) == []
 
 

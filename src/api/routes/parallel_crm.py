@@ -11,13 +11,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from src.api.crm_navigation import same_origin
-from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_chats, parallel_deliveries, parallel_my_tasks, parallel_tasks, parallel_unsorted
+from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_chats, parallel_contacts, parallel_deliveries, parallel_my_tasks, parallel_tasks, parallel_unsorted
 from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
 )
 from src.services.core.crm.parallel import (
-    assignment_review, board_cards, custom_fields, edit_block, followup as task_review, runtime, task_edits, unsorted, write_scope,
+    assignment_review, board_cards, contact_edits, contact_lookup, custom_fields, edit_block, followup as task_review, runtime, task_edits, unsorted, write_scope,
 )
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel import journal as history
@@ -34,6 +34,7 @@ router.include_router(parallel_deliveries.router)
 router.include_router(parallel_my_tasks.router)
 router.include_router(parallel_chats.router)
 router.include_router(parallel_unsorted.router)
+router.include_router(parallel_contacts.router)
 read_access = require_any_permission(Permission.LEAD_READ_ALL, Permission.LEAD_READ_ASSIGNED)
 write_access = require_permissions(Permission.LEAD_WRITE)
 outcome_access = require_permissions(Permission.LEAD_READ_ASSIGNED, Permission.LEAD_WRITE)
@@ -113,7 +114,7 @@ async def asset(asset: str):
                      "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_calls.js", "parallel_drag.js",
                      "parallel_motion.css", "parallel_motion.js", "parallel_phone.css", "parallel_touch.js",
                      "parallel_my_tasks.css", "parallel_my_tasks.js", "parallel_task_actions.js",
-                     "parallel_chats.css", "parallel_chats.js",
+                     "parallel_chats.css", "parallel_chats.js", "parallel_contacts.js",
                      "parallel_unsorted.css", "parallel_unsorted.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
@@ -372,7 +373,8 @@ async def detail(lead_id: int, principal: Principal = read_access):
                          "lead": {**lead, "revision": revision(lead)},
                          "fields": lead_fields(lead, definitions, manager=has_permission(
                              principal, Permission.USERS_MANAGE_LIMITED)),
-                         "contacts": contacts, "companies": companies, "tasks": tasks,
+                         "contacts": contacts,
+                         "contact_deals": await contact_lookup.other_deals(store, lead), "companies": companies, "tasks": tasks,
                          "tasks_total": total}, headers=HEADERS)
 
 
@@ -451,6 +453,9 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
         if task.get("updated_at") != change["seen_at"]:
             raise HTTPException(409, "Vazifa yangilangan. Kartani yangilang.")
         base["task"] = task_edits.snapshot(task)
+    if any(key in patch for key in contact_edits.KEYS):
+        base["contact"] = await contact_edits.prepare(
+            store, runtime.get_remote(), lead, patch, journal["field_enum"])
     scope = _scope(principal)
     if scope != journal["field_enum"] or not runtime.visible_to(lead, scope[1] if scope else None):
         raise HTTPException(404, "Bitim topilmadi")
