@@ -5,10 +5,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api import security
+from src.api import crm_menu, security
+from src.api.auth_service import SELLER_PATH_PREFIXES
 from src.api.crm_navigation import CHECKS, CRM_PAGES
 from src.api.rbac import Principal, Role
-from src.api.routes import parallel_crm
+from src.api.routes import chat_manager, parallel_crm, seller_panel
 from src.services.api_server.oauth import _ALLOWED_REDIRECTS
 from src.services.core.crm.parallel import runtime
 
@@ -72,3 +73,36 @@ def test_only_managers_get_the_checks_page_and_link(browser):
 def test_checks_page_survives_login_redirect():
     assert CRM_PAGES[CHECKS] == CHECKS
     assert CHECKS in _ALLOWED_REDIRECTS
+
+
+CHAT_PAGES = ("/api/chat/", "/api/chat/zayavkalar", "/api/chat/analitika", "/api/chat/sozlamalar")
+PANEL = "/api/seller-panel/"
+
+
+def _hrefs(client):
+    html = client.get(BASE + "/console").text
+    assert "<!-- module-links -->" not in html
+    return {path for path in (*CHAT_PAGES, PANEL) if f'href="{path}"' in html}, html
+
+
+def test_menu_links_follow_role_and_session(browser):
+    client, who = browser
+    for role in (Role.OWNER, Role.ADMIN):
+        who[0] = Principal("synthetic", role, "session")
+        links, html = _hrefs(client)
+        assert links == {*CHAT_PAGES, PANEL} and "Koʻproq" in html
+    # Real seller sessions always carry this path limit.
+    who[0] = Principal("synthetic", Role.SELLER, "session", path_prefix=SELLER_PATH_PREFIXES)
+    links, html = _hrefs(client)
+    assert links == {PANEL} and "Koʻproq" not in html
+    for principal in (Principal("synthetic", Role.TARGETOLOG, "session"),
+                      Principal("synthetic", Role.OWNER, "service_token"),
+                      Principal("synthetic", Role.OWNER, "session", path_prefix=BASE)):
+        who[0] = principal
+        assert _hrefs(client)[0] == set()
+
+
+def test_menu_links_point_to_existing_pages():
+    pages = {route.path for router in (chat_manager.router, seller_panel.router) for route in router.routes}
+    owner = Principal("synthetic", Role.OWNER, "session")
+    assert {url for _, url, _ in crm_menu.module_links(owner)} <= pages
