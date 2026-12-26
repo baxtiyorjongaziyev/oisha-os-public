@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="uz">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Oisha CRM</title>
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_crm.css">
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_board.css">
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_motion.css">
+  <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_phone.css">
   <script src="/api/crm/parallel/assets/parallel_receipts.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_followup.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_sales.js" defer></script>
@@ -17,6 +18,7 @@
   <script src="/api/crm/parallel/assets/parallel_calls.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_card.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_crm.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_touch.js" defer></script>
 </head>
 <body data-view="board">
   <aside class="rail" aria-label="Asosiy navigatsiya">
@@ -140,7 +142,7 @@
     </form>
   </dialog>
   <dialog id="detail" class="lead-dialog" aria-label="Bitim kartasi">
-    <form id="edit">
+    <form id="edit" data-pane="info">
       <div class="card-side">
         <header class="card-head">
           <div class="card-name"><button type="button" id="close" aria-label="Kartani yopish">‹</button>
@@ -149,6 +151,10 @@
           <span id="lead-funnel"></span>
           <select id="stage" aria-label="Bosqich"></select>
           <div id="stage-line" aria-hidden="true"></div>
+          <div class="card-tabs" role="group" aria-label="Karta boʻlimlari">
+            <button type="button" id="pane-info" aria-pressed="true">Maʼlumot</button>
+            <button type="button" id="pane-feed" aria-pressed="false">Tarix va izoh</button>
+          </div>
         </header>
         <div class="card-fields">
           <label class="field-row"><span class="field-name">Masʼul</span><select id="owner" disabled></select></label>
@@ -160,6 +166,7 @@
         <div class="card-save">
           <p id="edit-status" role="status" aria-live="polite"></p>
           <button type="button" id="edit-reset" hidden>Kartani yangilash</button>
+          <button type="button" id="stage-open">Bosqichni oʻzgartirish</button>
           <button id="save" class="primary">Saqlash</button>
         </div>
       </div>
@@ -172,6 +179,14 @@
         </div>
       </div>
     </form>
+  </dialog>
+  <dialog id="stage-sheet" aria-labelledby="sheet-title">
+    <div class="sheet-body">
+      <h2 id="sheet-title">Bosqichni oʻzgartirish</h2>
+      <p id="sheet-lead"></p>
+      <div id="sheet-list"></div>
+      <button type="button" id="sheet-close">Yopish</button>
+    </div>
   </dialog>
 </body>
 </html>

@@ -1,0 +1,84 @@
+/* Telefon koʻrinishi va barmoq bilan boshqarish. Asosiy joylashuv parallel_board.css da. */
+.lead-card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x pan-y}
+.drag-ghost{position:fixed;left:0;top:0;z-index:5;margin:0;pointer-events:none;transform-origin:center;transition:none;box-shadow:0 14px 34px #1d334840;border-color:#9dbdf7;will-change:transform}
+.card-tabs,#stage-open{display:none}
+
+#stage-sheet{inset:auto 0 0;width:min(480px,100vw);height:auto;max-height:75dvh;margin:0 auto;padding:0;border:0;border-radius:16px 16px 0 0;transform:translateY(100%)}
+#stage-sheet[open]{transform:none}
+@starting-style{#stage-sheet[open]{transform:translateY(100%)}}
+.sheet-body{display:flex;flex-direction:column;max-height:75dvh;padding:16px 16px calc(12px + env(safe-area-inset-bottom))}
+.sheet-body h2{margin:0;font-size:18px}
+#sheet-lead{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+#sheet-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:10px 0}
+.sheet-row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 4px;text-align:left;font-size:16px}
+.sheet-row small{margin-left:auto;color:var(--muted)}
+.sheet-row:disabled{opacity:1;color:var(--muted)}
+.sheet-dot{flex:none;width:12px;height:12px;border-radius:50%;background:#c1c1c1}
+#sheet-close{min-height:48px;flex:none}
+
+@media(hover:none){.lead-card:hover{transform:none;box-shadow:0 1px 2px #1d33480d;border-color:#e6e9ec}}
+
+@media(max-width:680px){
+  .rail{inset:auto 0 0;width:auto;height:calc(56px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);flex-direction:row}
+  .brand{display:none}
+  .rail-item{flex:1;align-content:center;padding:4px 2px;gap:3px;font-size:11px}
+  .rail-item::before{width:20px;height:20px;background-image:none!important}
+  main{margin:0 0 calc(56px + env(safe-area-inset-bottom));padding:0 12px 12px}
+  body[data-view="board"] main{height:calc(100dvh - 56px - env(safe-area-inset-bottom));padding:0}
+  body[data-view="board"] main>:not(.board):not(.topbar){margin-inline:12px}
+  .topbar{margin:0 -12px;padding:6px 12px;gap:6px 8px}
+  body[data-view="board"] .topbar{margin:0}
+  /* 16px dan kichik yozuvda iPhone sahifani kattalashtirib yuboradi. */
+  input,select,textarea,.funnel select,.search input,#activity-text,.field-row input,.field-row select,.field-row textarea{font-size:16px}
+  .funnel{flex:1 1 45%;min-width:0}
+  .funnel select{max-width:none;min-height:44px;text-overflow:ellipsis}
+  .topbar button,.menu>summary{min-height:44px;padding:0 12px;font-size:12px}
+  .menu>summary{display:flex;align-items:center}
+  .menu-body{width:min(290px,calc(100vw - 24px))}
+  .menu-body button,.empty-toggle{min-height:44px}
+  .empty-toggle input{width:22px;height:22px}
+  .search{order:4;flex:1 1 50%;min-width:0}
+  .search input{min-height:44px;background:var(--canvas);border-radius:6px;padding:0 10px}
+  .totals{order:5;flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:12px}
+  .paging button{min-height:40px}
+  .paging.board-only:has(#prev:disabled):has(#next:disabled){display:none}
+  .journal>summary{min-height:32px}
+  .op button{min-height:44px}
+
+  .board{grid-auto-columns:calc(100vw - 44px);grid-template-rows:100%;gap:8px;padding:0 22px;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+  .board.carrying{scroll-snap-type:none}
+  .column{scroll-snap-align:center;height:100%;overflow:hidden auto;overscroll-behavior-y:contain;padding-bottom:12px}
+  .column.drop-here{box-shadow:none}
+  .lead-card{margin-bottom:6px;padding:10px;scroll-margin:66px 0 16px}
+
+  .lead-dialog,#stage-sheet{width:100vw}
+  .lead-dialog{inset:var(--seen-top,0) 0 auto;height:var(--seen-height,100dvh);max-height:none}
+  #edit{display:flex;flex-direction:column}
+  .card-side,.card-main{display:contents}
+  .card-head{flex:none;padding:8px 12px 0 4px}
+  .card-head button#close{width:44px;height:44px;font-size:30px}
+  .card-head input{font-size:18px;min-height:44px}
+  .card-ids,#lead-funnel,.card-head select,#stage-line{margin-left:12px}
+  .card-ids{margin-top:0}
+  #lead-funnel{margin-top:6px}
+  .card-head select{width:calc(100% - 12px);min-height:40px}
+  .card-tabs{display:flex;margin:4px 0 0 8px}
+  .card-head .card-tabs button{flex:1;width:auto;min-height:44px;font-size:15px;border-bottom:3px solid transparent;border-radius:0}
+  .card-head .card-tabs button[aria-pressed="true"]{color:#fff;font-weight:700;border-color:var(--blue)}
+  .card-fields,#feed{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px}
+  .field-row{min-height:44px}
+  .field-row input,.field-row select{min-height:42px}
+  .card-save{order:1;flex:none;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#fff}
+  .card-save button{flex:1;min-height:48px;padding:6px 10px}
+  #stage-open{display:block}
+  #activity{order:2;flex:none;margin:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-width:1px 0 0;border-radius:0}
+  .activity-actions button{min-height:48px}
+  .activity-actions label{min-width:0}
+  .call-player button,.call-text summary{min-height:44px}
+  .call-player audio{width:100%}
+  #edit[data-pane="info"] :is(#feed,#activity){display:none}
+  #edit[data-pane="feed"] :is(.card-fields,#save,#stage-open){display:none}
+  #edit[data-pane="feed"] .card-save{padding-block:6px}
+  /* Yozish paytida klaviatura ustida tarix ham koʻrinib tursin. */
+  #edit:has(#activity-text:focus) :is(.card-ids,#lead-funnel,#stage,#stage-line){display:none}
+}
