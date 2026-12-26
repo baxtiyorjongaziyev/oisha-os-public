@@ -20,7 +20,9 @@ def test_nudge_wakes_only_for_crm_entities(mirror_on):
     runtime._wake.clear()
     assert runtime.nudge({"notes[add][0][element_id]": "101"}) is True
     runtime._wake.clear()
-    assert runtime.nudge({"account[id]": "1", "unsorted[add][0][uid]": "x"}) is False
+    assert runtime.nudge({"account[id]": "1", "unsorted[add][0][uid]": "x"}) is True
+    runtime._wake.clear()
+    assert runtime.nudge({"account[id]": "1"}) is False
     assert runtime.nudge("not a dict") is False
     assert not runtime._wake.is_set()
 

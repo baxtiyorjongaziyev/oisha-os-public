@@ -16,6 +16,8 @@ function activeOp(id){
 }
 const matchesInAmo={
   lead_verified_after_send:"Bitim oʻzgarishi yuborildi va amoCRMʼda tekshirildi.",
+  unsorted_accept_verified:"Ariza qabul qilindi va amoCRMʼda tekshirildi.",
+  unsorted_decline_verified:"Ariza rad etildi va amoCRMʼda tekshirildi.",
   note_verified_after_send:"Izoh yuborildi va amoCRMʼda tekshirildi.",
   task_verified_after_send:"Vazifa yuborildi va amoCRMʼda tekshirildi.",
   matched_before_send:"Maʼlumot avvaldan mos edi. Oʻzgarish yuborilmadi.",

@@ -175,6 +175,8 @@ setImmediate(async()=>{
 
     leads=[];find("show-empty").checked=true;await run("load()");
     assert.match(find("board").children[0].textContent,/Bitim topilmadi/);
+    run(`data={...data,unsorted:{total:1,checked_at:Date.now()/1000,items:[{uid:"u",name:"Ariza",source:"Test"}]}};renderBoard()`);
+    assert.deepEqual(titles(),["Saralanmagan"]);
 
     searching=false;leads=[{id:3,name:"C",status_id:2,pipeline_id:3}];
     find("pipeline").value="3";find("pipeline").onchange();

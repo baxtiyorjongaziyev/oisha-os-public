@@ -1,0 +1,14 @@
+/* Saralanmagan arizalar ustuni va tasdiqlash oynasi. */
+.unsorted .column-head{border-bottom-color:#9aa5b1}
+.unsorted-stale{font-size:12px;color:#8a5a00}
+.unsorted-card{margin:0 0 4px;padding:7px 6px;border:1px dashed #b8c0c9;border-radius:3px;background:#fff}
+.unsorted-text{margin:0 0 6px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.unsorted-actions{display:flex;gap:8px;margin-top:4px}
+.unsorted-card button{min-height:30px;padding:3px 10px;border-radius:3px;font-size:13px}
+.unsorted-accept{color:#1f5ea8;border-color:#4c8bf7}
+.unsorted-decline{color:#a02525}
+.unsorted-dialog{inset:0;width:min(420px,calc(100vw - 32px));height:max-content;margin:auto;padding:22px;border:1px solid var(--line);border-radius:4px}
+.unsorted-dialog h2{margin:0 0 10px;font-size:18px}
+.unsorted-dialog .unsorted-actions{justify-content:flex-end;margin-top:18px}
+.unsorted-danger{background:#a02525;border-color:#a02525;color:#fff}
+@media(max-width:680px){.unsorted-card button{min-height:44px}}

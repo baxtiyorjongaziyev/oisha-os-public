@@ -11,13 +11,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from src.api.crm_navigation import same_origin
-from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_chats, parallel_deliveries, parallel_tasks
+from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_chats, parallel_deliveries, parallel_tasks, parallel_unsorted
 from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
 )
 from src.services.core.crm.parallel import (
-    assignment_review, board_cards, custom_fields, edit_block, followup as task_review, runtime, write_scope,
+    assignment_review, board_cards, custom_fields, edit_block, followup as task_review, runtime, unsorted, write_scope,
 )
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel import journal as history
@@ -32,6 +32,7 @@ router.include_router(parallel_calls.router)
 router.include_router(parallel_tasks.router)
 router.include_router(parallel_deliveries.router)
 router.include_router(parallel_chats.router)
+router.include_router(parallel_unsorted.router)
 read_access = require_any_permission(Permission.LEAD_READ_ALL, Permission.LEAD_READ_ASSIGNED)
 write_access = require_permissions(Permission.LEAD_WRITE)
 outcome_access = require_permissions(Permission.LEAD_READ_ASSIGNED, Permission.LEAD_WRITE)
@@ -104,6 +105,7 @@ async def asset(asset: str):
                      "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_calls.js", "parallel_drag.js",
                      "parallel_motion.css", "parallel_motion.js", "parallel_phone.css", "parallel_touch.js",
                      "parallel_chats.css", "parallel_chats.js",
+                     "parallel_unsorted.css", "parallel_unsorted.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),
@@ -200,6 +202,8 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
                       if manager else {})}
                   for lead in leads],
         "cards": await board_cards.card_details(store, leads, metadata),
+        "unsorted": await parallel_unsorted.snapshot(
+            store, principal, None if sales_gaps or sales_access else pipeline, q),
         "searching": bool(q), "loaded_total": total, "offset": offset, "limit": limit,
         "pipelines": pipelines, "users": [{"id": u["id"], "name": u.get("name")}
                                          for u in users],
@@ -454,7 +458,9 @@ async def discard(operation_id: str, request: Request,
     operation = await store.operation(operation_id, **journal)
     if operation is None:
         raise HTTPException(404)
-    await runtime.owned_lead(store, operation["lead_id"], principal)
+    # A request in the inbox has no mirrored lead yet. Its journal scope was checked above.
+    if not unsorted.is_decision(operation):
+        await runtime.owned_lead(store, operation["lead_id"], principal)
     if not await store.discard(operation_id, **journal):
         raise HTTPException(409, "Hozir bu o'zgarishni bekor qilib bo'lmaydi")
     return {"state": "discarded"}
