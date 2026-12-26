@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from src.api.crm_navigation import same_origin
-from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_deliveries, parallel_tasks
+from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_chats, parallel_deliveries, parallel_tasks
 from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
@@ -28,6 +28,7 @@ router = APIRouter(prefix="/api/crm/parallel", tags=["Parallel CRM"],
 router.include_router(parallel_calls.router)
 router.include_router(parallel_tasks.router)
 router.include_router(parallel_deliveries.router)
+router.include_router(parallel_chats.router)
 read_access = require_any_permission(Permission.LEAD_READ_ALL, Permission.LEAD_READ_ASSIGNED)
 write_access = require_permissions(Permission.LEAD_WRITE)
 outcome_access = require_permissions(Permission.LEAD_READ_ASSIGNED, Permission.LEAD_WRITE)
@@ -99,6 +100,7 @@ async def asset(asset: str):
     if asset not in {"parallel_crm.css", "parallel_callbacks.css", "parallel_callbacks.js",
                      "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_calls.js", "parallel_drag.js",
                      "parallel_motion.css", "parallel_motion.js", "parallel_phone.css", "parallel_touch.js",
+                     "parallel_chats.css", "parallel_chats.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),
