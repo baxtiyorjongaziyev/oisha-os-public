@@ -92,13 +92,19 @@ function renderTasks(result){
   if(result.tasks_total>result.tasks.length)root.append(el("p",result.tasks.length+" / "+result.tasks_total+" ta vazifa ko‘rsatilgan. Qolgan tarix amoCRM’da.","subtle"));
   if(!open.length)root.append(el("p","Ochiq vazifa yoʻq.","subtle"));
 }
+function phoneRow(number){
+  const row=fieldRow({name:"Telefon",value:""}), dial=String(number).replace(/[^\d+]/g,"");
+  if(!dial)return fieldRow({name:"Telefon",value:number});
+  const link=el("a",number);link.href="tel:"+dial;row.lastChild.append(link);
+  return row;
+}
 function renderContacts(result){
   const root=$("contacts");root.replaceChildren();
   for(const c of result.contacts){
     const row=el("div",undefined,"contact");
     row.append(el("strong",c.name || "Kontakt #"+c.id));
     const numbers=phones(c);
-    row.append(...(numbers.length?numbers.map(n=>fieldRow({name:"Telefon",value:n})):[el("p","Telefon kiritilmagan","subtle")]));
+    row.append(...(numbers.length?numbers.map(phoneRow):[el("p","Telefon kiritilmagan","subtle")]));
     root.append(row);
   }
   for(const co of result.companies || [])root.append(el("div","Kompaniya: "+(co.name || "#"+co.id),"contact"));
@@ -129,13 +135,15 @@ function fillCard(id,result){
 async function loadNotes(id,version,tasks){
   $("notes").replaceChildren(el("p","Tarix yuklanmoqda…","subtle"));
   try {
-    const {notes}=await request("/leads/"+id+"/notes");
+    const [{notes},{calls,problem}]=await Promise.all([request("/leads/"+id+"/notes"),contactCalls(id)]);
     if(version!==detailVersion)return;
     // amoCRM tartibi: eskisi yuqorida, yangisi pastda.
-    const items=[...notes.map(n=>({at:n.created_at||0,row:feedItem(n.call?"call":"note",time(n.created_at),noteText(n))})),
-      ...tasks.filter(t=>t.is_completed).map(t=>({at:t.updated_at||0,row:feedItem("done",time(t.updated_at),t.text+(t.result?.text?"\n"+t.result.text:""))}))];
+    const noteRow=n=>{const row=feedItem(n.call?"call":"note",time(n.created_at),noteText(n));if(n.call)row.append(callPlayer(id,n));return row;};
+    const items=[...notes,...calls].map(n=>({at:n.created_at||0,row:noteRow(n)})).concat(
+      tasks.filter(t=>t.is_completed).map(t=>({at:t.updated_at||0,row:feedItem("done",time(t.updated_at),t.text+(t.result?.text?"\n"+t.result.text:""))})));
     $("notes").replaceChildren(...items.sort((a,b)=>a.at-b.at).map(i=>i.row));
     if(!items.length)$("notes").append(el("p","So‘nggi izohlar yo‘q.","subtle"));
+    if(problem)$("notes").append(el("p",problem,"subtle"));
   }catch(e){if(version===detailVersion)$("notes").replaceChildren(el("p",e.message,"subtle"));}
   if(version===detailVersion)scrollFeed();
 }
