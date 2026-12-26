@@ -132,6 +132,14 @@ async def _own_messages(amojo, dialog, page):
     return result, len(rows) == PAGE, next(iter(peers), "")
 
 
+async def peer(amojo, dialog) -> tuple[int, str]:
+    """(Telegram id of the client, id of the newest message), or an error when either is uncertain."""
+    messages, _, person = await _own_messages(amojo, dialog, 1)
+    if not messages or not (person.isascii() and person.isdigit()) or int(person) <= 0:
+        raise ChatsUnavailable("No certain recipient")
+    return int(person), max(messages, key=lambda m: m["at"])["id"]
+
+
 async def _talk_messages(remote, dialog, page):
     result, more = [], False
     for talk in dialog.talks[:3]:

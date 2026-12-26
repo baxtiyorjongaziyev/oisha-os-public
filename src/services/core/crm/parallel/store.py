@@ -46,6 +46,7 @@ class Store:
             raise
 
     async def init(self):
+        from .chat_replies import SCHEMA as reply_schema
         from .phone_guard import SCHEMA as phone_schema
 
         statements = [
@@ -83,7 +84,7 @@ class Store:
                 VALUES(NEW.id,NEW.actor,NEW.state,NEW.reason,NEW.changed_at); END""",
             """CREATE TABLE IF NOT EXISTS parallel_crm_lease (
                 id INTEGER PRIMARY KEY, token TEXT NOT NULL, expires INTEGER NOT NULL)""",
-            *phone_schema,
+            *phone_schema, reply_schema,
         ]
         for statement in statements:
             await self.sql(statement)

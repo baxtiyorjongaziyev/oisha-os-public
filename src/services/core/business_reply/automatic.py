@@ -5,7 +5,7 @@ Egasi qarori (2026-12-23): narx, eʼtiroz va uchrashuvga ham model javob beradi,
 import os
 import re
 
-from . import closing, handoff, llm, negotiation, pricing, promises
+from . import closing, handoff, human_turn, llm, negotiation, pricing, promises
 
 GUIDANCE = (
     "\nMijozning oxirgi savoliga javob bering. Avval aytgan narsasini qayta soʻramang. "
@@ -91,6 +91,8 @@ async def deliver(client, message, connection, ctx, incoming, draft, owner_id, u
     if not await handler.ctx_mod.still_latest(chat_id, owner_id=owner_id, message_id=message.get("message_id"),
                                               expected_text=text[:1000]):
         return {"status": "skipped", "reason": "conversation_moved_on"}
+    if human_turn.active(chat_id):
+        return {"status": "skipped", "reason": "seller_replied"}
     active = await handoff.active_for_chat(chat_id)
     if active and active["state"] in ("claimed", "seller"):
         return {"status": "skipped", "reason": "seller_has_chat"}
