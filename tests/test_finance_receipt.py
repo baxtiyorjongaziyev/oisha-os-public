@@ -156,7 +156,8 @@ def test_labelled_corrections_and_fixed_category():
 
 
 @pytest.mark.parametrize("text", ["sana: ertaga", "summa: koʻp", "kategoriya: qovun", "hisob: Payme", "31.12.2026",
-                                  "Voy boʻlmadi 🤦", "Karta ochish uchun toʻlov", "500 000", "400$", "400$ 5000 soʻm"])
+                                  "Voy boʻlmadi 🤦", "Karta ochish uchun toʻlov", "500 000", "400$", "400$ 5000 soʻm",
+                                  "400$ 500$", "400 USD 500 USD", "summa: -500 000", "summa: -400$", "400$ emas"])
 def test_bad_correction_changes_nothing(text):
     before = build()
     after, errors = d.correct(before, text, TODAY)
@@ -201,6 +202,16 @@ def test_dollar_is_not_written_without_a_rate_or_to_a_sum_account():
 def test_dollar_on_a_card_asks_for_sums(caption):
     r = build(caption, None, d.IN)
     assert r["amount"] is None and "soʻmda qancha" in r["notes"][0] and "usd" not in r["accounts"]
+
+
+def test_currency_tag_does_not_hide_the_card():
+    r = build(USD_INCOME.replace("#naqd", "#NBU #USD"), {**RECEIPT, "amount": 400, "currency": "USD"}, d.IN)
+    assert r["amount"] is None and r["accounts"] == ["nbu"]
+
+
+def test_dollar_expense_keeps_its_commission():
+    r = build("#chiqim #naqd\n\nReklama", {**RECEIPT, "amount": 400, "commission": 5, "total": 405, "currency": "USD"})
+    assert money_of(r) == (405.0, "USD", ["usd"]) and r["commission"] == 5.0
 
 
 def test_tiny_sum_income_is_questioned():

@@ -59,7 +59,9 @@ _LABEL_RE = re.compile(
 _USD_RE = re.compile(r"\$|\busd\b|\bdollar\b")
 _SUM_RE = re.compile(r"\b(?:som|sum|uzs|сум)\b")
 _PLACE_RE = re.compile(r"tushdi\s*:\s*(.+)", re.IGNORECASE)
-_ACCOUNT_RE = (("usd", _USD_RE.pattern), ("tbc", r"\btbc\b"), ("nbu", r"\bnbu\b|\bmilliy\b|national bank"), ("naqd", r"\bnaqd\b"), ("bank", r"\bbank\b|\bfirma"))
+_USD_AMOUNT_RE = re.compile(r"(?:(?:\$|usd|dollar)\s*)?(\d[\d\s.,]*(?:mln|million|млн)?)\s*(?:(?:\$|usd|dollar)\s*)*")
+_ACCOUNT_RE = (("tbc", r"\btbc\b"), ("nbu", r"\bnbu\b|\bmilliy\b|national bank"), ("bank", r"\bbank\b|\bfirma"),
+               ("usd", _USD_RE.pattern), ("naqd", r"\bnaqd\b"))  # karta yozilgan boʻlsa, dollar belgisi uni yashirmaydi
 
 
 def plain(text: Any) -> str:
@@ -91,11 +93,14 @@ def number(value: Any) -> Optional[float]:
 
 def amount_in(text: Any) -> tuple[Optional[float], Optional[str]]:
     """Summa va aytilgan valyuta: "400$" -> (400, USD), "400 soʻm emas 400$" -> (400, USD), "500 000" -> (500000, None)."""
-    value = re.split(r"\bemas\b", plain(text))[-1].strip(" ,.:-")
+    value = re.split(r"\bemas\b", plain(text))[-1].strip(" ,.:")
     dollars, sums = bool(_USD_RE.search(value)), bool(_SUM_RE.search(value) or re.search(r"\d(?:som|sum|uzs|сум)\b", value))
     if dollars and sums:
         return None, None
-    amount = number(re.sub(r"\$|usd|dollar", " ", value).strip() if dollars else value)
+    if dollars:  # "400$ 500$" bitta summaga qoʻshilib ketmasin
+        match = _USD_AMOUNT_RE.fullmatch(value)
+        value = match.group(1).strip() if match else ""
+    amount = number(value)
     return amount, (USD if dollars else UZS if sums else None) if amount else None
 
 
@@ -200,7 +205,11 @@ def _settle_currency(draft: Dict[str, Any], receipt: Dict[str, Any], paid: Optio
             draft["notes"].append("Summa dollarda, hisob esa soʻmda. Hisobga soʻmda qancha tushganini yozing.")
             return
         seen = paid if on_receipt == USD else None
-        draft.update(currency=USD, accounts=["usd"], amount=stated or seen, commission=0.0, duty=None)
+        if draft["kind"] == OUT and seen:
+            seen = draft["amount"]  # komissiya bilan birga yechilgani build() da hisoblangan
+        else:
+            draft["commission"] = 0.0
+        draft.update(currency=USD, accounts=["usd"], amount=stated or seen, duty=None)
         if stated and paid and (on_receipt != USD or abs(stated - paid) >= 0.01):
             draft["notes"].append(f"Izohda {money(stated, USD)}, chekda {money(paid, on_receipt)}.")
     elif on_receipt != UZS:
