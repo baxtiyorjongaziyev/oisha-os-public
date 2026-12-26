@@ -248,6 +248,11 @@ app.include_router(metasell_dashboard_router)
 app.include_router(metasell_dashboard_router, prefix="/api/dashboard")
 app.include_router(metasell_dashboard_router, prefix="/api/cockpit")
 
+# Seller list and monthly sales plan: read by the daily report, owner panel and callbacks.
+from src.services.core.crm import sales_seed
+
+sales_seed.prepare()
+
 app.add_api_route("/health", liveness_probe, methods=["GET"], include_in_schema=False)
 app.add_api_route("/healthz", liveness_probe, methods=["GET"], include_in_schema=False)
 app.add_api_route("/healthz/", liveness_probe, methods=["GET"], include_in_schema=False)
