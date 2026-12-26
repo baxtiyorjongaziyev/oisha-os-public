@@ -460,3 +460,32 @@ async def test_tools_replace_the_old_ones_on_a_real_server(monkeypatch, telegram
     telegram.messages[5] = telegram_photo()
     blocks = await server.call_tool("read_media", {"chat_id": "me", "message_id": 5})
     assert [b.type for b in blocks] == ["text", "image"]
+
+
+def test_inline_data_cap_before_decode(tmp_path, monkeypatch):
+    monkeypatch.setattr(sources, "MAX_INLINE_BYTES", 4, raising=False)
+    with pytest.raises(MediaError, match="katta"):
+        sources._from_data("data:text/plain;base64," + base64.b64encode(b"123456789").decode(), tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_office_aggregate_cap_without_decompressing_all(tmp_path, monkeypatch):
+    monkeypatch.setattr(read, "MAX_OFFICE_XML_BYTES", 100, raising=False)
+    path = tmp_path / "large.pptx"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for number in range(1, 4):
+            archive.writestr(f"ppt/slides/slide{number}.xml", "x" * 75)
+    with pytest.raises(MediaError, match="katta"):
+        read._office(path, read._OFFICE[".pptx"])
+
+
+@needs_ffmpeg
+async def test_media_probe_refuses_playlist_formats(tmp_path):
+    # Synthetic local audio only; no real server files or network involved.
+    audio = tmp_path / "synthetic.wav"
+    ffmpeg("-f", "lavfi", "-i", "sine=d=0.2", audio)
+    playlist = tmp_path / "synthetic.ffconcat"
+    playlist.write_text("ffconcat version 1.0\nfile 'synthetic.wav'\n")
+    assert (await convert.probe(audio)).audio
+    with pytest.raises(MediaError):
+        await convert.probe(playlist)

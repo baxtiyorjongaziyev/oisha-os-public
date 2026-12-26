@@ -26,6 +26,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from .base import MediaError, find_chat
 
 MAX_BYTES = 500 * 1024 * 1024
+MAX_INLINE_BYTES = 32 * 1024 * 1024
 KEEP_SECONDS = 3 * 24 * 3600
 MAX_REDIRECTS = 5
 _TG_REF = re.compile(r"^tg:(?P<chat>[^/\s]+)/(?P<msg>\d+)$")
@@ -152,6 +153,10 @@ def _from_data(text: str, folder: Path) -> Source:
     head, _, body = text.partition(",")
     if not head.endswith(";base64"):
         raise MediaError("data: manbasi base64 koʻrinishida boʻlishi kerak.")
+    # Inline base64 must be bounded before allocating a decoded copy. Larger files
+    # can be supplied by Telegram or a supported file reference instead.
+    if len(body) > 4 * ((MAX_INLINE_BYTES + 2) // 3):
+        raise MediaError("Inline fayl juda katta (32 MB dan oshmasin).")
     fields = head[len("data:"):].split(";")
     name = next((unquote(f[5:]) for f in fields if f.startswith("name=")), None)
     suffix = mimetypes.guess_extension(fields[0] or "text/plain") or ".bin"
@@ -159,6 +164,8 @@ def _from_data(text: str, folder: Path) -> Source:
         content = base64.b64decode(body, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise MediaError("Fayl matni buzilgan (base64 emas).") from exc
+    if len(content) > MAX_INLINE_BYTES:
+        raise MediaError("Inline fayl juda katta (32 MB dan oshmasin).")
     if not content:
         raise MediaError("Fayl boʻsh.")
     path = folder / safe_name(name, f"fayl{suffix}")
