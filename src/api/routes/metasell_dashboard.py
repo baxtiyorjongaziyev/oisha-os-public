@@ -13,6 +13,7 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from src.api.rbac import Permission, require_permissions
 from src.services.ai.audio_simulator import (
     AudioSimulatorService,
     AudioTurnRequest,
@@ -41,7 +42,13 @@ from src.services.command_center.stuck_deals import (
 )
 from src.services.telephony.unified_gateway import UnifiedTelephonyGateway
 
-router = APIRouter(tags=["oisha-cockpit"])
+router = APIRouter(
+    tags=["oisha-cockpit"],
+    # Shows every client and ad cost, so sellers and viewers stay out.
+    dependencies=[require_permissions(Permission.LEAD_READ_ALL)],
+)
+# Phone providers call these without a session; keep nothing else on this router.
+webhook_router = APIRouter(tags=["oisha-cockpit"])
 
 _bridge = LiveDataBridge()
 _simulator_engine = SalesSimulatorEngine()
@@ -318,14 +325,14 @@ async def get_morning_tasks_overview() -> dict[str, Any]:
         ],
     }
 
-@router.post("/telephony/webhook/utel")
+@webhook_router.post("/telephony/webhook/utel")
 async def webhook_utel(payload: dict[str, Any]) -> dict[str, Any]:
     """Receive and normalize incoming Utel Cloud PBX call event webhook."""
     event = _telephony_gateway.process_incoming_call_webhook(provider="utel", payload=payload)
     return {"status": "ok", "call_id": event.call_id, "event": event.event_type}
 
 
-@router.post("/telephony/webhook/onlinepbx")
+@webhook_router.post("/telephony/webhook/onlinepbx")
 async def webhook_onlinepbx(payload: dict[str, Any]) -> dict[str, Any]:
     """Receive and normalize incoming OnlinePBX call event webhook."""
     event = _telephony_gateway.process_incoming_call_webhook(provider="onlinepbx", payload=payload)

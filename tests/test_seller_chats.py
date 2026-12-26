@@ -20,14 +20,15 @@ from tests.test_parallel_crm_chats import (  # noqa: F401  (fixtures)
     PATH, Amojo, Remote, card, no_private_policy)
 from tests.test_parallel_crm_console import BOOT, SETUP
 
-SELLER, OTHER, OWNER, CLIENT = 501, 502, 900, 77
+# Long ids: a short one such as 77 also turns up inside timestamps and hashed keys.
+SELLER, OTHER, OWNER, CLIENT = 5_000_000_501, 5_000_000_502, 5_000_000_900, 5_000_000_077
 HEAD = {"X-Oisha-CRM": "1", "Origin": "http://testserver"}
 NOW = int(time.time())
 
 
 @pytest.fixture
 def world(card, monkeypatch):
-    """Seller 501 owns deal 101; the owner's flow raises if anything of a seller reaches it."""
+    """SELLER owns deal 101; the owner's flow raises if anything of a seller reaches it."""
     monkeypatch.setenv("OISHA_SELLER_CHATS", "1")
     client = card(Remote([]), Amojo([]))
     monkeypatch.setenv("OISHA_CRM_SELLER_ENUM_MAP_JSON", json.dumps({str(SELLER): 5, str(OTHER): 6}))
@@ -121,7 +122,7 @@ def test_unlinked_chat_keeps_no_text_and_only_its_seller_sees_the_name(world):
     assert rows(world) == [] and "PRIVATE" not in str(intake._waiting)
     path = "/api/crm/parallel/seller-chats/waiting"
     [row] = world.client.get(path).json()["chats"]
-    assert row["name"] == "SYNTHETIC client" and str(CLIENT) not in map(str, row.values())
+    assert row["name"] == "SYNTHETIC client" and str(CLIENT) not in json.dumps(row)
     world.card.who[0] = Principal(str(OTHER), Role.SELLER, "session")
     assert world.client.get(path).json()["chats"] == []
     world.card.who[0] = Principal("owner", Role.OWNER, "session")

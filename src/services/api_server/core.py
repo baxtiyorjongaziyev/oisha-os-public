@@ -171,6 +171,7 @@ from src.api.routes.whatsapp_routes import router as whatsapp_router
 from src.api.routes.marketing_dashboard import router as marketing_router
 from src.api.routes.agency_mcp import router as agency_mcp_router
 from src.api.routes.metasell_dashboard import router as metasell_dashboard_router
+from src.api.routes.metasell_dashboard import webhook_router as cockpit_webhook_router
 from src.api.routes.openclaw_gateway import router as openclaw_router
 from src.api.routes.parallel_crm import router as parallel_crm_router
 from src.api.routes.payme import router as payme_router
@@ -242,9 +243,9 @@ app.include_router(twenty_moizvonki_router)
 app.include_router(task_registry_router)
 app.include_router(observation_router)
 app.include_router(lessons_router)
-app.include_router(metasell_dashboard_router)
-app.include_router(metasell_dashboard_router, prefix="/api/dashboard")
-app.include_router(metasell_dashboard_router, prefix="/api/cockpit")
+for _prefix in ("", "/api/dashboard", "/api/cockpit"):
+    app.include_router(metasell_dashboard_router, prefix=_prefix)
+    app.include_router(cockpit_webhook_router, prefix=_prefix)
 
 # Seller list and monthly sales plan: read by the daily report, owner panel and callbacks.
 from src.services.core.crm import sales_seed
