@@ -240,11 +240,12 @@ async def handle_correction(message: Any, *, db: Any) -> str:
             await db.set_state(reply_key(chat_id, int(sent.message_id)), source)
             return "unclear"
         old_card = state["card"]
+        changed = "\n".join(drafts.changes(state["draft"], updated))
         state["draft"] = updated
         await _publish(message, state, await _duplicate(updated, message_link(chat_id, source)), db=db, source=source)
     try:
         await message.bot.edit_message_text(
-            "🧾 Tuzatildi, yangi karta pastda.", chat_id=chat_id, message_id=old_card, reply_markup=None)
+            f"🧾 Tuzatildi, yangi karta pastda.\n{changed}", chat_id=chat_id, message_id=old_card, reply_markup=None, parse_mode=None)
     except Exception:
         logger.warning("[RECEIPT] old card not closed", exc_info=True)
     return "corrected"

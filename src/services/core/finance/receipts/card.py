@@ -5,14 +5,14 @@ import html
 from typing import Any, Dict, List, Optional
 
 from src.services.core.finance.payment_card import ACCOUNTS
-from src.services.core.finance.receipts.draft import IN, missing, money
+from src.services.core.finance.receipts.draft import IN, currency_of, missing, money
 from src.services.core.finance.receipts.ledger import record_url
 
 PREFIX = "chek:"
 Rows = List[List[Dict[str, str]]]
 FIX_HELP = (
     "✏️ Toʻgʻri qiymatni shu xabarga javob qilib yozing, qolganini oʻzim topaman. Masalan:\n\n"
-    "<code>500 000</code>\n<code>22.12.2026</code>\n<code>TBC</code>\n"
+    "<code>500 000</code>\n<code>400$</code>\n<code>22.12.2026</code>\n<code>TBC</code>\n"
     "<code>kategoriya: ijara</code>\n<code>maqsad: Targetologga toʻlov</code>\n\n"
     "Bir nechtasini alohida qatorlarda yozsa ham boʻladi."
 )
@@ -23,8 +23,9 @@ def _day(iso: Optional[str]) -> str:
 
 
 def summary(draft: Dict[str, Any], account: Optional[str] = None) -> str:
-    amount = money(draft["amount"]) if draft.get("amount") else "oʻqilmadi"
-    fee = f" (shundan komissiya {money(draft['commission'])})" if draft.get("commission") else ""
+    currency = currency_of(draft)
+    amount = money(draft["amount"], currency) if draft.get("amount") else "oʻqilmadi"
+    fee = f" (shundan komissiya {money(draft['commission'], currency)})" if draft.get("commission") else ""
     lines = [
         f"{'🟢' if draft['kind'] == IN else '🔴'} {draft['kind']}: <b>{amount}</b>{fee}",
         f"📅 Sana: {_day(draft.get('date'))}",
@@ -62,7 +63,7 @@ def pending(draft: Dict[str, Any], message_id: int, duplicate: Optional[Dict[str
     if duplicate:
         body += (f"\n\n⚠️ <b>Bu toʻlov Airtableʼda bor boʻlishi mumkin:</b>\n"
                  f"{_link(duplicate['id'], duplicate['name'] or 'Yozuv')}, "
-                 f"{money(duplicate['amount'])}, {_day(duplicate['date'])}")
+                 f"{money(duplicate['amount'], duplicate.get('currency') or 'UZS')}, {_day(duplicate['date'])}")
         rows.append([{"text": "❌ Oʻsha, yozilmasin", "callback_data": f"{PREFIX}no:{message_id}"}])
     else:
         body += "\n\nToʻgʻri boʻlsa, tasdiqlang. Shundan keyin Airtableʼga yozaman."
@@ -72,8 +73,9 @@ def pending(draft: Dict[str, Any], message_id: int, duplicate: Optional[Dict[str
 
 def written(draft: Dict[str, Any], account: str, record_id: str, saved: float, attached: bool, who: str) -> str:
     text = f"🧾 <b>Chek</b>\n\n{summary(draft, account)}\n\n✅ {_link(record_id, 'Airtableʼga yozildi')}. 👤 {html.escape(who)}"
-    if abs(saved - draft["amount"]) >= 1:  # Airtable tiyinni saqlamaydi, bu xato emas
-        text += f"\n⚠️ Airtable summani {money(saved) if saved else 'boʻsh'} deb saqladi, tekshiring."
+    currency = currency_of(draft)
+    if abs(saved - draft["amount"]) >= (0.01 if currency == "USD" else 1):  # Airtable tiyinni saqlamaydi, bu xato emas
+        text += f"\n⚠️ Airtable summani {money(saved, currency) if saved else 'boʻsh'} deb saqladi, tekshiring."
     if not draft.get("usd_rate"):
         text += "\n⚠️ Dollar kursi olinmadi, uni Airtableʼda qoʻlda yozing."
     if not attached:
