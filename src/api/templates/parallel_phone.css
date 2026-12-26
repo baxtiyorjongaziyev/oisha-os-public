@@ -46,7 +46,7 @@
   .empty-toggle input{width:22px;height:22px}
   .search{order:4;flex:1 1 50%;min-width:0}
   .search input{min-height:44px;background:var(--canvas);border-radius:6px;padding:0 10px}
-  .totals{order:5;flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:12px}
+  .totals{order:5;flex:1 0 100%;display:flex;align-items:center;gap:2px 10px;font-size:12px;white-space:normal}
   .paging button{min-height:40px}
   .paging.board-only:has(#prev:disabled):has(#next:disabled){display:none}
   .journal>summary{min-height:32px}
@@ -57,6 +57,22 @@
   .column{scroll-snap-align:center;height:100%;overflow:hidden auto;overscroll-behavior-y:contain;padding-bottom:12px}
   .column.drop-here{box-shadow:none}
   .lead-card{margin-bottom:6px;padding:10px;scroll-margin:66px 0 16px}
+
+  #list-toggle{display:block;flex:none;margin-left:auto}
+  .board[data-layout="list"]{display:block;padding:0;overflow:hidden auto;scroll-snap-type:none}
+  .board[data-layout="list"]>.unsorted{height:auto;overflow:visible;padding:0 12px 12px}
+  .board[data-layout="list"]>.empty{width:auto;padding:0 12px}
+  .lead-list .lead-card{display:flex;flex-wrap:wrap;align-items:center;margin:0;padding:8px 12px;border-width:0 0 1px;border-radius:0;box-shadow:none;scroll-margin:8px 0}
+  .lead-list .lead-card>*{flex:1 0 100%;min-width:0}
+  .lead-list .card-title{margin:1px 0 4px}
+  .lead-list .lead-card>.amount{flex:none;margin:0 10px 0 0}
+  .lead-list .lead-card>.card-tags{flex:1 1 50%}
+  .lead-list .card-dot{display:none}
+  .row-stage{display:flex;align-items:center;gap:7px;margin-bottom:2px;font-size:12px;color:var(--muted)}
+  .row-stage .sheet-dot{width:9px;height:9px}
+  .row-stage-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row-task{flex:none;margin-left:auto;font-weight:700}
+  .row-task-late{color:#c2184b}.row-task-none{color:#8a5a00}.row-task-today{color:#2e7d32}
 
   .lead-dialog,#stage-sheet{width:100vw}
   .lead-dialog{inset:var(--seen-top,0) 0 auto;height:var(--seen-height,100dvh);max-height:none}

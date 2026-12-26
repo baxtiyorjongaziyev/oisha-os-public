@@ -49,6 +49,7 @@ body[data-view="board"] #notice.warn{color:#8a5a00}
 /* Grid: ustunlar eng uzuniga teng, shuning uchun sarlavha pastga aylantirganda ham koʻrinib turadi. */
 .board{flex:1;min-height:200px;display:grid;grid-auto-flow:column;grid-auto-columns:297px;justify-content:start;gap:10px;overflow:auto;padding-bottom:10px}
 .board>.empty{width:max-content}
+#list-toggle{display:none}
 .column{min-width:0}
 .column-head{position:sticky;top:0;z-index:1;background:var(--canvas);text-align:center;padding:8px 4px 10px;margin-bottom:10px;border-bottom:2px solid #c1c1c1}
 .column-head h2{margin:0 0 3px;font-size:13px;line-height:1.4;font-weight:700;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
