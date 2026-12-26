@@ -12,7 +12,7 @@ import json
 import logging
 import sqlite3
 from typing import Any, Dict, List, Optional
-from src.private_identity import real_text
+from src.services.core.crm.sales_seed import seed_month_targets
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +31,6 @@ STAGE_WEIGHTS: Dict[str, float] = {
     "rad": 0.00,
 }
 
-DEFAULT_MONTHLY_TARGETS = [
-    {"seller_name": real_text("Tetamura Tetaborova"), "target_revenue": 200000000.0, "target_deals": 18},
-    {"seller_name": real_text("Sigmona"), "target_revenue": 150000000.0, "target_deals": 12},
-    {"seller_name": real_text("Omeganzerin"), "target_revenue": 100000000.0, "target_deals": 8},
-]
-
-
 class SalesTargetsEngine:
     """Sotuv rejasi, kunlik pacing va ehtimolli kassa bashorati markazi."""
 
@@ -53,33 +46,8 @@ class SalesTargetsEngine:
     def _init_targets_table(self) -> None:
         """Oylik rejalar jadvalini yaratish va dastlabki rejalarni yuklash."""
         with self._get_conn() as conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS crm_sales_targets (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    seller_name TEXT NOT NULL,
-                    month_str TEXT NOT NULL,
-                    target_revenue REAL NOT NULL,
-                    target_deals INTEGER NOT NULL,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    UNIQUE(seller_name, month_str)
-                );
-                """
-            )
+            seed_month_targets(conn)
             conn.commit()
-
-            cur_month = datetime.now().strftime("%Y-%m")
-            cnt = conn.execute("SELECT COUNT(*) as c FROM crm_sales_targets WHERE month_str = ?", (cur_month,)).fetchone()["c"]
-            if cnt == 0:
-                for t in DEFAULT_MONTHLY_TARGETS:
-                    conn.execute(
-                        """
-                        INSERT OR IGNORE INTO crm_sales_targets (seller_name, month_str, target_revenue, target_deals)
-                        VALUES (?, ?, ?, ?)
-                        """,
-                        (t["seller_name"], cur_month, t["target_revenue"], t["target_deals"]),
-                    )
-                conn.commit()
 
     def get_plan_fact_overview(self, month_str: Optional[str] = None) -> Dict[str, Any]:
         """Joriy oy uchun Plan vs Fact, kunlik sur'at va jami prognoz hisoboti."""

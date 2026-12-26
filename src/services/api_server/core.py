@@ -185,7 +185,6 @@ from src.api.routes.telegram_routes import router as telegram_router
 from src.api.routes.telephony import router as telephony_router
 from src.api.routes.twenty_calls import router as twenty_calls_router
 from src.api.routes.twenty_moizvonki import router as twenty_moizvonki_router
-from src.api.routes.oisha_crm_routes import router as oisha_crm_router
 from src.api.routes.task_registry_routes import router as task_registry_router
 from src.api.routes.observation_routes import router as observation_router
 from src.api.routes.lessons_routes import router as lessons_router
@@ -240,13 +239,17 @@ app.include_router(drive_oauth_router)
 app.include_router(crm_call_router)
 app.include_router(crm_enterprise_router)
 app.include_router(twenty_moizvonki_router)
-app.include_router(oisha_crm_router)
 app.include_router(task_registry_router)
 app.include_router(observation_router)
 app.include_router(lessons_router)
 app.include_router(metasell_dashboard_router)
 app.include_router(metasell_dashboard_router, prefix="/api/dashboard")
 app.include_router(metasell_dashboard_router, prefix="/api/cockpit")
+
+# Seller list and monthly sales plan: read by the daily report, owner panel and callbacks.
+from src.services.core.crm import sales_seed
+
+sales_seed.prepare()
 
 app.add_api_route("/health", liveness_probe, methods=["GET"], include_in_schema=False)
 app.add_api_route("/healthz", liveness_probe, methods=["GET"], include_in_schema=False)
