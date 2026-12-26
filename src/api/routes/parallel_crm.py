@@ -15,7 +15,9 @@ from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
 )
-from src.services.core.crm.parallel import assignment_review, board_cards, custom_fields, followup as task_review, runtime, write_scope
+from src.services.core.crm.parallel import (
+    assignment_review, board_cards, custom_fields, edit_block, followup as task_review, runtime, write_scope,
+)
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel import journal as history
 from src.services.core.crm.parallel.journal import public_operation
@@ -335,7 +337,9 @@ async def detail(lead_id: int, principal: Principal = read_access):
     tasks = await store.tasks_for(lead_id)
     total = await store.task_count(lead_id)
     definitions = await store.meta("lead_fields")
-    return JSONResponse({"active_operation": await history.card(store, principal, access, lead),
+    block = await edit_block.hidden(store, lead_id)
+    active = await history.card(store, principal, access, lead)
+    return JSONResponse({"active_operation": active, "edit_block": None if active else block,
                          "lead": {**lead, "revision": revision(lead)},
                          "fields": lead_fields(lead, definitions, manager=has_permission(
                              principal, Permission.USERS_MANAGE_LIMITED)),
@@ -418,10 +422,9 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
     except ReadsBlocked:
         raise
     except Exception as exc:
-        # A seller cannot see another person's pending edit, so say what to do about it.
-        raise HTTPException(409, "Bu bitimda kutilayotgan oʻzgarish bor" if scope is None else
-                            "Bu bitimda boshqa oʻzgarish hali tugamagan. Birozdan keyin qayta urining. "
-                            "Takrorlansa, rahbarga bitim raqamini ayting.") from exc
+        operation, refused = await edit_block.refusal(store, lead_id, request_id, patch, journal)
+        if refused:
+            raise HTTPException(*refused) from exc
     runtime.wake()
     return public_operation(operation)
 

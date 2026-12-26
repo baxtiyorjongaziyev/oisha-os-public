@@ -25,6 +25,8 @@ SCOPED = {
     ("POST", "/phone-check"), ("POST", "/leads"), ("GET", "/leads/{lead_id}"),
     ("GET", "/leads/{lead_id}/notes"), ("PATCH", "/leads/{lead_id}"),
     ("POST", "/operations/{operation_id}/discard"),
+    ("GET", "/leads/{lead_id}/calls"), ("GET", "/leads/{lead_id}/calls/{note_id}/recording"),
+    ("GET", "/leads/{lead_id}/calls/{note_id}/transcript"),
     ("GET", "/my-callbacks"), ("POST", "/my-callbacks/outcome"), ("POST", "/callbacks/compare"),
 }
 
@@ -82,6 +84,17 @@ def test_foreign_unassigned_and_tag_only_deals_cannot_be_opened_or_changed(world
         response = world.client.patch(f"{ROOT}/leads/{hidden}", json=body, headers=HEADERS)
         assert response.status_code == 404, patch
     assert asyncio.run(world.store.operations()) == []
+
+
+@pytest.mark.parametrize("hidden", HIDDEN)
+@pytest.mark.parametrize("path", ["", "/89/recording", "/89/transcript"])
+def test_calls_of_a_hidden_deal_are_refused(world, monkeypatch, hidden, path):
+    async def remote_lead(lead_id):
+        return world.rows[lead_id]
+
+    monkeypatch.setattr(world.remote, "lead", remote_lead)
+    response = world.client.get(f"{ROOT}/leads/{hidden}/calls{path}")
+    assert response.status_code == 404 and SECRET not in response.text
 
 
 @pytest.mark.parametrize("query", ["", "?q=SYNTHETIC", "?pipeline=1", "?pipeline=1&q=hidden",

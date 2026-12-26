@@ -29,7 +29,21 @@ function operationText(op){
   const reason=reasons[op.reason];
   return (labels[op.state] || op.state)+(reason?" — "+reason:"");
 }
-let blockedOp=null;
+// Faqat shu sabablarda amoCRMʼga hech narsa yuborilmagani aniq.
+const notWritten=["remote_changed","task_not_allowed","actor_access_changed"];
+function nextStep(op){
+  if(op.state==="queued")return "Hali amoCRMʼga yozilmagan. Sizdan hech narsa talab qilinmaydi.";
+  if(op.state==="sending" || op.state==="uncertain")return "amoCRMʼga yozilgani hali tasdiqlanmagan. Oisha oʻzi tekshiradi.";
+  if(op.state!=="conflict")return "";
+  if(!data.can_write)return "Buni rahbar hal qiladi.";
+  return (notWritten.includes(op.reason)?"Oʻzgarish amoCRMʼga yozilmagan. ":"Avval bitimni amoCRMʼda ochib solishtiring. ")+
+    "Keyin “Oʻzgarishni bekor qilib, davom etish” tugmasini bosing.";
+}
+function cardText(op){
+  const text=operationText(op), step=nextStep(op);
+  return step?text.replace(/[.]$/,"")+". "+step:text;
+}
+let blockedOp=null, editRefused="";
 function lockEdit(message,op){
   $("name").readOnly=$("price").readOnly=true;
   $("save").disabled=$("activity-save").disabled=$("stage").disabled=$("owner").disabled=true;
@@ -62,19 +76,20 @@ function followEdit(key,left=10){
 }
 function startEdit(result){
   const active="active_operation" in result ? result.active_operation : activeOp(selected.id);
-  const editable=data.writeback && data.can_write && !active && !selected.is_deleted;
+  const editable=data.writeback && data.can_write && !active && !result.edit_block && !selected.is_deleted;
   $("activity-text").value=$("due").value="";
   $("activity-text").readOnly=$("due").readOnly=!editable;
   $("activity").hidden=!editable;
   $("owner").disabled=!editable||!data.can_manage;
   $("name").readOnly=$("price").readOnly=$("stage").disabled=$("save").disabled=$("activity-save").disabled=!editable;
   lockFields(!editable);
-  $("edit-reset").hidden=true;blockedOp=null;
+  $("edit-reset").hidden=true;blockedOp=null;editRefused="";
   if(active){
     pendingEdit={request_id:active.id};
-    lockEdit(operationText(active),active);
+    lockEdit(cardText(active),active);
     return;
   }
+  if(result.edit_block){lockEdit(result.edit_block);return;}
   $("edit-status").textContent=editable?
     "Saqlash amoCRMʼdagi shu bitimni ham oʻzgartiradi.":"Hozir koʻrish rejimi.";
 }
@@ -87,16 +102,16 @@ function updateEdit(watch){
     if(active && active.id!==watch.key && !pendingEdit.saving){
       const previous=op?.id===watch.key && op.lead_id===watch.id ? operationText(op)+". " : "";
       pendingEdit={request_id:active.id};
-      lockEdit(previous+"Joriy oʻzgarish — "+operationText(active),active);
+      lockEdit(previous+"Joriy oʻzgarish — "+cardText(active),active);
     }else if(op && op.id===watch.key && op.lead_id===watch.id){
-      lockEdit(operationText(op),op);
+      lockEdit(cardText(op),op);
       if(["applied","discarded"].includes(op.state))openLead(watch.id,operationText(op));
     }else if(!pendingEdit.saving){
       lockEdit("Oʻzgarish holatini aniqlab boʻlmadi. Jurnalni tekshiring.");
     }
   }else if(active){
     pendingEdit={request_id:active.id};
-    lockEdit(operationText(active),active);
+    lockEdit((editRefused?editRefused+" ":"")+cardText(active),active);
   }else if(!data.writeback || !data.can_write){
     lockEdit("Hozir koʻrish rejimi.");
   }
@@ -110,13 +125,15 @@ async function sendEdit(patch){
       request_id:watch.key,revision:selected.revision,patch})});
     if(!sameCard(watch))return;
     pendingEdit.saving=false;
-    lockEdit(operationText(op),op);
+    lockEdit(cardText(op),op);
     followEdit(watch.key);
     await load();
   }catch(e){
     if(!sameCard(watch))return;
     pendingEdit.saving=false;
     if([401,403].includes(e.status))return resetConsole();
+    // Server aniq rad etgan: keyingi yangilanish bu sababni oʻchirmasin.
+    if(e.status>=400 && e.status<500){pendingEdit=null;editRefused=e.message;}
     lockEdit(e.message);
   }
 }
