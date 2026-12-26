@@ -146,7 +146,7 @@ async function load(review=requestedGaps) {
       (messages[status] || "Sinxronlash tekshirilmoqda.");
     if(!data.writeback)$("notice").textContent+=" Hozir ko‘rish rejimi.";
     $("notice").className=status==="ready" && data.enabled ? "" : "warn";
-    if(data.enabled && status==="ready" && (!data.leads_fresh || !data.sync.checked_at || Date.now()/1000-data.sync.checked_at>180)){
+    if(data.enabled && status==="ready" && !data.leads_fresh){
       $("notice").textContent=data.leads_covered_until
         ? "Tekshiruv eskirgan yoki tugamagan. Bitimlar shu vaqtgacha tekshirilgan: "+time(data.leads_covered_until)
         : "Bitimlar qaysi vaqtgacha tekshirilgani nomaʼlum.";
