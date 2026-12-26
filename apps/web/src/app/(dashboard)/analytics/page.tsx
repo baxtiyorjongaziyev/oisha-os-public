@@ -81,7 +81,10 @@ export default function AnalyticsPage() {
     if (!["crm-report", "customer", "activity", "leads"].includes(activeTab)) return;
     let cancelled = false;
     fetch(`/api/oisha/crm-reports?period=${reportPeriod}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`crm-reports request failed: ${r.status}`);
+        return r.json();
+      })
       .then((d) => {
         if (!cancelled) {
           setCrmReport(d);
@@ -120,7 +123,7 @@ export default function AnalyticsPage() {
   useEffect(() => {
     let cancelled = false;
     fetch("/api/oisha/dashboard-overview")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled) setOverview(data);
       })
