@@ -142,7 +142,7 @@ def test_kind(caption, topic, expected):
 # --- tuzatish ---
 
 def test_corrections():
-    r, errors = d.correct(build(), "1 200 000,50\n21.12.2026\nNBU\nIjaraga to'lov", TODAY)
+    r, errors = d.correct(build(), "1 200 000,50\n21.12.2026\nNBU\nmaqsad: Ijaraga to'lov", TODAY)
     assert not errors
     assert (r["amount"], r["date"], r["accounts"]) == (1200000.5, "2026-12-21", ["nbu"])
     assert (r["purpose"], r["category"][0]) == ("Ijaraga to'lov", "Ofis va ijara")
@@ -153,19 +153,88 @@ def test_labelled_corrections_and_fixed_category():
     assert not errors and r["amount"] == 700000 and r["category"][0] == "Soliq va majburiy toʻlovlar"
     r, _ = d.correct(r, "maqsad: Karta ochish", TODAY)
     assert r["purpose"] == "Karta ochish" and r["category"][0] == "Soliq va majburiy toʻlovlar"
-    assert d.correct(build(), "Karta ochish uchun toʻlov", TODAY)[0]["purpose"] == "Karta ochish uchun toʻlov"
 
 
-@pytest.mark.parametrize("text", ["sana: ertaga", "summa: koʻp", "kategoriya: qovun", "hisob: Payme", "31.12.2026"])
+@pytest.mark.parametrize("text", ["sana: ertaga", "summa: koʻp", "kategoriya: qovun", "hisob: Payme", "31.12.2026",
+                                  "Voy boʻlmadi 🤦", "Karta ochish uchun toʻlov", "500 000", "400$", "400$ 5000 soʻm"])
 def test_bad_correction_changes_nothing(text):
     before = build()
     after, errors = d.correct(before, text, TODAY)
     assert errors and after is before
 
 
-# --- dublikat ---
+# --- dollar (naqd $400 "400 soʻm" boʻlib yozilgan xatodan) ---
 
 LINK = "https://t.me/c/9000001010/500"
+USD_INCOME = """#kirim #naqd
+
+📅 Sana: 22.12.2026
+💵 Summa (so’m): 400$
+🏦 Qayerga tushdi: Naqd
+👤 Mijoz: Namuna
+🧾 To’lov turi: Logotip"""
+
+
+def money_of(r):
+    return r["amount"], r["currency"], r["accounts"]
+
+
+@pytest.mark.parametrize("receipt", [
+    None, {**RECEIPT, "amount": 400}, {**RECEIPT, "amount": 400, "currency": "USD"}])
+def test_dollar_income_goes_to_the_dollar_cash_account(receipt):
+    r = build(USD_INCOME, receipt, d.IN)
+    assert money_of(r) == (400.0, "USD", ["usd"])
+    assert "$400" in card.summary(r) and "Naqd dollar" in card.summary(r)
+    fields = asyncio.run(ledger.build_fields({**r, "date": "2026-12-22", "client": "", "usd_rate": 12071.14}, "usd", "@fin", LINK, "S"))
+    assert (fields[pr.TX_AMOUNT], fields[pr.TX_CURRENCY], fields[pr.TX_ACCOUNT]) == (400.0, "USD", ["recseGjV7hF4L1vl7"])
+
+
+def test_dollar_is_not_written_without_a_rate_or_to_a_sum_account():
+    r = build(USD_INCOME, RECEIPT, d.IN)
+    with pytest.raises(RuntimeError):
+        asyncio.run(ledger.build_fields(r, "usd", "@fin", LINK, "S"))
+    with pytest.raises(ValueError):
+        asyncio.run(ledger.build_fields({**r, "usd_rate": 1.0}, "naqd", "@fin", LINK, "S"))
+
+
+@pytest.mark.parametrize("caption", [USD_INCOME.replace("#naqd", "#NBU"), USD_INCOME.replace("#naqd", "").replace("Naqd", "P2P")])
+def test_dollar_on_a_card_asks_for_sums(caption):
+    r = build(caption, None, d.IN)
+    assert r["amount"] is None and "soʻmda qancha" in r["notes"][0] and "usd" not in r["accounts"]
+
+
+def test_tiny_sum_income_is_questioned():
+    r = build("#kirim #naqd\n\nNamuna", {**RECEIPT, "amount": 400}, d.IN)
+    assert d.missing(r) == ["summa"] and "juda kam" in r["notes"][0]
+    assert d.correct(r, "400", TODAY)[1] and money_of(d.correct(r, "400$", TODAY)[0]) == (400.0, "USD", ["usd"])
+
+
+@pytest.mark.parametrize("text", ["400 dollar $", "400 soʻm emas 400$", "Kirim: 400$", "$400", "summa: 400 USD", "400$\nhisob: naqd"])
+def test_dollar_correction_is_understood(text):
+    old = {**build(USD_INCOME, None, d.IN), "amount": 400.0, "currency": "UZS", "accounts": ["naqd"]}
+    r, errors = d.correct(old, text, TODAY)
+    assert not errors and money_of(r) == (400.0, "USD", ["usd"]) and r["purpose"] == old["purpose"]
+    assert "Summa: 400 soʻm → $400" in d.changes(old, r)
+
+
+def test_back_to_sums_and_account_change_never_converts_silently():
+    r = build(USD_INCOME, None, d.IN)
+    assert money_of(d.correct(r, "5 000 000 soʻm", TODAY)[0]) == (5000000.0, "UZS", ["naqd"])
+    assert money_of(d.correct(r, "hisob: NBU", TODAY)[0]) == (None, "UZS", ["nbu"])
+    assert money_of(d.correct(r, "4 800 000\nNBU", TODAY)[0]) == (4800000.0, "UZS", ["nbu"])
+
+
+def test_same_number_in_another_currency_is_not_a_duplicate():
+    r = build(USD_INCOME, None, d.IN)
+    assert ledger.match(r, LINK, [row(400, kind=d.IN)]) is None
+    dollars = row(400, kind=d.IN)
+    dollars["fields"][pr.TX_CURRENCY] = "USD"
+    assert ledger.match(r, LINK, [dollars])["kind"] == "similar"
+
+
+# --- dublikat ---
+
+
 
 
 def row(amount=500000, day="2026-12-22", note="", kind=d.OUT, name="Chiqim - Targetologga to'lov"):
@@ -399,6 +468,14 @@ def test_unclear_correction_keeps_the_card(env):
     assert asyncio.run(flow.handle_correction(answer, db=env.db)) == "unclear"
     press(env, "chek:ok:500:tbc", card_id=card_id)
     env.write.assert_awaited_once()
+
+
+def test_exclamation_is_not_written_as_purpose(env):
+    post(env)
+    answer = env.chat.message(600, caption=None, text="Voy boʻlmadi 🤦", reply=env.chat.sent[-1][0])
+    assert asyncio.run(flow.handle_correction(answer, db=env.db)) == "unclear"
+    assert "Tushunmadim" in env.chat.sent[-1][1]
+    assert env.db.state["receipt:-1009000001010:500"]["draft"]["purpose"] == "Targetologga to'lov"
 
 
 def test_airtable_failure_is_not_reported_as_done(env):
