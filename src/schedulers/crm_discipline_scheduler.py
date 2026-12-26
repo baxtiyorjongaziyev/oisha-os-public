@@ -60,8 +60,7 @@ async def crm_capacity_archiver_loop() -> None:
                         targets = stagnant[:30]
                         # Closing a deal (Closed Lost) is an irreversible business
                         # decision — never auto-execute it unattended. Only report
-                        # candidates; an owner must review and archive manually
-                        # (e.g. via crm_cleaner_cli.py --apply).
+                        # candidates; an owner must review and archive manually.
                         lead_ids = [lead.get("id") for lead in targets]
                         logger.warning(
                             "[ARCHIVER_LOOP] %s stagnant lead(s) candidate for archiving "

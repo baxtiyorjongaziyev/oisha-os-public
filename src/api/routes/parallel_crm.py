@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from src.api import crm_menu
 from src.api.crm_navigation import same_origin
 from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_chats, parallel_deliveries, parallel_my_tasks, parallel_tasks, parallel_unsorted
 from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
@@ -74,6 +75,7 @@ def _page(principal, view):
                             """<p><a href="/api/crm/parallel/my-callbacks">Menga biriktirilgan soʻrovlar</a></p>""")
     if has_permission(principal, Permission.USERS_MANAGE_LIMITED):
         page = page.replace("<!-- checks-link -->", CHECKS_LINK)
+    page = page.replace("<!-- module-links -->", crm_menu.render(principal))
     if principal.role is Role.OWNER and principal.auth_type == "session":
         page = page.replace("<!-- signout-link -->", SIGNOUT_LINK)
     if view == "checks":
@@ -113,7 +115,7 @@ async def asset(asset: str):
                      "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_calls.js", "parallel_drag.js",
                      "parallel_motion.css", "parallel_motion.js", "parallel_phone.css", "parallel_touch.js",
                      "parallel_my_tasks.css", "parallel_my_tasks.js", "parallel_task_actions.js",
-                     "parallel_chats.css", "parallel_chats.js",
+                     "parallel_chats.css", "parallel_chats.js", "parallel_seller_chats.js",
                      "parallel_unsorted.css", "parallel_unsorted.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)

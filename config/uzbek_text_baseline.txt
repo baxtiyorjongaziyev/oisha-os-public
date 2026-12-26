@@ -207,9 +207,7 @@
 15	src/schedulers/speed_to_lead.py
 12	src/schedulers/training_advice_scheduler.py
 18	src/schedulers/unowned_lead_alert.py
-3	src/scripts/amocrm_oauth_guide.py
 16	src/scripts/export_tez_natija_crm.py
-3	src/scripts/get_amocrm_token.py
 2	src/scripts/import_bulk_contacts.py
 3	src/scripts/oauth_server.py
 4	src/scripts/test_vibevoice_asr.py
@@ -353,7 +351,6 @@
 10	src/services/core/crm/auditor/tasks_notes.py
 2	src/services/core/crm/auditor/telegram_history.py
 11	src/services/core/crm/auditor/temperature.py
-12	src/services/core/crm/crm_cleaner_cli.py
 14	src/services/core/crm/crm_file_offloader.py
 4	src/services/core/crm/crm_guard.py
 1	src/services/core/crm/crm_integration.py
