@@ -109,11 +109,13 @@ function renderBoard() {
     (data.pipelines.find(p=>String(p.id)===pipeline)?.name || "Sotuv bo‘limi");
   $("show-empty").disabled=gapsOnly;
   const all=boardStages(leads,pipeline,searching), stages=searching && !gapsOnly?searchStages(all,leads):all, board=$("board");
-  const before=measureCards(), view=[pipeline,seller,searching,gapsOnly].join();
+  const before=measureCards(), list=listMode(), view=[pipeline,seller,searching,gapsOnly,list].join();
   // Telefonda har ustun alohida aylanadi: yangilanishda joyi saqlanadi.
   const depth=new Map([...columnNodes].map(([key,col])=>[key,col.scrollTop]));
+  const listDepth=board.scrollTop;
   cardNodes=new Map();columnNodes=new Map();
   board.replaceChildren();
+  showLayout();
   const inbox=unsortedColumn(searching?$("pipeline").value:pipeline,seller,showEmpty && !searching);
   if(inbox){columnNodes.set("unsorted",inbox);board.append(inbox);}
   if(searching && !leads.length && inbox)return;
@@ -123,6 +125,11 @@ function renderBoard() {
     return;
   }
   if(gapsOnly && data.followup)sortFollowupStages(stages,leads);
+  if(list){
+    board.append(leadList(all,leads));
+    if(view===boardView)board.scrollTop=listDepth;
+    return playBoard(before,view);
+  }
   for(const stage of stages){
     const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&shownStage(l)===stage.id);
     // "Saralanmagan" arizalar bitim emas, ularni unsortedColumn alohida ustunda koʻrsatadi.

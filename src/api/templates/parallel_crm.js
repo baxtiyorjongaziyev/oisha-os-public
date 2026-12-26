@@ -199,6 +199,7 @@ $("close").onclick=()=>$("detail").close();
 $("pipeline").onchange=()=>{clearTimeout(searchTimer);$("search").value="";offset=0;$("board").scrollLeft=0;refreshBoard();};
 $("seller").onchange=()=>{$("board").scrollLeft=0;renderBoard();};
 $("show-empty").onchange=renderBoard;
+$("list-toggle").onclick=toggleList;
 $("search").oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{offset=0;$("board").scrollLeft=0;refreshBoard();},300);};
 $("prev").onclick=()=>{offset=Math.max(0,offset-data.limit);refreshBoard();};
 $("next").onclick=()=>{offset+=data.limit;refreshBoard();};
