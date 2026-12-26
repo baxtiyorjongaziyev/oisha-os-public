@@ -407,7 +407,7 @@ telethon==1.46.0
     # via
     #   -r requirements.txt
     #   telegram-mcp
-tenacity==9.2.1
+tenacity==9.1.4
     # via
     #   -r requirements.txt
     #   google-genai
