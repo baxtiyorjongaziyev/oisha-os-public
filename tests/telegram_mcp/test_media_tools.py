@@ -196,10 +196,21 @@ async def test_sticker_and_gif_ids_must_come_from_a_search(telegram):
         "👍", types.InputStickerSetEmpty())])
     telegram.answer = SimpleNamespace(documents=[document])
     found = json.loads(await extras.get_stickers("https://t.me/addstickers/Toplam"))
-    assert found == [{"sticker_id": 5, "emoji": "👍", "type": "image/webp"}]
+    token = found[0].pop("sticker_id")
+    assert isinstance(token, str) and found == [{"emoji": "👍", "type": "image/webp"}]
     assert telegram.requests[0].stickerset.short_name == "Toplam"
-    await extras.send_sticker("me", sticker_id=5)
-    assert telegram.sent[0][1].id.access_hash == 6
+    await extras.send_sticker("me", sticker_id=token)
+    item = telegram.sent[0][1].id
+    assert (item.id, item.access_hash, item.file_reference) == (5, 6, b"r")
+
+
+async def test_found_id_survives_a_restart_and_long_numbers():
+    big = types.Document(5206465012406685830, -8765432109876543211, bytes(range(200, 240)), None, "video/mp4", 10, 1, [])
+    item = extras.recall(json.loads(json.dumps(extras.remember(big))), "get_gif_search")
+    assert (item.id, item.access_hash, item.file_reference) == (big.id, big.access_hash, big.file_reference)
+    for wrong in (big.id, "a.b.c", "1.2", "1.2.***"):
+        with pytest.raises(MediaError, match="get_gif_search"):
+            extras.recall(wrong, "get_gif_search")
 
 
 async def test_vote_and_story(telegram):
@@ -345,6 +356,14 @@ async def test_read_photo_returns_a_picture(telegram):
     assert list(telegram.root.glob("job_*")) == []
 
 
+async def test_open_sessions_can_read_through_the_old_name(telegram):
+    """Ochiq suhbatlar yangi vosita nomini koʻrmaydi, eski nom ham mazmunni bersin."""
+    telegram.messages[5] = telegram_photo()
+    assert json.loads(await read.get_media_info("me", 5))["kind"] == "photo"
+    _info, image = await read.get_media_info("me", 5, content=True)
+    assert image.data.startswith(b"\xff\xd8")
+
+
 def file_message(name, content, kind="document", **flags):
     file = SimpleNamespace(name=name, ext="", size=len(content), mime_type="x/y", duration=None, width=None, height=None)
     fields = {"id": 8, "media": types.MessageMediaDocument(), "noforwards": False, "file": file, "content": content,
@@ -360,6 +379,16 @@ async def test_read_round_video_gives_frames_and_speech(telegram, clip):
     info, speech, frames = await read.read_media("me", 8)
     assert json.loads(info)["kind"] == "video_note" and json.loads(speech) == {"speech_text": "salom"}
     assert Image.open(io.BytesIO(frames.data)).size == (1280, 1280)
+
+
+@needs_ffmpeg
+async def test_video_sent_as_a_file_still_shows_frames(telegram, clip):
+    message = file_message("reklama.mp4", (telegram.root / clip).read_bytes())
+    message.file.mime_type = "video/mp4"
+    telegram.messages[8] = message
+    info, frames = await read.read_media("me", 8)
+    assert json.loads(info)["kind"] == "document"
+    assert Image.open(io.BytesIO(frames.data)).format == "JPEG"
 
 
 async def test_voice_without_premium_says_so(telegram):
