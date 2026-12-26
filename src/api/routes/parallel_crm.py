@@ -419,7 +419,7 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
     except ReadsBlocked:
         raise
     except Exception as exc:
-        operation, refused = await edit_block.refusal(store, lead_id, request_id, journal)
+        operation, refused = await edit_block.refusal(store, lead_id, request_id, patch, journal)
         if refused:
             raise HTTPException(*refused) from exc
     runtime.wake()

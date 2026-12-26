@@ -189,6 +189,39 @@ def test_saved_edit_is_accepted_when_only_the_answer_failed(case, monkeypatch):
     assert saved.status_code == 202 and saved.json()["state"] == "queued"
 
 
+def test_same_request_id_with_another_patch_is_not_accepted(case, monkeypatch):
+    enqueue = case.store.enqueue
+
+    async def raced(request_id, lead_id, actor, base, patch, **kwargs):
+        await enqueue(request_id, lead_id, actor, base, {"name": "Synthetic winner"}, **kwargs)
+        raise RuntimeError("synthetic")
+
+    monkeypatch.setattr(case.store, "enqueue", raced)
+    refused = edit(case)
+    assert (refused.status_code, refused.json()["detail"]) == (409, "Request ID conflict")
+
+
+@pytest.mark.parametrize("patch", [NOTE, TASK])
+def test_uncertain_activity_never_claims_nothing_was_sent(case, patch):
+    key = submit(case, patch)
+    asyncio.run(case.store.state(key, "uncertain", "write_outcome_unknown"))
+    case.remote.item.update(responsible_user_id=8, updated_at=999)
+    assert dispatch(case, key)["reason"] == "manual_review_required"
+    assert not case.posts
+
+
+def test_task_stops_when_the_deal_is_renamed_during_the_check(case, monkeypatch):
+    key = submit(case, TASK)
+
+    async def slow(*args, **kwargs):
+        case.remote.item["name"] = "mijoz emas"
+        return False, ""
+
+    monkeypatch.setattr("src.services.core.crm.non_client_filter.is_lead_marked_as_non_client", slow)
+    assert dispatch(case, key)["reason"] == "remote_changed"
+    assert not case.posts
+
+
 def test_baseline_keeps_every_guard():
     item = lead(custom_fields_values=seller(5))
     assert {"pipeline_id", "responsible_user_id", "seller_enum", "status_id"} <= set(baseline(item))

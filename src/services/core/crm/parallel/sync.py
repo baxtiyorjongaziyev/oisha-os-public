@@ -186,7 +186,8 @@ class Sync:
             return
         if "note" in patch or "task" in patch:
             from .activities import dispatch_activity
-            if moved(base, live, patch):
+            # An uncertain activity may already exist: it needs a review, not "changed".
+            if operation["state"] == "queued" and moved(base, live, patch):
                 await self.store.transition(op_id, operation["state"], "conflict", "remote_changed")
                 return
             await self.renew()

@@ -1,6 +1,8 @@
 """Explain a deal locked by an edit the viewer may not see, without showing that edit."""
 from __future__ import annotations
 
+import json
+
 from . import journal
 
 WAITING = ("Bu bitimda avval kiritilgan boshqa oʻzgarish amoCRMʼga yuborilishini kutmoqda. "
@@ -23,11 +25,16 @@ async def hidden(store, lead_id) -> str | None:
     return REVIEW if rows[0]["state"] == "conflict" else WAITING
 
 
-async def refusal(store, lead_id, request_id, access):
+async def refusal(store, lead_id, request_id, patch, access):
     """After a failed insert: (saved operation, None) or (None, (status, message))."""
     own = await journal.current(store, lead_id, access)
     if own and own["id"] == request_id:
-        return own, None
+        # The insert may have worked although its answer failed. Another patch under
+        # the same ID was not saved, so it must not look accepted.
+        saved = await store.operation(request_id, **access)
+        if saved and json.loads(saved["patch"]) == patch:
+            return own, None
+        return None, (409, "Request ID conflict")
     if own:
         return None, (409, NOT_SAVED + OWN)
     text = await hidden(store, lead_id)

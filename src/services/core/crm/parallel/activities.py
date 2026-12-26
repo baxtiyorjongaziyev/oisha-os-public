@@ -1,7 +1,7 @@
 """One POST per journal entry, including when the result is ambiguous."""
 from . import write_scope
 from .remote import safe_note, write_receipt
-from .schema import baseline, moved
+from .schema import baseline
 
 
 async def publish(remote, lead, patch):
@@ -46,7 +46,7 @@ async def dispatch_activity(sync, operation, lead, patch):
             return
         await sync.renew()
         latest = await sync.remote.lead(lead["id"])
-        if latest.get("is_deleted") or moved(baseline(lead), baseline(latest), patch):
+        if latest.get("is_deleted") or baseline(latest) != baseline(lead):
             await sync.store.upsert_for_operation("leads", latest, int(sync.clock()), key, "queued")
             await sync.store.transition(key, "queued", "conflict", "remote_changed")
             return
