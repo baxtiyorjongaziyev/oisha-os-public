@@ -30,6 +30,7 @@ SCOPED = {
     ("GET", "/leads/{lead_id}/calls/{note_id}/transcript"),
     ("GET", "/leads/{lead_id}/chats"), ("GET", "/leads/{lead_id}/chats/{chat_id}"),
     ("GET", "/my-callbacks"), ("POST", "/my-callbacks/outcome"), ("POST", "/callbacks/compare"),
+    ("GET", "/tasks"), ("GET", "/my-tasks"),
 }
 
 
@@ -122,6 +123,28 @@ def test_board_search_and_focus_never_show_a_hidden_deal(world, query, search):
     assert set(data["cards"]) <= {str(OWN)}
     assert data["loaded_total"] <= 1
     assert not data["focus_visible"]
+
+
+def test_task_page_and_list_show_only_own_deals(world):
+    page = world.client.get(ROOT + "/tasks")
+    assert page.status_code == 200 and SECRET not in page.text
+    seen = []
+    for group in ("overdue", "today", "tomorrow", "later"):
+        response = world.client.get(f"{ROOT}/my-tasks?group={group}")
+        assert response.status_code == 200 and SECRET not in response.text
+        seen += [task["lead_id"] for task in response.json()["items"]]
+    assert seen == [OWN]
+    assert world.client.get(ROOT + "/my-tasks?seller=6").status_code == 403
+
+
+@pytest.mark.parametrize("hidden", HIDDEN)
+def test_task_of_a_hidden_deal_cannot_be_finished_or_moved(world, hidden):
+    for change in ({"result": "x"}, {"text": "x"}, {"complete_till": 2000000100}):
+        body = {"request_id": str(uuid4()), "revision": revision(world.rows[hidden]),
+                "patch": {"task_update": {"id": hidden + 1, "seen_at": 0, **change}}}
+        response = world.client.patch(f"{ROOT}/leads/{hidden}", json=body, headers=HEADERS)
+        assert response.status_code == 404, change
+    assert asyncio.run(world.store.operations()) == []
 
 
 def test_seller_snapshot_has_no_manager_review(world):
