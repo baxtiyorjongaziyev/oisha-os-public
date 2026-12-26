@@ -79,7 +79,9 @@ class _Query:
 
     def number(self, number):
         wanted = self.phone
-        return number.endswith(wanted) or number.startswith((wanted, "998" + wanted))
+        # Four digits in the middle of a number would match far too many clients.
+        return (len(wanted) > MIN_PHONE_DIGITS and wanted in number
+                or number.endswith(wanted) or number.startswith((wanted, "998" + wanted)))
 
     def phones(self, name, fields=None):
         return bool(self.phone) and (

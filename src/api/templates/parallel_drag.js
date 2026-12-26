@@ -1,20 +1,25 @@
 "use strict";
 // Bitimni sichqoncha bilan boshqa bosqichga koʻchirish. Yuborish yoʻli kartadagi "Saqlash" bilan bir xil.
 const moves=new Map();
+const cardLeads=new WeakMap(), columnStages=new WeakMap();
 let dragged=null, moveTimer=0, moveTries=0;
 
 function movable(lead){
   return !!data.writeback && !!data.can_write && !gapsOnly && !lead.is_deleted && !activeOp(lead.id) && !moves.has(lead.id);
 }
 // Yopish va saralanmaganga qaytarish tasodifan boʻlmasligi uchun faqat karta ichida qilinadi.
-function dropAllowed(stage){
-  return !!dragged && stage.pipeline_id===dragged.pipeline_id && stage.id!==dragged.status_id
+function canDrop(lead,stage){
+  return stage.pipeline_id===lead.pipeline_id && stage.id!==lead.status_id
     && stage.type!==1 && ![142,143].includes(stage.id);
 }
+function dropAllowed(stage){return !!dragged && canDrop(dragged,stage);}
 function shownStage(lead){return moves.get(lead.id)?.status_id ?? lead.status_id;}
 function draggableCard(card,lead){
   if(!movable(lead))return;
-  card.draggable=true;
+  cardLeads.set(card,lead);
+  // Barmoq uchun brauzerning oʻz sudrashi oʻchadi, uni parallel_touch.js bajaradi.
+  card.draggable=!globalThis.matchMedia || matchMedia("(any-pointer: fine)").matches;
+  card.addEventListener("pointerdown",event=>{card.draggable=event.pointerType!=="touch";});
   card.addEventListener("dragstart",event=>{
     dragged=lead;
     event.dataTransfer.effectAllowed="move";
@@ -24,6 +29,7 @@ function draggableCard(card,lead){
   card.addEventListener("dragend",()=>{dragged=null;renderBoard();});
 }
 function dropColumn(col,stage){
+  columnStages.set(col,stage);
   col.addEventListener("dragover",event=>{
     if(!dropAllowed(stage))return;
     event.preventDefault();

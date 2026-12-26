@@ -17,6 +17,7 @@ const reasons = {seller_changed:"Bitim sotuvchisi oʻzgargan. Kartani qayta teks
 function el(tag, text, cls) { const node = document.createElement(tag); if(text !== undefined)node.textContent=text; if(cls)node.className=cls;return node; }
 function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ", {timeZone:"Asia/Tashkent"}) : "Hali tekshirilmagan";}
 function resetConsole(){
+  clearChats();
   clearTaskLinks();
   boardVersion++;detailVersion++;clearSales();receiptVersion++;deliveryVersion++;intakeRevision++;clearTimeout(searchTimer);
   data=selected=pendingEdit=null;
@@ -185,7 +186,7 @@ $("edit").addEventListener("submit",async event=>{
 });
 $("stage").onchange=paintStage;
 $("edit-reset").onclick=resetCard;
-$("detail").addEventListener("close",()=>{detailVersion++;selected=pendingEdit=null;});
+$("detail").addEventListener("close",()=>{detailVersion++;clearChats();selected=pendingEdit=null;});
 $("close").onclick=()=>$("detail").close();
 $("pipeline").onchange=()=>{clearTimeout(searchTimer);$("search").value="";offset=0;$("board").scrollLeft=0;refreshBoard();};
 $("seller").onchange=()=>{$("board").scrollLeft=0;renderBoard();};

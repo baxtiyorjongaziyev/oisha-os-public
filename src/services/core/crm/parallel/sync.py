@@ -11,7 +11,7 @@ from src.time_utils import is_quiet_hours
 
 from . import write_scope
 from .custom_fields import sets_seller
-from .schema import RemoteLead, baseline, matches
+from .schema import RemoteLead, baseline, matches, moved
 from .remote import RemoteMissing, RemoteUnavailable
 from .reconcile import KINDS, SAFE_REMOTE_ERRORS, TRANSIENT_ERRORS, error_code
 
@@ -186,7 +186,8 @@ class Sync:
             return
         if "note" in patch or "task" in patch:
             from .activities import dispatch_activity
-            if live != base:
+            # An uncertain activity may already exist: it needs a review, not "changed".
+            if operation["state"] == "queued" and moved(base, live, patch):
                 await self.store.transition(op_id, operation["state"], "conflict", "remote_changed")
                 return
             await self.renew()
@@ -198,7 +199,7 @@ class Sync:
         if operation["state"] == "uncertain":
             await self.store.transition(op_id, "uncertain", "conflict", "ambiguous_write_review_required")
             return
-        if live != base:
+        if moved(base, live, patch):
             await self.store.transition(op_id, "queued", "conflict", "remote_changed")
             return
         await self._send_patch(operation, patch, live)

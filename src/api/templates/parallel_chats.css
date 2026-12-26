@@ -1,0 +1,9 @@
+#chats{margin:18px 0}
+#chats h4{margin:10px 0 8px;font-size:13px;font-weight:600;color:var(--ink)}
+.chat-box{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.chat-msg{max-width:78%;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.chat-client{align-self:flex-start}
+.chat-team{align-self:flex-end;background:#e8f3fd}
+.chat-text{margin:0;color:var(--ink);font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-file,.chat-time{display:block;font-size:12px;color:var(--muted)}
+.chat-older{align-self:center}

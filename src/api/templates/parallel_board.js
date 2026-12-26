@@ -110,7 +110,9 @@ function renderBoard() {
   $("show-empty").disabled=gapsOnly;
   const all=boardStages(leads,pipeline,searching), stages=searching && !gapsOnly?searchStages(all,leads):all, board=$("board");
   const before=measureCards(), view=[pipeline,seller,searching,gapsOnly].join();
-  cardNodes=new Map();
+  // Telefonda har ustun alohida aylanadi: yangilanishda joyi saqlanadi.
+  const depth=new Map([...columnNodes].map(([key,col])=>[key,col.scrollTop]));
+  cardNodes=new Map();columnNodes=new Map();
   board.replaceChildren();
   if(!stages.length || (!leads.length && (searching || !showEmpty))){
     board.append(el("p",searching ? "Bitim topilmadi. Ism, bitim raqami yoki telefonning oxirgi 4 ta raqamini yozib koʻring." : !stages.length && !gapsOnly ? "Hali bitim yoki voronka yuklanmagan."
@@ -122,7 +124,11 @@ function renderBoard() {
     const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&shownStage(l)===stage.id);
     // "Saralanmagan" arizalar nusxaga olinmaydi, shuning uchun "0 ta" deb koʻrsatilmaydi.
     if(!items.length && (!showEmpty || stage.type===1))continue;
-    board.append(stageColumn(stage,items));
+    const col=stageColumn(stage,items), key=stage.pipeline_id+":"+stage.id;
+    columnNodes.set(key,col);
+    board.append(col);
   }
+  // Hamma ustun qoʻshilgach: ertaroq oʻlchansa, doska boshiga qaytib qoladi.
+  if(view===boardView)for(const [key,col] of columnNodes)if(depth.get(key))col.scrollTop=depth.get(key);
   playBoard(before,view);
 }

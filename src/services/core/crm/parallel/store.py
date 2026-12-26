@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import time
 
+from . import search
 from .lead_identity import LIVE_ENTITY, LIVE_ROW
+from .lead_search import matching_leads
 from .read_guard import ReadGuard
 
 
@@ -223,7 +225,6 @@ class Store:
         return " AND " + self._SINGLE_ENUM.format(col=col) + "=?", [field_id, enum_id]
 
     async def entity_filter(self, kind, query, field_enum, sales_gaps, active_enums):
-        escaped = query.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         clause, extra = self._field_clause("payload", field_enum)
         if sales_gaps:
             from ..amocrm_pipeline_config import SALES_PIPELINE_ID
@@ -240,18 +241,16 @@ class Store:
                 extra.append(json.dumps(active_enums))
             clause = (" AND json_extract(payload,'$.pipeline_id')=?"
                       " AND json_extract(payload,'$.status_id') NOT IN (142,143) AND " + predicate)
-        named = "COALESCE(LOWER(json_extract(payload,'$.name')),'') LIKE ? ESCAPE '\\'"
-        term = "%" + escaped + "%"
         if kind == "leads" and query.strip():
-            from .lead_search import matching_leads
-            named = "id IN (SELECT value FROM json_each(?))"
-            term = json.dumps(await matching_leads(self, query))
-        filters = named + clause
+            found, words = "id IN (SELECT value FROM json_each(?))", [json.dumps(await matching_leads(self, query))]
+        else:
+            found, words = search.clause(kind, query)
+        filters = found + clause
         if kind == "leads":
             where = "kind=? AND CASE WHEN " + LIVE_ROW + " THEN " + filters + " ELSE 0 END"
         else:
             where = "kind=? AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0 AND " + filters
-        params = [kind, term] + extra
+        params = [kind, *words, *extra]
         return where, params
 
     async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query="",
