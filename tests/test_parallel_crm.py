@@ -288,7 +288,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     from fastapi.testclient import TestClient
     from src.api import security
     from src.api.rbac import Principal, Role
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
 
     current = [Principal("seller-a", Role.SELLER, "test")]
     monkeypatch.setattr(security, "authorize_connection", lambda request: current[0])
@@ -556,7 +556,7 @@ def _composed_app_runs(monkeypatch, enabled):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
     from src.services.core.crm.parallel import runtime
     calls = []
 
@@ -826,7 +826,7 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
     contacts, deals = await phone_index(store, (SELLER, 1))
     assert contacts["998000000001"] == {1}
     assert deals["998000000001"] == {101}
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
     from unittest.mock import AsyncMock, patch
     import json
     import time
@@ -1118,8 +1118,8 @@ async def test_late_contact_replayed_without_resetting_cursor_or_duplicating(sto
 @pytest.mark.parametrize("phone", ["000000001 ext 12", "00000/00001", "00+0000001", "abc000000001"])
 async def test_bad_phone_rejected_before_lookup_or_creation(monkeypatch, phone):
     from unittest.mock import AsyncMock, Mock
-    from src.api import crm_lead_create
-    from src.api.routes import parallel_crm as api
+    from src.api.crm import lead_create as crm_lead_create
+    from src.api.crm.routes import parallel_crm as api
 
     lookup = AsyncMock()
     writer = Mock()
@@ -1560,8 +1560,8 @@ async def test_manual_customer_confirmation_is_scoped_on_direct_post(store, monk
     import time
     from unittest.mock import AsyncMock, Mock
     from src.api.rbac import Principal, Role
-    from src.api import crm_lead_create
-    from src.api.routes import parallel_crm as api
+    from src.api.crm import lead_create as crm_lead_create
+    from src.api.crm.routes import parallel_crm as api
 
     now = int(time.time())
     await store.set_metadata({"sync": {"state": "ready"}, "checked_leads": now,

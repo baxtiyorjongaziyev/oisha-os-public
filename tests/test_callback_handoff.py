@@ -14,10 +14,10 @@ from fastapi.testclient import TestClient
 
 from scripts import callback_backup as backup
 from src.api import security
-from src.api.crm_navigation import BOARD, CALLBACKS, INBOX, otp_destination
+from src.api.crm.navigation import BOARD, CALLBACKS, INBOX, otp_destination
 from src.api.rbac import Principal, Role
-from src.api.routes import callback_inbox as ui
-from src.api.routes import parallel_crm
+from src.api.crm.routes import callback_inbox as ui
+from src.api.crm.routes import parallel_crm
 from src.services.core.leads import callback_assignments as handoff
 from src.services.core.leads import callback_outcomes as outcomes
 from src.services.core.leads import callback_receipts as receipts

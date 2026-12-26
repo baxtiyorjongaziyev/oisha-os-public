@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.api import crm_phone_check
-from src.api import crm_lead_create
+from src.api.crm import phone_check as crm_phone_check
+from src.api.crm import lead_create as crm_lead_create
 from src.services.core.crm.parallel import duplicates
 from src.services.core.crm.seller_field import seller_field_payload
 from src.services.core.leads import meta_replay

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from src.api.crm_navigation import CRM_PAGES
+from src.api.crm.navigation import CRM_PAGES
 from src.api.rbac import Principal, Role
 from src.services.core.crm import team_roster
 from src.services.core.crm.parallel import my_tasks
@@ -369,7 +369,7 @@ def test_browser_behaviour(script):
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src/api/templates"
+    templates = Path(__file__).resolve().parents[1] / "src/api/crm/templates"
     subprocess.run([node, "-"], input=script, text=True, encoding="utf8", cwd=templates, timeout=15, check=True)
 
 

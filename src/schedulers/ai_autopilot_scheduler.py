@@ -14,7 +14,7 @@ logger = logging.getLogger("AIAutopilotScheduler")
 async def ai_autopilot_loop() -> None:
     """Periodically scan recent leads, dialogs and call recordings for AI automation."""
     await asyncio.sleep(15)
-    from src.services.core.amocrm_alert_forwarder import AmoCrmAlertForwarder
+    from src.services.core.crm.amocrm_alert_forwarder import AmoCrmAlertForwarder
     from src.services.core.call_analyzer import CallAnalyzer
     from src.services.core.telegram.telegram_task_creator import TelegramTaskCreator
     from src.services.utils.voice_processor import VoiceProcessor

@@ -169,11 +169,11 @@ from src.api.routes.agency_mcp import router as agency_mcp_router
 from src.api.routes.metasell_dashboard import router as metasell_dashboard_router
 from src.api.routes.metasell_dashboard import webhook_router as cockpit_webhook_router
 from src.api.routes.openclaw_gateway import router as openclaw_router
-from src.api.routes.parallel_crm import router as parallel_crm_router
+from src.api.crm.routes.parallel_crm import router as parallel_crm_router
 from src.api.routes.payme import router as payme_router
 from src.api.routes.product_suite import router as product_router
 from src.api.routes.sales_quality import router as sales_quality_router
-from src.api.routes.seller_panel import router as seller_panel_router
+from src.api.crm.routes.seller_panel import router as seller_panel_router
 from src.services.sales_quality.console_routes import router as sales_quality_console_router
 from src.api.routes.system_dashboard import router as system_router
 from src.api.routes.telegram_mcp import router as telegram_mcp_router

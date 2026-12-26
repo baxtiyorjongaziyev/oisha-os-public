@@ -20,7 +20,7 @@ from src.services.core.action_parser import ActionParser
 from src.services.utils.access_manager import AccessManager
 from src.services.core.activity_monitor import ActivityMonitor
 from src.services.core.admin_bot import AdminBot
-from src.services.core.amocrm_alert_forwarder import AmoCrmAlertForwarder
+from src.services.core.crm.amocrm_alert_forwarder import AmoCrmAlertForwarder
 from src.services.core.audit_agent import AuditAgent
 from src.services.core.safe_responder import SafeResponder
 from src.services.core.telegram.session_manager import SessionManager

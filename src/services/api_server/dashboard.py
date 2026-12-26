@@ -43,7 +43,7 @@ async def capi_quick_redirect():
 @router.get("/api/simple-crm/")
 async def old_crm_pages():
     """Saved links to the removed CRM pages open the sales board, which handles its own login."""
-    from src.api.crm_navigation import BOARD
+    from src.api.crm.navigation import BOARD
     return RedirectResponse(url=BOARD, headers={"Cache-Control": "no-store"})
 
 
@@ -52,7 +52,7 @@ async def client_dashboard(request: Request):
     """Serve the Client Dashboard (MVP)."""
     # crm.* is the short address of the sales board; the board handles its own login.
     if (request.url.hostname or "").startswith("crm."):
-        from src.api.crm_navigation import BOARD
+        from src.api.crm.navigation import BOARD
         return RedirectResponse(url=BOARD, headers={"Cache-Control": "no-store"})
     # Simple check for JWT token in cookies
     token = request.cookies.get("oisha_token")

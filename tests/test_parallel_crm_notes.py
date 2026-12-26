@@ -83,7 +83,7 @@ def _client(store, monkeypatch, principal):
     from fastapi.testclient import TestClient
 
     from src.api import security
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
 
     monkeypatch.setattr(security, "authorize_connection", lambda request: principal[0])
     monkeypatch.setenv("OISHA_CRM_SELLER_ENUM_MAP_JSON", '{"seller-a":5,"seller-b":6}')
@@ -113,7 +113,7 @@ def test_api_serves_notes_calls_and_companies_from_mirror(store, monkeypatch):
     asyncio.run(store.set_meta("checked_notes", 100))
     live = FakeRemote()
     live.item = item
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
     monkeypatch.setattr(api.runtime, "get_remote", lambda: live)
     path = "/api/crm/parallel/leads/"
 
@@ -139,7 +139,7 @@ def test_api_falls_back_to_amocrm_before_first_notes_pull(store, monkeypatch):
 
 def test_reassigned_lead_hides_mirrored_notes_from_former_seller(store, monkeypatch):
     from src.api.rbac import Principal, Role
-    from src.api.routes import parallel_crm as api
+    from src.api.crm.routes import parallel_crm as api
 
     client = _client(store, monkeypatch, [Principal("seller-a", Role.SELLER, "test")])
     asyncio.run(store.upsert("leads", lead(custom_fields_values=seller(5)), 100))

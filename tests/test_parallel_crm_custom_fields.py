@@ -284,6 +284,6 @@ def test_card_sends_only_changed_fields():
                 (1, "select", 1, [{"id": 1, "name": "x"}, {"id": 2, "name": "y"}]),
                 (2, "multiselect", [12], options), (3, "text", None, []),
                 (4, "date", "2026-12-15", []), (5, "numeric", "1500", [])]]
-    templates = Path(__file__).resolve().parents[1] / "src/api/templates"
+    templates = Path(__file__).resolve().parents[1] / "src/api/crm/templates"
     subprocess.run([node, "-"], input=SCRIPT.replace("=DEFS;", "=" + json.dumps(defs) + ";"),
                    text=True, encoding="utf8", cwd=templates, timeout=15, check=True)

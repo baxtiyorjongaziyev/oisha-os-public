@@ -24,7 +24,7 @@ from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 
 from src.api.auth_service import session_revoked
-from src.api.crm_navigation import login_redirect
+from src.api.crm.navigation import login_redirect
 from src.api.rbac import Principal, Role
 
 logger = logging.getLogger(__name__)

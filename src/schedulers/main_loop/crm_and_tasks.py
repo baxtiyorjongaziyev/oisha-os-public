@@ -36,7 +36,7 @@ async def run_stagnation_and_tasks(now: datetime, monitor_fn: Any) -> None:
     # AmoCRM task due/overdue alert dispatch (Follow-up topic)
     amocrm_client = bot_rt = db_inst = None
     try:
-        from src.services.core.amocrm_task_notifier import AmoCrmTaskNotifier
+        from src.services.core.crm.amocrm_task_notifier import AmoCrmTaskNotifier
         from src.context import app_ctx
         from src.main import get_surgical_integration
 

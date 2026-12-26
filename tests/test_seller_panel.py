@@ -2,7 +2,7 @@ import pytest
 from fastapi import HTTPException
 
 from src.api.rbac import Principal, Role
-from src.api.routes import seller_panel as route
+from src.api.crm.routes import seller_panel as route
 from src.api.security import is_protected_path
 from src.services.core.crm import seller_panel as panel
 

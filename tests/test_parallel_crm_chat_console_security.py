@@ -123,7 +123,7 @@ def test_chat_lifecycle_security(scenario):
       finished=true;
     })().catch(e=>{console.error(e);process.exit(1)});
     """
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     result = subprocess.run([node, "-"], input=script, text=True, cwd=templates,
                             capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr

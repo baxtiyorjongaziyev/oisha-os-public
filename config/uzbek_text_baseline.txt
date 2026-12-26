@@ -124,7 +124,7 @@
 9	src/api/routes/health.py
 6	src/api/routes/marketing_dashboard.py
 2	src/api/routes/openclaw_gateway.py
-5	src/api/routes/parallel_crm.py
+5	src/api/crm/routes/parallel_crm.py
 10	src/api/routes/system_dashboard.py
 11	src/api/routes/telegram_mcp.py
 9	src/api/routes/telephony.py
@@ -281,7 +281,7 @@
 1	src/services/core/airtable/sync.py
 10	src/services/core/airtable_approval_callbacks.py
 9	src/services/core/ambassador_journey.py
-2	src/services/core/amocrm_alert_forwarder.py
+2	src/services/core/crm/amocrm_alert_forwarder.py
 5	src/services/core/apollo_enrich.py
 19	src/services/core/assistant/telegram_assistant_advisor.py
 3	src/services/core/attendance/admin.py

@@ -8,7 +8,7 @@ import pytest
 import requests
 
 from src.api.rbac import Principal, Role
-from src.api.routes import parallel_calls as calls
+from src.api.crm.routes import parallel_calls as calls
 from src.services.core.crm.parallel.remote import RemoteMissing
 from tests.test_parallel_crm import FakeRemote, lead, seller, store  # noqa: F401
 from tests.test_parallel_crm_notes import _client
@@ -275,5 +275,5 @@ def test_player_loads_only_on_press_and_explains_a_missing_recording():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     subprocess.run([node, "-"], input=PLAYER, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)

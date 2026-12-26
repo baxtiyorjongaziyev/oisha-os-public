@@ -219,7 +219,7 @@ def test_reply_box_never_repeats_a_press_by_itself():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(chats.__file__).resolve().parents[4] / "api" / "templates"
+    templates = Path(chats.__file__).resolve().parents[4] / "api" / "crm" / "templates"
     result = subprocess.run([node, "-e", SCRIPT], cwd=templates, capture_output=True, text=True,
                             encoding="utf-8", timeout=60)
     assert result.returncode == 0, result.stderr

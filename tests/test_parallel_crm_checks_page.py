@@ -5,11 +5,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api import crm_menu, security
+from src.api import security
+from src.api.crm import menu as crm_menu
 from src.api.auth_service import SELLER_PATH_PREFIXES
-from src.api.crm_navigation import CHECKS, CRM_PAGES
+from src.api.crm.navigation import CHECKS, CRM_PAGES
 from src.api.rbac import Principal, Role
-from src.api.routes import chat_manager, parallel_crm, seller_panel
+from src.api.routes import chat_manager
+from src.api.crm.routes import parallel_crm, seller_panel
 from src.services.api_server.oauth import _ALLOWED_REDIRECTS
 from src.services.core.crm.parallel import runtime
 

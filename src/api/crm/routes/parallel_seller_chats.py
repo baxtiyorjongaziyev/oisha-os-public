@@ -6,8 +6,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api import security
-from src.api.crm_navigation import same_origin
-from src.api.rbac import Permission, Principal, Role, has_permission, require_permissions
+from src.api.crm.navigation import same_origin
+from src.api.rbac import (
+    Permission,
+    Principal,
+    Role,
+    has_permission,
+    require_permissions,
+)
 from src.services.core.crm.parallel import runtime
 from src.services.core.crm.seller_chats import advice, data, enabled, intake, view
 

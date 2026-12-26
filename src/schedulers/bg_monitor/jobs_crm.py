@@ -33,7 +33,7 @@ class JobsCrmMixin:
     async def _job_check_amocrm_due_tasks(self) -> None:
         """AmoCRM da muddati kelgan va kechikkan vazifalarni guruh follow-up mavzusiga yo'llash."""
         try:
-            from src.services.core.amocrm_task_notifier import AmoCrmTaskNotifier
+            from src.services.core.crm.amocrm_task_notifier import AmoCrmTaskNotifier
 
             amocrm_client = self._get_amocrm_client()
             if amocrm_client and self.bot_client:

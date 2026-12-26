@@ -7,7 +7,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api import crm_lead_create, security
+from src.api import security
+from src.api.crm import lead_create as crm_lead_create
 from src.api.rbac import Permission, Principal, Role, require_permissions
 from src.services.core.crm import seller_field
 from src.api.routes.state import api_state

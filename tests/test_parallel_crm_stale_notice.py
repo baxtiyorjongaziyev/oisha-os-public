@@ -29,7 +29,7 @@ setImmediate(()=>{
 def test_warning_shows_only_when_the_server_says_the_deals_are_old():
     if not shutil.which("node"):
         pytest.skip("node is not installed")
-    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
     done = subprocess.run(["node", "-e", SCRIPT], cwd=templates, capture_output=True,
                           text=True, encoding="utf-8", timeout=60)
     assert done.returncode == 0, done.stderr

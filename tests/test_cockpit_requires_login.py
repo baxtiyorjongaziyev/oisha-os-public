@@ -3,7 +3,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from src.api.auth_service import issue_session_jwt
-from src.api.crm_navigation import BOARD, CONSOLE, otp_destination
+from src.api.crm.navigation import BOARD, CONSOLE, otp_destination
 from src.api.routes.metasell_dashboard import router, webhook_router
 from src.api_server import app
 

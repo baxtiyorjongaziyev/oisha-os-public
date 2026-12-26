@@ -7,7 +7,7 @@ import pytest
 
 from tests.test_parallel_crm_console import BOOT, SETUP
 
-TEMPLATES = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+TEMPLATES = Path(__file__).resolve().parents[1] / "src" / "api" / "crm" / "templates"
 DOM = r"""
 const saved={};
 context.localStorage={getItem:k=>saved[k]??null,setItem:(k,v)=>{saved[k]=v}};

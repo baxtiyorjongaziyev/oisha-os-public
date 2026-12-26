@@ -78,7 +78,7 @@ def card(monkeypatch):
     asyncio.run(store.upsert("leads", lead(custom_fields_values=seller(5)), 100))
     who = [Principal("seller-a", Role.SELLER, "test")]
     client = _client(store, monkeypatch, who)
-    from src.api.routes import parallel_chats as api
+    from src.api.crm.routes import parallel_chats as api
 
     def use(remote, amojo=None):
         monkeypatch.setattr(api.runtime, "get_remote", lambda: remote)
@@ -258,7 +258,7 @@ def test_card_script_merges_older_pages_and_replaces_them_on_refresh():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
-    templates = Path(chats.__file__).resolve().parents[4] / "api" / "templates"
+    templates = Path(chats.__file__).resolve().parents[4] / "api" / "crm" / "templates"
     result = subprocess.run([node, "-e", SCRIPT], cwd=templates, capture_output=True, text=True,
                             encoding="utf-8", timeout=60)
     assert result.returncode == 0, result.stderr

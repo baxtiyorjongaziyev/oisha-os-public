@@ -10,10 +10,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from src.api.routes.callback_comparison import matching_ids, page_stamp
-from src.services.core.crm.parallel import runtime
+from src.api.crm.routes.callback_comparison import matching_ids, page_stamp
+from src.services.core.crm.parallel import phone_guard, runtime
 from src.services.core.crm.parallel.duplicates import digits, phone_index
-from src.services.core.crm.parallel import phone_guard
 from src.services.core.leads import callback_assignments as assignments
 from src.services.core.leads import callback_outcomes as outcomes
 from src.services.core.leads import callback_receipts, callback_request, callback_roster

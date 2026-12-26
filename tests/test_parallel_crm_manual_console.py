@@ -12,7 +12,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="Node required"
 
 def run(script):
     result = subprocess.run(["node", "-"], input=script, capture_output=True, encoding="utf-8",
-                            cwd=Path(__file__).resolve().parents[1] / "src/api/templates",
+                            cwd=Path(__file__).resolve().parents[1] / "src/api/crm/templates",
                             timeout=12, check=False)
     assert result.returncode == 0, result.stderr[-1000:]
 

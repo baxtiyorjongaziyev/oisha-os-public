@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from src.api.rbac import Principal, Role
-from src.api import crm_lead_create
+from src.api.crm import lead_create as crm_lead_create
 from src.services.core.crm.amocrm.contacts import AmoCRMContactsMixin
 from src.services.core.crm.amocrm.leads_create import AmoCRMLeadsCreateMixin
 from src.services.core.crm.parallel import intake

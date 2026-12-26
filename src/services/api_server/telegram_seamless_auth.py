@@ -14,7 +14,7 @@ from src.api.web_auth_store import (
     create_tg_login_state,
     poll_tg_login_state,
 )
-from src.api.crm_navigation import otp_destination
+from src.api.crm.navigation import otp_destination
 from src.settings import settings
 
 logger = logging.getLogger(__name__)

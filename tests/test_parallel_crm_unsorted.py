@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from src.api import security
 from src.api.rbac import Principal, Role
-from src.api.routes import parallel_crm as api
+from src.api.crm.routes import parallel_crm as api
 from src.services.core.crm.parallel import unsorted
 from src.services.core.crm.parallel.remote import AmoRemote
 from src.services.core.crm.parallel.sync import Sync

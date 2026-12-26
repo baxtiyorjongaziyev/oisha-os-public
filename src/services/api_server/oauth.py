@@ -10,7 +10,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from src.api.crm_navigation import CRM_PAGES, WEB_PAGES
+from src.api.crm.navigation import CRM_PAGES, WEB_PAGES
 from src.api.rbac import Permission, require_permissions
 from src.context import app_ctx
 from src.database import get_db

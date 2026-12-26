@@ -10,7 +10,7 @@ import pytest
 
 from src.api import security
 from src.api.rbac import Principal, Role
-from src.api.routes import parallel_crm as api
+from src.api.crm.routes import parallel_crm as api
 from src.services.core.admin_bot import cron_jobs
 from src.services.core.crm import team_roster
 from src.services.core.crm.parallel.store import Store

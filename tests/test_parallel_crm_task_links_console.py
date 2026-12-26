@@ -95,7 +95,7 @@ setImmediate(async()=>{
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node required for the CRM console")
 def test_manager_review_paging_deadlines_and_revocation():
-    templates = Path(__file__).resolve().parents[1] / "src/api/templates"
+    templates = Path(__file__).resolve().parents[1] / "src/api/crm/templates"
     result = subprocess.run(["node", "-"], input=SCRIPT, capture_output=True, encoding="utf-8",
                             cwd=templates, timeout=10, check=False)
     assert result.returncode == 0, result.stderr[-1500:]

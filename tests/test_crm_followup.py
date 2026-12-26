@@ -8,7 +8,7 @@ import pytest
 
 from src.api import security
 from src.api.rbac import Principal, Role
-from src.api.routes import parallel_crm as api
+from src.api.crm.routes import parallel_crm as api
 from src.services.core.crm.parallel.schema import revision
 from src.services.core.crm.parallel.store import Store
 from tests.test_crm_assignment_review import sales, SNAP
