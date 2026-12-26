@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 
 from src.api import security
 from src.api.rbac import Permission, Principal, Role
-from src.api.routes import parallel_crm, simple_crm
+from src.api import crm_lead_create
+from src.api.routes import parallel_crm
 from src.services.core.crm.parallel import duplicates, phone_guard, runtime
 from src.services.core.crm.parallel.read_guard import ReadsBlocked
 from src.services.core.crm.seller_field import seller_field_payload
@@ -19,7 +20,7 @@ from src.services.core.leads import callback_roster
 
 BASE = "/api/crm/parallel"
 CHECK = BASE + "/phone-check"
-CREATES = (BASE + "/leads", "/api/simple-crm/leads")
+CREATES = (BASE + "/leads",)
 PHONE = "+998900000000"
 BODY = {"phone": PHONE, "name": "Synthetic manual"}
 CLEAR = {"matched": False, "open": 0, "lead_ids": [], "pipeline_ids": {}}
@@ -36,7 +37,6 @@ def panel(tmp_path, monkeypatch):
     monkeypatch.setattr(security, "authorize_connection", lambda connection: who[0])
     app = FastAPI()
     app.include_router(parallel_crm.router)
-    app.include_router(simple_crm.router)
     client = TestClient(app, headers={"origin": "http://testserver", "X-Oisha-CRM": "1"})
     monkeypatch.setattr(receipts, "_DB_PATH", tmp_path / "synthetic.db")
     sellers = {KEY: callback_roster.Seller("alpha", "Synthetic A", KEY),
@@ -50,9 +50,9 @@ def panel(tmp_path, monkeypatch):
     monkeypatch.setattr(phone_guard, "checkpoint", AsyncMock(return_value={"phone_revision": 1}))
     monkeypatch.setattr(duplicates, "phone_snapshot", AsyncMock(return_value=({}, {}, {}, set())))
     writer = Mock(create_lead=AsyncMock(return_value=99), add_lead_note=Mock(return_value=True))
-    writer.get_lead = AsyncMock(return_value={"id": 99, "pipeline_id": simple_crm.SALES_PIPELINE_ID,
+    writer.get_lead = AsyncMock(return_value={"id": 99, "pipeline_id": crm_lead_create.SALES_PIPELINE_ID,
                                               "custom_fields_values": seller_field_payload(11)})
-    monkeypatch.setattr(simple_crm, "_amocrm", lambda: writer)
+    monkeypatch.setattr(crm_lead_create, "_amocrm", lambda: writer)
     return SimpleNamespace(client=client, who=who, sellers=sellers, db=db, writer=writer)
 
 

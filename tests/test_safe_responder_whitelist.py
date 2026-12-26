@@ -1,6 +1,5 @@
 """Oisha bilan yozisha oladiganlar asosiy jamoa roʻyxatidan quriladi; ishdan ketganlar chiqmaydi."""
 from src.services.core import safe_responder as sr
-from src.services.core.crm import pipelines_catalog as pc
 
 
 def test_departed_staff_not_whitelisted():
@@ -16,8 +15,3 @@ def test_active_staff_and_extras_whitelisted():
     assert sr._in_whitelist(allowed, None, "@OmeganzerinJonbranding")
     assert sr._in_whitelist(allowed, 100000001, None)  # egasi
     assert not sr._in_whitelist(allowed, 123, "begona_odam")
-
-
-def test_departed_seller_not_in_crm_sellers():
-    assert all(s["slug"] != "rhonur" for s in pc.CRM_SELLERS)
-    assert pc.SELLER_ID_TO_NAME[13000002] == "Rhonur (ishdan ketgan)"

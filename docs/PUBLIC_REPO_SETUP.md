@@ -25,12 +25,12 @@ Every identity key and its type is in `config/private_identity.example.json`. Th
 Code, prompts, pages and tests use invented names (`Sigmona`, `Omeganzerin`, ...) and chat IDs (`-1009000001xxx`).
 In code they are wrapped: `real_text("Sigmona")`, `real_id(-1009000001001)` from `src/private_identity.py`. Each
 `alias.<stand-in>` key in the private file holds the real spelling in lower case (capital and upper-case forms follow
-from it) or the chat ID without the `-100` prefix. Prompt files, the CRM page and `config/moizvonki_roster.json` are
+from it) or the chat ID without the `-100` prefix. Prompt files and `config/moizvonki_roster.json` are
 converted when they are read.
 
 - New colleague or chat: invent a stand-in, wrap it, add `alias.<stand-in>` to `config/private_identity.example.json`
   and the real value to the private file. The deploy gate refuses a commit whose example has a key the server lacks.
-- Settings in `.env` keep real values, for example `CRM_SELLER_PIN_<real slug>`.
+- Settings in `.env` keep real values.
 - systemd files cannot call `real_text()`. The control repository converts them during deploy.
 
 **An empty exclusion list means nobody is excluded.** Family members and other people who must never receive

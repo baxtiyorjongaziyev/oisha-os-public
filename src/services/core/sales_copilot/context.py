@@ -1,7 +1,7 @@
 """Read-only CRM context: Call Intelligence analyses + AmoCRM-synced notes.
 
-Source: ``data/crm_dialer.db`` ``dialer_leads`` (filled by the AmoCRM sync and
-``CallIntelService``). Matching by phone digits or client-name tokens. Never writes.
+Source: ``data/crm_dialer.db`` ``dialer_leads`` (rows from the removed dialer, last
+updated 2026-11-07). Matching by phone digits or client-name tokens. Never writes.
 """
 from __future__ import annotations
 

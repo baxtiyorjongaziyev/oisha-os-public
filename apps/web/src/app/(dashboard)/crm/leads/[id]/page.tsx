@@ -26,11 +26,11 @@ export default function CRMLeadPage() {
           <span className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Bitim #{leadId}</span>
           <h1 className="text-lg font-bold text-text mt-1">Bitim tafsilotlari bu sahifada hali ko&apos;rsatilmaydi</h1>
           <p className="text-sm text-text-muted mt-1">
-            Mijozni ko&apos;rish, qo&apos;ng&apos;iroq yozish va bosqichni o&apos;zgartirish uchun oddiy CRM sahifasini oching.
+            Mijozni ko&apos;rish, qo&apos;ng&apos;iroq yozish va bosqichni o&apos;zgartirish uchun CRM sahifasini oching.
           </p>
         </div>
         <a
-          href="/api/simple-crm/"
+          href="/api/crm/parallel/console"
           className="inline-block rounded-xl bg-brand text-white px-6 py-3 text-base font-bold hover:bg-brand-hover"
         >
           CRM&apos;ni ochish

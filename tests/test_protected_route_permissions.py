@@ -25,7 +25,6 @@ EXEMPT = {
     "/docs/oauth2-redirect",
     "/redoc",
     # HTML qobiqlar: maʼlumot alohida, ruxsatli yoʻllardan keladi
-    "/api/simple-crm/",
     "/api/chat/",
     "/api/chat/analitika",
     "/api/chat/zayavkalar",
@@ -33,7 +32,6 @@ EXEMPT = {
     "/api/chat/instagram-oqimlar",  # HTML qobiq; maʼlumot API ruxsat bilan
     # Handler ichida oʻz kaliti/imzosi tekshiriladi
     "/api/leads",
-    "/api/twenty/calls",
     "/api/callmaster/webhook",
     "/api/attendance/auto/wifi",
     # Kalit faqat FIREFLIES_WEBHOOK_SECRET sozlanganda tekshiriladi
@@ -213,7 +211,6 @@ def test_telegram_callback_rejects_strangers(client, monkeypatch, db_role, emplo
 
 @pytest.mark.parametrize("path", [
     "/api/leads",
-    "/api/twenty/calls",
     "/api/callmaster/webhook",
     "/api/attendance/auto/wifi",
 ])
