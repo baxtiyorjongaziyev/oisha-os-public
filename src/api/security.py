@@ -45,6 +45,10 @@ _PROTECTED_PREFIXES = (
     "/docs",
     "/redoc",
     "/openapi.json",
+    # Cockpit pages; their data routes also check permissions in the router.
+    "/cockpit",
+    "/oisha-console",
+    "/metasell-console",
 )
 _PUBLIC_PATHS = frozenset(
     {
@@ -298,10 +302,6 @@ def require_admin_access(connection: HTTPConnection) -> Principal:
 def is_protected_path(path: str) -> bool:
     normalized = path.rstrip("/") or "/"
     if normalized in _PUBLIC_PATHS:
-        return False
-    if normalized.startswith("/api/dashboard/"):
-        return False
-    if normalized.startswith("/api/cockpit/"):
         return False
     # Oisha Connect MCP: route ichida shaxsiy oc_ kalit (hash) bilan autentifikatsiya.
     if normalized == "/api/connect/mcp" or normalized.startswith("/api/connect/mcp/"):

@@ -14,7 +14,10 @@ CHECKS = "/api/crm/parallel/checks"
 TASKS = "/api/crm/parallel/tasks"
 CALLBACKS = "/api/crm/parallel/callbacks"
 INBOX = "/api/crm/parallel/my-callbacks"
-CRM_PAGES = {BOARD: BOARD, CHECKS: CHECKS, TASKS: TASKS, CALLBACKS: CALLBACKS, INBOX: INBOX}
+CONSOLE = "/metasell-console"
+CRM_PAGES = {
+    BOARD: BOARD, CHECKS: CHECKS, TASKS: TASKS, CALLBACKS: CALLBACKS, INBOX: INBOX, CONSOLE: CONSOLE,
+}
 
 
 def same_origin(request: Request):
@@ -57,11 +60,13 @@ def otp_destination(requested: str | None, role: str | None) -> str | None:
         return INBOX
     if requested == CALLBACKS and role == Role.OWNER:
         return CALLBACKS
-    if requested == BOARD:
+    if requested in (BOARD, CONSOLE):
         try:
             permissions = ROLE_PERMISSIONS[Role(role)]
         except (ValueError, KeyError):
             return None
-        if Permission.LEAD_READ_ALL in permissions or Permission.LEAD_READ_ASSIGNED in permissions:
+        if Permission.LEAD_READ_ALL in permissions:
+            return requested
+        if requested == BOARD and Permission.LEAD_READ_ASSIGNED in permissions:
             return BOARD
     return None
