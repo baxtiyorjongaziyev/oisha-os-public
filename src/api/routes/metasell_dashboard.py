@@ -44,7 +44,8 @@ from src.services.telephony.unified_gateway import UnifiedTelephonyGateway
 
 router = APIRouter(
     tags=["oisha-cockpit"],
-    dependencies=[require_permissions(Permission.DASHBOARD_READ)],
+    # Shows every client and ad cost, so sellers and viewers stay out.
+    dependencies=[require_permissions(Permission.LEAD_READ_ALL)],
 )
 # Phone providers call these without a session; keep nothing else on this router.
 webhook_router = APIRouter(tags=["oisha-cockpit"])
