@@ -44,6 +44,8 @@ def _spawn_core_loops(bot_runtime: Any) -> None:
     _spawn(daily_frog_loop(bot_runtime, _FROG_ASSISTANT_GROUP_ID), "daily_frog_loop")
     from src.schedulers.channel_scout_scheduler import channel_scout_loop
     _spawn(channel_scout_loop(), "channel_scout_loop")
+    from src.services.core.oisha_mood.finder import mood_gif_loop
+    _spawn(mood_gif_loop(), "mood_gif_loop")
     from src.schedulers.hunter_retry_scheduler import hunter_retry_loop
     _spawn(hunter_retry_loop(), "hunter_retry_loop")
     from src.schedulers.upsell_scheduler import upsell_loop

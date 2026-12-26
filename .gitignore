@@ -244,3 +244,4 @@ data/**/*.bak-*
 
 # Mahalliy ishga tushirish loglari
 *.err
+data/telegram_media/

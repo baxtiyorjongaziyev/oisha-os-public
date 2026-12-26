@@ -11,6 +11,7 @@ from aiogram.exceptions import TelegramBadRequest
 from src.services.core import delegation as d
 from src.services.core import delegation_digest as dg
 from src.services.core.crm.team_roster import get_active_staff
+from src.services.core.oisha_mood import GLAD, WAITING, send_with_mood
 
 LOG = logging.getLogger(__name__)
 HELP = """Rahbar /vazifa kalit | YYYY-MM-DD HH:MM | natija | qabul mezoni
@@ -63,10 +64,17 @@ def valid_id(value):
     return value.isdecimal() and len(value) <= 10 and int(value) > 0
 
 
-async def notify(bot, uid, body, admin, options=None):
+def is_accepted(args):
+    """«/v ID qabul ...» — rahbar ishni qabul qildi."""
+    return args.split(maxsplit=2)[1:2] == ["qabul"]
+
+
+async def notify(bot, uid, body, admin, options=None, mood=None):
     options = options or OPTIONS
     try:
         if admin(uid) or uid in await asyncio.to_thread(roster):
+            if mood and await send_with_mood(mood, uid, body, parse_mode=options.get("parse_mode")):
+                return True
             try:
                 await bot.send_message(uid, body, **options)
             except TelegramBadRequest:
@@ -115,7 +123,7 @@ async def monitor(bot, admin, stopping: asyncio.Event):
         try:
             for targets, body in await asyncio.to_thread(alerts):
                 for uid in targets:
-                    await notify(bot, uid, body, admin, options=DIGEST_OPTIONS)
+                    await notify(bot, uid, body, admin, options=DIGEST_OPTIONS, mood=WAITING)
                     await asyncio.sleep(1)
         except Exception:
             LOG.exception("Delegation reminder check failed")
@@ -146,14 +154,18 @@ def register(dp, admin):
         uid = message.from_user.id
         if message.chat.id != uid or message.from_user.is_bot:
             return
+        args, mood = (command.args or "").strip(), None
         try:
             peer, body = await asyncio.to_thread(
                 run_command, uid, f"{uid}:{message.message_id}", command.command,
-                (command.args or "").strip(), admin)
-            if peer and not await notify(message.bot, peer, body, admin, options=DIGEST_OPTIONS):
+                args, admin)
+            mood = GLAD if peer and command.command == "v" and is_accepted(args) else None
+            if peer and not await notify(message.bot, peer, body, admin, options=DIGEST_OPTIONS, mood=mood):
                 body += "\n⚠️ Saqlandi. Ikkinchi tomonga yetkazish tasdiqlanmadi."
         except ValueError as exc:
             body = html.escape(str(exc), quote=False)
+        if mood and await send_with_mood(mood, uid, body, event=False):
+            return
         try:
             await message.answer(body, **DIGEST_OPTIONS)
         except TelegramBadRequest:

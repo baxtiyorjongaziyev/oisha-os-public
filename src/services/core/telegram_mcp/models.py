@@ -22,6 +22,7 @@ class PendingOperation:
     created_at: datetime
     expires_at: datetime
     approved_by: int | None = None
+    result_summary: str | None = None
 
 
 @dataclass(frozen=True)
