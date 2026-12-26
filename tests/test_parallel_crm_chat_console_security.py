@@ -91,6 +91,23 @@ CASES = {
       const a=pending.shift(), b=pending.shift();b.reject(denial());await newer;
       a.resolve(snapshot());await old;assert.deepEqual(shown(),[]);
     """,
+    "polling_rejection_is_handled_and_drops_history": r"""
+      await seed();let fail=true, rejection;
+      process.on("unhandledRejection",e=>{rejection=e;});
+      context.paintFailure=()=>{if(fail){fail=false;throw Error("Synthetic render failure");}};
+      run("const realPaint=paintChats;paintChats=view=>{paintFailure();realPaint(view);}");
+      [...timers.values()][0]();pending.shift().resolve(snapshot(chat("SYNTHETIC fresh")));
+      await flush();await flush();
+      assert.equal(rejection,undefined);assert.deepEqual(shown(),[]);
+    """,
+    "initial_refresh_rejection_is_handled": r"""
+      let paints=0;
+      context.paintFailure=()=>{if(++paints===2)throw Error("Synthetic render failure");};
+      run("const realPaint=paintChats;paintChats=view=>{paintFailure();realPaint(view);}");
+      const p=run("loadChats(1,5)");pending.shift().resolve(snapshot());await p;
+      assert.deepEqual(shown(),[]);
+      assert.ok(texts(box).some(t=>t.includes("render failure")));
+    """,
 }
 
 

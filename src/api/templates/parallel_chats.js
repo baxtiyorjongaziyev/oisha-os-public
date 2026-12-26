@@ -14,6 +14,10 @@ function chatFailure(view,e){
   view.chats=[];view.unclear=0;view.note=e.message || CHAT_FAILED;
   view.denied=[401,403,404].includes(e.status);
 }
+function chatRequestFailed(view,e){
+  if(!currentChats(view))return;
+  chatFailure(view,e);paintChats(view);
+}
 function checkedChat(chat){
   if(!chat || typeof chat.id!=="string" || !Array.isArray(chat.messages) || typeof chat.problem!=="string")
     throw Error(CHAT_FAILED);
@@ -89,12 +93,14 @@ function watchChats(view){
   clearTimeout(view.timer);
   view.timer=setTimeout(()=>{
     if(!currentChats(view) || view.denied)return;
-    if(document.hidden)watchChats(view);else refreshChats(view);
+    if(document.hidden)watchChats(view);
+    else refreshChats(view).catch(e=>chatRequestFailed(view,e));
   },30000);
 }
 function loadChats(id,version){
   clearChats();
   chatView={id,version,chats:[],unclear:0,note:"Yozishma yuklanmoqda…",busy:false,denied:false};
-  paintChats(chatView);
-  return refreshChats(chatView);
+  const view=chatView;
+  paintChats(view);
+  return refreshChats(view).catch(e=>chatRequestFailed(view,e));
 }

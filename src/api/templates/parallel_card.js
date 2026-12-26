@@ -149,8 +149,7 @@ async function openLead(id,message) {
     startEdit(result);
     if(message && !pendingEdit)$("edit-status").textContent=message;
     if(!$("detail").open)$("detail").showModal();
-    loadChats(id,version);
-    await loadNotes(id,version,result.tasks);
+    await Promise.all([loadChats(id,version),loadNotes(id,version,result.tasks)]);
   }catch(e){
     if(version!==detailVersion)return;
     if($("detail").open)$("edit-status").textContent=e.message;
