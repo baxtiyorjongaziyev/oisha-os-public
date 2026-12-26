@@ -134,7 +134,7 @@ class Store:
              json.dumps(item, ensure_ascii=False), now],
         )
 
-    async def upsert_for_operation(self, kind, item, now, op_id, expected):
+    async def upsert_for_operation(self, kind, item, now, op_id, expected, *, lead_id=None):
         """Ignore a delayed read after the operation was recovered or discarded."""
         return bool(await self.sql(
             """INSERT INTO parallel_crm_entities (kind,id,owner_id,payload,observed_at)
@@ -144,7 +144,7 @@ class Store:
                ON CONFLICT(kind,id) DO UPDATE SET owner_id=excluded.owner_id,
                payload=excluded.payload,observed_at=excluded.observed_at RETURNING id""",
             [kind, item["id"], item.get("responsible_user_id"), json.dumps(item, ensure_ascii=False),
-             now, op_id, expected, item["id"] if kind == "leads" else item["entity_id"]],
+             now, op_id, expected, lead_id or (item["id"] if kind == "leads" else item["entity_id"])],
         ))
 
     async def upsert_many(self, kind, items, now, chunk=250, *, lease_token=None):

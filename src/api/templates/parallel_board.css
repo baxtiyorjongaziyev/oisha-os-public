@@ -108,6 +108,11 @@ body[data-view="board"] .journal{padding:4px 0 10px;border-top:1px solid var(--l
 .price-box{display:flex;align-items:center;gap:6px}
 #contacts{margin-top:16px;border-top:1px solid var(--line)}
 .contact{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.contact-shared{margin:0;padding:8px 10px;border-radius:3px;background:#fff4d6;font-size:13px;line-height:1.4}
+#contacts .task-form{width:100%}
+#contacts .task-form input{width:100%}
+.contact-offers{display:grid;justify-items:start;gap:8px}
+.contact-offers button{text-align:left;overflow-wrap:anywhere}
 .tracking{padding:8px 0;color:var(--muted);font-size:13px}
 #source{display:inline-block;margin-top:14px;font-size:13px}
 .card-save{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 28px;border-top:1px solid var(--line)}

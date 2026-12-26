@@ -18,6 +18,7 @@ const matchesInAmo={
   lead_verified_after_send:"Bitim oʻzgarishi yuborildi va amoCRMʼda tekshirildi.",
   unsorted_accept_verified:"Ariza qabul qilindi va amoCRMʼda tekshirildi.",
   unsorted_decline_verified:"Ariza rad etildi va amoCRMʼda tekshirildi.",
+  contact_verified_after_send:"Kontakt oʻzgarishi yuborildi va amoCRMʼda tekshirildi.",
   note_verified_after_send:"Izoh yuborildi va amoCRMʼda tekshirildi.",
   task_verified_after_send:"Vazifa amoCRMʼga yuborildi va tekshirildi.",
   matched_before_send:"Maʼlumot avvaldan mos edi. Oʻzgarish yuborilmadi.",
@@ -32,7 +33,7 @@ function operationText(op){
   return (labels[op.state] || op.state)+(reason?" — "+reason:"");
 }
 // Faqat shu sabablarda amoCRMʼga hech narsa yuborilmagani aniq.
-const notWritten=["remote_changed","task_not_allowed","actor_access_changed"];
+const notWritten=["remote_changed","task_not_allowed","actor_access_changed","contact_changed","contact_missing","contact_exists"];
 function nextStep(op){
   if(op.state==="queued")return "Hali amoCRMʼga yozilmagan. Sizdan hech narsa talab qilinmaydi.";
   if(op.state==="sending" || op.state==="uncertain")return "amoCRMʼga yozilgani hali tasdiqlanmagan. Oisha oʻzi tekshiradi.";

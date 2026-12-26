@@ -17,6 +17,10 @@ const reasons = {seller_changed:"Bitim sotuvchisi oʻzgargan. Kartani qayta teks
   task_changed:"Vazifa amoCRMʼda oʻzgargan. Kartani qayta tekshiring.",
   task_closed:"Vazifa amoCRMʼda allaqachon yopilgan",
   task_missing:"Vazifa amoCRMʼda topilmadi",
+  contact_changed:"Kontakt amoCRMʼda oʻzgargan. Kartani qayta tekshiring.",
+  contact_missing:"Kontakt amoCRMʼda topilmadi yoki bu bitimdan uzilgan",
+  contact_exists:"Bu raqam bilan kontakt allaqachon bor. Raqamni qayta qoʻshing, Oisha uni taklif qiladi.",
+  contact_link_unclear:"Kontakt yaratilgan boʻlishi mumkin, bitimga ulangani tasdiqlanmadi. Raqamni qayta qoʻshing, Oisha uni topadi.",
   manual_review_required:"Yuborilgani nomaʼlum, amoCRMʼda tekshiring"};
 function el(tag, text, cls) { const node = document.createElement(tag); if(text !== undefined)node.textContent=text; if(cls)node.className=cls;return node; }
 function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ", {timeZone:"Asia/Tashkent"}) : "Hali tekshirilmagan";}
