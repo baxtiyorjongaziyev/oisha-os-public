@@ -255,7 +255,6 @@
 4	src/bootstrap/orchestration/telegram_session.py
 4	src/commands/analysis.py
 1	src/commands/calendar.py
-22	src/commands/crm.py
 7	src/commands/dashboard.py
 3	src/commands/erp.py
 6	src/commands/improvement.py
@@ -269,7 +268,6 @@
 13	src/entrypoint/message_event.py
 1	src/handlers/callbacks.py
 24	src/handlers/commands.py
-10	src/handlers/crm_callbacks.py
 3	src/handlers/group_mention.py
 4	src/handlers/income_workflow.py
 9	src/handlers/jamoa_hamroh.py
@@ -458,7 +456,6 @@
 49	src/services/core/crm/amocrm/token_loader.py
 52	src/services/core/crm/amocrm/token_store.py
 9	src/services/core/crm/amocrm_dialer_syncer.py
-13	src/services/core/crm/amocrm_optimizer.py
 14	src/services/core/crm/amocrm_pipeline_config.py
 3	src/services/core/crm/archiver/archiver.py
 16	src/services/core/crm/archiver/campaign.py
@@ -498,11 +495,9 @@
 5	src/services/core/crm/sales_targets.py
 2	src/services/core/crm/salescoach_writer/models.py
 14	src/services/core/crm/seller_auth.py
-1	src/services/core/crm/sync_store.py
 9	src/services/core/crm/task_notifier/formatter.py
 2	src/services/core/crm/twenty/builders.py
 2	src/services/core/crm/twenty_client.py
-22	src/services/core/crm/twenty_schema.py
 33	src/services/core/crm/uzbek_crm_hub.py
 4	src/services/core/deal_ai/analyzer.py
 10	src/services/core/deal_ai/models.py

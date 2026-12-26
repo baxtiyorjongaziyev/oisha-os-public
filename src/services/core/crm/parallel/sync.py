@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from src.time_utils import is_quiet_hours
 
-from . import unsorted, write_scope
+from . import task_edits, unsorted, write_scope
 from .custom_fields import sets_seller
 from .schema import RemoteLead, baseline, matches, moved
 from .remote import RemoteMissing, RemoteUnavailable
@@ -167,6 +167,7 @@ class Sync:
         base.pop("actor_scope", None)
         if "unsorted" in patch:
             return await unsorted.dispatch(self, operation, patch["unsorted"])
+        seen_task = base.pop("task", None)
         await self.renew()
         try:
             current = await self.remote.lead(lead_id)
@@ -186,6 +187,9 @@ class Sync:
             return
         if not await write_scope.verify(self.store, operation, operation["state"]):
             return
+        if "task_update" in patch:
+            # The task has its own baseline: robots touch the deal all the time.
+            return await task_edits.dispatch(self, operation, current, patch, seen_task)
         if "note" in patch or "task" in patch:
             from .activities import dispatch_activity
             # An uncertain activity may already exist: it needs a review, not "changed".

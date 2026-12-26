@@ -14,6 +14,9 @@ const reasons = {seller_changed:"Bitim sotuvchisi oʻzgargan. Kartani qayta teks
   quiet_hours_deferred:"07:00 dan keyin yuboriladi",remote_read_unavailable:"amoCRM bilan aloqa kutilmoqda",
   unsorted_gone:"Bu ariza amoCRMʼda allaqachon koʻrib chiqilgan",
   task_not_allowed:"Yopiq yoki mijoz boʻlmagan bitimga vazifa qoʻyilmaydi",
+  task_changed:"Vazifa amoCRMʼda oʻzgargan. Kartani qayta tekshiring.",
+  task_closed:"Vazifa amoCRMʼda allaqachon yopilgan",
+  task_missing:"Vazifa amoCRMʼda topilmadi",
   manual_review_required:"Yuborilgani nomaʼlum, amoCRMʼda tekshiring"};
 function el(tag, text, cls) { const node = document.createElement(tag); if(text !== undefined)node.textContent=text; if(cls)node.className=cls;return node; }
 function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ", {timeZone:"Asia/Tashkent"}) : "Hali tekshirilmagan";}
@@ -155,7 +158,7 @@ async function load(review=requestedGaps) {
     $("next").disabled=offset+data.limit>=data.loaded_total;
     $("page").textContent=data.loaded_total ? (offset+1)+"–"+Math.min(offset+data.limit,data.loaded_total)+" / "+data.loaded_total : "Bitim yo‘q";
     const failed=settleMoves();
-    renderBoard();renderOperations();error(failed);return true;
+    renderBoard();renderOperations();error(failed);refreshMyTasks();return true;
   } catch(e) {
     if(version!==boardVersion)return;
     if(data && [401,403].includes(e.status))return resetConsole();
@@ -187,7 +190,7 @@ $("edit").addEventListener("submit",async event=>{
 });
 $("stage").onchange=paintStage;
 $("edit-reset").onclick=resetCard;
-$("detail").addEventListener("close",()=>{detailVersion++;clearChats();selected=pendingEdit=null;});
+$("detail").addEventListener("close",()=>{detailVersion++;clearChats();selected=pendingEdit=null;refreshMyTasks();});
 $("close").onclick=()=>$("detail").close();
 $("pipeline").onchange=()=>{clearTimeout(searchTimer);$("search").value="";offset=0;$("board").scrollLeft=0;refreshBoard();};
 $("seller").onchange=()=>{$("board").scrollLeft=0;renderBoard();};

@@ -19,7 +19,7 @@ const matchesInAmo={
   unsorted_accept_verified:"Ariza qabul qilindi va amoCRMʼda tekshirildi.",
   unsorted_decline_verified:"Ariza rad etildi va amoCRMʼda tekshirildi.",
   note_verified_after_send:"Izoh yuborildi va amoCRMʼda tekshirildi.",
-  task_verified_after_send:"Vazifa yuborildi va amoCRMʼda tekshirildi.",
+  task_verified_after_send:"Vazifa amoCRMʼga yuborildi va tekshirildi.",
   matched_before_send:"Maʼlumot avvaldan mos edi. Oʻzgarish yuborilmadi.",
   matched_after_uncertain:"Maʼlumot mos keldi. Oisha orqali yuborilgani tasdiqlanmadi.",
   verified_by_readback:"Maʼlumot mos keldi. Oisha orqali yuborilgani nomaʼlum."
