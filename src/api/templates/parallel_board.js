@@ -102,7 +102,9 @@ function renderBoard() {
   $("show-empty").disabled=gapsOnly;
   const stages=boardStages(leads,pipeline,searching), board=$("board");
   const before=measureCards(), view=[pipeline,seller,searching,gapsOnly].join();
-  cardNodes=new Map();
+  // Telefonda har ustun alohida aylanadi: yangilanishda joyi saqlanadi.
+  const depth=new Map([...columnNodes].map(([key,col])=>[key,col.scrollTop]));
+  cardNodes=new Map();columnNodes=new Map();
   board.replaceChildren();
   const inbox=unsortedColumn(pipeline,seller,showEmpty);
   if(inbox)board.append(inbox);
@@ -116,7 +118,11 @@ function renderBoard() {
     const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&shownStage(l)===stage.id);
     // "Saralanmagan" arizalar bitim emas, ularni unsortedColumn alohida ustunda koʻrsatadi.
     if(!items.length && (!showEmpty || stage.type===1))continue;
-    board.append(stageColumn(stage,items));
+    const col=stageColumn(stage,items), key=stage.pipeline_id+":"+stage.id;
+    columnNodes.set(key,col);
+    board.append(col);
   }
+  // Hamma ustun qoʻshilgach: ertaroq oʻlchansa, doska boshiga qaytib qoladi.
+  if(view===boardView)for(const [key,col] of columnNodes)if(depth.get(key))col.scrollTop=depth.get(key);
   playBoard(before,view);
 }

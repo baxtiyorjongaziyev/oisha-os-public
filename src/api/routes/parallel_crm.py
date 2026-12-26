@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from src.api.crm_navigation import same_origin
-from src.api.routes import callback_comparison, callback_inbox, parallel_deliveries, parallel_tasks, parallel_unsorted
+from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_deliveries, parallel_tasks, parallel_unsorted
 from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
@@ -25,6 +25,7 @@ from src.services.core.crm.seller_field import SELLER_FIELD_ID
 
 router = APIRouter(prefix="/api/crm/parallel", tags=["Parallel CRM"],
                    lifespan=runtime.lifespan)
+router.include_router(parallel_calls.router)
 router.include_router(parallel_tasks.router)
 router.include_router(parallel_deliveries.router)
 router.include_router(parallel_unsorted.router)
@@ -97,8 +98,9 @@ async def checks(principal: Principal = manage_access):
 @router.get("/assets/{asset}", dependencies=[read_access])
 async def asset(asset: str):
     if asset not in {"parallel_crm.css", "parallel_callbacks.css", "parallel_callbacks.js",
-                     "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_drag.js",
-                     "parallel_motion.css", "parallel_motion.js", "parallel_unsorted.css", "parallel_unsorted.js",
+                     "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_calls.js", "parallel_drag.js",
+                     "parallel_motion.css", "parallel_motion.js", "parallel_phone.css", "parallel_touch.js",
+                     "parallel_unsorted.css", "parallel_unsorted.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),
@@ -418,7 +420,10 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
     except ReadsBlocked:
         raise
     except Exception as exc:
-        raise HTTPException(409, "Bu bitimda kutilayotgan o'zgarish bor") from exc
+        # A seller cannot see another person's pending edit, so say what to do about it.
+        raise HTTPException(409, "Bu bitimda kutilayotgan oʻzgarish bor" if scope is None else
+                            "Bu bitimda boshqa oʻzgarish hali tugamagan. Birozdan keyin qayta urining. "
+                            "Takrorlansa, rahbarga bitim raqamini ayting.") from exc
     runtime.wake()
     return public_operation(operation)
 
