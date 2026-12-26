@@ -250,11 +250,11 @@ def test_unmatched_full_name_is_not_resolved_by_first_name(paths):
 
 async def test_departed_seller_login_stays_closed_after_reseed(paths):
     db, jobs = paths
-    from src.services.core.crm import seller_auth_support as sas
+    from src.services.core.crm import sales_seed as sas
 
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
-    sas.create_seller_schema(conn)
+    sas.create_accounts_table(conn)
     sas.seed_or_refresh_sellers(conn)
     conn.commit()
     assert conn.execute("SELECT 1 FROM crm_seller_accounts WHERE slug = 'kappanboy'").fetchone()

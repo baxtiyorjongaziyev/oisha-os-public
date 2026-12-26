@@ -34,6 +34,18 @@ async def capi_quick_redirect():
     return RedirectResponse(url="/api/marketing/capi/console")
 
 
+@router.get("/sotuv")
+@router.get("/sotuv/")
+@router.get("/crm")
+@router.get("/crm/")
+@router.get("/dialer")
+@router.get("/dialer/")
+async def old_crm_pages():
+    """Saved links to the removed dialer open the sales board, which handles its own login."""
+    from src.api.crm_navigation import BOARD
+    return RedirectResponse(url=BOARD, headers={"Cache-Control": "no-store"})
+
+
 @router.get("/")
 async def client_dashboard(request: Request):
     """Serve the Client Dashboard (MVP)."""
