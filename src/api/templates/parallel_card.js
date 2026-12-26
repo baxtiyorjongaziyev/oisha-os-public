@@ -148,6 +148,7 @@ async function loadNotes(id,version,tasks){
 }
 async function openLead(id,message) {
   const version=++detailVersion;
+  clearChats();
   try {
     const result=await request("/leads/"+id);
     if(version!==detailVersion)return;
@@ -156,7 +157,7 @@ async function openLead(id,message) {
     startEdit(result);
     if(message && !pendingEdit)$("edit-status").textContent=message;
     if(!$("detail").open)$("detail").showModal();
-    await loadNotes(id,version,result.tasks);
+    await Promise.all([loadChats(id,version),loadNotes(id,version,result.tasks)]);
   }catch(e){
     if(version!==detailVersion)return;
     if($("detail").open)$("edit-status").textContent=e.message;
