@@ -15,7 +15,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Any, Dict, Set
 
-from src.services.core.business_reply import applicants, closing, media, negotiation
+from src.services.core.business_reply import applicants, closing, media, mood, negotiation
 from src.services.core.business_reply import context as ctx_mod
 from src.services.core.business_reply import drafts, filters, handoff, lessons, llm, promises, style_memory
 
@@ -556,6 +556,8 @@ async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
     if media.kind(message) and not (message.get("text") or message.get("caption")):
         message = dict(message, caption=f"[{media.kind(message)} #{message.get('message_id')}]")
     record_business_message(message, owner=False)
+    if await mood.answer(message, connection):
+        return {"handled": True, "reason": "mood"}
     skip = filters.skip_reason(message)
     if skip and not (skip == "short_ack" and await ctx_mod.awaits_answer(
             _int((message.get("chat") or {}).get("id")), owner_id=_owner_id(connection))):

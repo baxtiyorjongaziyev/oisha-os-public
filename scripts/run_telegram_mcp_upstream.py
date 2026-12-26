@@ -24,13 +24,17 @@ def main() -> None:
     from pathlib import Path
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from src.services.core.telegram_mcp import astra_review, name_photo
+    from src.services.core.telegram_mcp import astra_review, attachments, name_photo
 
     astra_review.register()
     try:
         name_photo.register()
     except Exception as exc:  # qoʻshimcha vosita ulagichning oʻzini toʻxtatib qoʻymasin
         print(f"tekshiruv_photo oʻchiq: {type(exc).__name__}", file=sys.stderr)
+    try:
+        print(f"media vositalari: {len(attachments.register())} ta", file=sys.stderr)
+    except Exception as exc:
+        print(f"media vositalari oʻchiq: {type(exc).__name__}: {exc}", file=sys.stderr)
     telegram_mcp_main()
 
 

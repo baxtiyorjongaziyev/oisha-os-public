@@ -26,7 +26,7 @@ async def test_only_the_trial_chat_is_stored(crm, monkeypatch):  # noqa: F811
     message(ASK, uid="t3", ago=0, chat="sinov", side="outgoing_message")
     message("Kafe uchun", uid="s2", ago=25, chat="sinov")
     message("Men davom etaman", uid="t4", ago=0, chat="sinov", side="outgoing_message")
-    assert state() == ["yetdi"]
+    assert state() == ["yuborildi"]
     assert stored() == [("mijoz", "Oisha sinov. Logo qancha?"), ("oisha", crm.model.return_value),
                         ("mijoz", "Kafe uchun"), ("jamoa", "Men davom etaman")]
 

@@ -32,6 +32,8 @@ os.environ["TARQATISH_QOIDALARI_FILE"] = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fixtures", "tarqatish_qoidalari.json"
 )
 
+os.environ["OISHA_MOOD_GIF"] = "0"  # holat GIFʼi testlarda oʻchiq; test_oisha_mood oʻzi yoqadi
+
 _real_getaddrinfo = socket.getaddrinfo
 
 

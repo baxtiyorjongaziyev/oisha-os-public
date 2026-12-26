@@ -44,6 +44,8 @@ def _spawn_core_loops(bot_runtime: Any) -> None:
     _spawn(daily_frog_loop(bot_runtime, _FROG_ASSISTANT_GROUP_ID), "daily_frog_loop")
     from src.schedulers.channel_scout_scheduler import channel_scout_loop
     _spawn(channel_scout_loop(), "channel_scout_loop")
+    from src.services.core.oisha_mood.finder import mood_gif_loop
+    _spawn(mood_gif_loop(), "mood_gif_loop")
     from src.schedulers.hunter_retry_scheduler import hunter_retry_loop
     _spawn(hunter_retry_loop(), "hunter_retry_loop")
     from src.schedulers.upsell_scheduler import upsell_loop
@@ -83,6 +85,8 @@ def _spawn_social_and_media_loops(bot_runtime: Any) -> None:
     _spawn(airtable_missing_fields_loop(bot_runtime, settings.TEAM_GROUP_ID), "airtable_missing_fields_loop")
     from src.schedulers.meta_health_scheduler import meta_health_check_loop
     _spawn(meta_health_check_loop(bot_runtime), "meta_health_check_loop")
+    from src.services.core.instagram.keyword_queue import loop as instagram_keyword_loop
+    _spawn(instagram_keyword_loop(), "instagram_keyword_loop")
     try:
         from src.schedulers.instagram_comment_backfill_scheduler import (
             instagram_comment_backfill_loop,
