@@ -1,6 +1,6 @@
 "use strict";
 // Doska harakati: birinchi chiqish, joy almashish va tasdiq belgisi. Maʼlumotga taʼsir qilmaydi.
-let cardNodes=new Map(), boardView=null;
+let cardNodes=new Map(), columnNodes=new Map(), boardView=null;
 const justMoved=new Set();
 const EASE="cubic-bezier(.2,.8,.2,1)";
 
@@ -28,9 +28,9 @@ function playEntrance(){
   }
 }
 function playBoard(before,view){
-  if(!motionAllowed())return;
   const fresh=view!==boardView;
   boardView=view;
+  if(!motionAllowed())return;
   if(fresh){justMoved.clear();return playEntrance();}
   const after=measureCards();
   for(const [id,old] of before){
