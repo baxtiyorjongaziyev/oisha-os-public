@@ -24,8 +24,9 @@ def add(case, number, state, *, lid=None, timestamp=50, actor="71", scope="selle
     return key
 
 
-def snapshot(case, **params):
-    response = case.client.get(ROOT + "/snapshot", params=params)
+def snapshot(case, q="", **params):
+    response = case.client.post(ROOT + "/snapshot", params=params, json={"q": q},
+                                headers={"X-Oisha-CRM": "1", "Origin": "http://testserver"})
     assert response.status_code == 200, response.text[:120]
     assert response.headers["cache-control"] == "no-store"
     assert "private-baseline" not in response.text and "private-draft" not in response.text

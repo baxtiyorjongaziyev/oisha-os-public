@@ -102,7 +102,8 @@ def test_manager_review_separates_field_gaps_from_unconfirmed_access(review):
         2: "unmapped", 3: "unmapped", 4: "absent", 5: "invalid"}
     assert client.get(SNAP + "?sales_gaps=true").json()["loaded_total"] == 2
     assert client.get(SNAP + "?sales_gaps=true&sales_access=true&offset=2").json()["loaded_total"] == 4
-    assert client.get(SNAP + "?sales_gaps=true&sales_access=true&q=no-match").json()["loaded_total"] == 0
+    assert client.post(SNAP + "?sales_gaps=true&sales_access=true", json={"q": "no-match"},
+                       headers={"X-Oisha-CRM": "1", "Origin": "http://testserver"}).json()["loaded_total"] == 0
     current[0] = Principal("11", Role.SELLER, "test")
     assert client.get(SNAP + "?sales_gaps=true&sales_access=true").status_code == 403
     assert client.get(SNAP + "?sales_access=true").status_code == 403
