@@ -139,10 +139,11 @@ class DeadlineNegotiator:
         max_shift_days: int = 3,
         remind_after_hours: float = 4,
         now_fn: Callable[[], dt.datetime] = get_local_now,
+        wait_fn: Optional[SendFn] = None,
     ) -> None:
         self.serial = asyncio.Lock()
         self.db = db
-        self.targets = {"group": send_fn, "owner": owner_fn}
+        self.targets = {"group": send_fn, "owner": owner_fn, "group_wait": wait_fn or send_fn}
         self.max_shift_days = max_shift_days
         self.remind_after = dt.timedelta(hours=remind_after_hours)
         self.now_fn = now_fn
@@ -351,7 +352,7 @@ class DeadlineNegotiator:
                     if row.get("note") == "counter":
                         date += dt.timedelta(days=self.max_shift_days)
                     prefix += fmt_date(date) + row["deadline_time"] + " · "
-                await self._say("group", f"{prefix}{row['assignee_name']}, «{row['title']}» boʻyicha javobingizni kutyapman 🙂")
+                await self._say("group_wait", f"{prefix}{row['assignee_name']}, «{row['title']}» boʻyicha javobingizni kutyapman 🙂")
                 await self._set(row["id"], REMINDED)
                 stats["reminded"] += 1
             else:

@@ -64,11 +64,18 @@ async def _handle_mcp_callback(self, event: Any, data: str) -> None:
         outcome = await executor.approve(data.removeprefix("mcp:approve:"), event.sender_id)
     else:
         outcome = await executor.cancel(data.removeprefix("mcp:cancel:"), event.sender_id)
-    await event.answer(outcome.user_message, alert=outcome.status in {"denied", "failed"})
     try:
+        await event.answer(outcome.user_message, alert=outcome.status in {"denied", "failed"})
+    except Exception:
+        # Video tayyorlash uzoq choʻzilsa Telegram tugma javobini kutmaydi; natija kartada koʻrinadi.
+        logger.debug("[ADMIN_BOT] MCP callback answer expired", exc_info=True)
+    try:
+        from html import escape
+
         from telethon.extensions import html
         current_html = html.unparse(event.message.message, event.message.entities or [])
-        await event.edit(current_html + f"\n\n{outcome.badge}", parse_mode="html", buttons=None)
+        reason = f"\n{escape(outcome.user_message)}" if outcome.status == "failed" else ""
+        await event.edit(current_html + f"\n\n{outcome.badge}{reason}", parse_mode="html", buttons=None)
     except Exception:
         logger.debug("[ADMIN_BOT] MCP approval card edit failed", exc_info=True)
 

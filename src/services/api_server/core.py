@@ -149,6 +149,7 @@ from src.api.routes.callmaster_routes import router as callmaster_router
 from src.api.routes.capi_platform import router as capi_platform_router
 from src.api.routes.chat_manager import router as chat_manager_router
 from src.api.routes.instagram_flows import router as instagram_flows_router
+from src.api.routes.instagram_rules import router as instagram_rules_router
 from src.api.routes.chat_widget import router as chat_router
 from src.api.routes.website_storage import router as website_storage_router
 from src.api.routes.client_qa import router as client_qa_router
@@ -214,6 +215,7 @@ app.include_router(simple_crm_router)
 app.include_router(seller_panel_router)
 app.include_router(chat_manager_router)
 app.include_router(instagram_flows_router)
+app.include_router(instagram_rules_router)
 app.include_router(crm_reports_router)
 app.include_router(finance_dashboard_router)
 app.include_router(finance_ai_router)

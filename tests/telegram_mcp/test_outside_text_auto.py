@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
 sys.path.insert(0, str(Path(__file__).parents[2]))
 
-from services.core.telegram_mcp.gateway import GatewayService, owner_outside_text
+from services.core.telegram_mcp.gateway import GatewayService, owner_media, owner_outside_text
 from services.core.telegram_mcp.store import ApprovalStore
 
 CLIENT = -5000000001  # sinov uchun soxta jamoadan tashqari chat
@@ -75,6 +75,25 @@ class OutsideTextRuleTests(unittest.TestCase):
             self.assertFalse(owner_outside_text("send_message", {"chat_id": CLIENT, "message": "x"}, OWNER))
 
 
+class OwnerMediaRuleTests(unittest.TestCase):
+    def test_only_known_media_shapes(self):
+        ok = {"chat_id": CLIENT, "file_path": "tg:me/1"}
+        self.assertTrue(owner_media("send_file", ok | {"kind": "photo", "caption": "x"}, OWNER))
+        self.assertTrue(owner_media("send_gif", {"chat_id": CLIENT, "gif_id": 5}, OWNER))
+        self.assertTrue(owner_media("send_album", {"chat_id": CLIENT, "file_paths": ["a", "b"]}, OWNER))
+        for name, payload, who in [
+            ("send_file", ok, "chatgpt"), ("send_file", ok | {"account": "other"}, OWNER),
+            ("send_file", ok | {"schedule_date": "2030-01-01T10:00"}, OWNER), ("send_file", {"chat_id": CLIENT}, OWNER),
+            ("send_story", ok, OWNER), ("set_profile_photo", {"file_path": "tg:me/1"}, OWNER),
+            ("edit_chat_photo", ok, OWNER), ("edit_message_media", ok | {"message_id": 1}, OWNER),
+        ]:
+            self.assertFalse(owner_media(name, payload, who), (name, payload, who))
+
+    def test_kill_switch(self):
+        with patch.dict("os.environ", {"TELEGRAM_MCP_OUTSIDE_MEDIA_AUTO": "0"}):
+            self.assertFalse(owner_media("send_file", {"chat_id": CLIENT, "file_path": "tg:me/1"}, OWNER))
+
+
 class OutsideNoticeTitleTests(unittest.TestCase):
     def test_client_notice_is_not_called_team(self):
         from services.core.telegram_mcp.approval_ui import build_auto_notice
@@ -113,8 +132,8 @@ class OutsideTextGatewayTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_dangerous_tools_still_wait(self):
         for name, args in [
-            ("send_file", {"chat_id": CLIENT, "file_path": "a.pdf"}),
-            ("send_voice", {"chat_id": CLIENT, "file_path": "a.ogg"}),
+            ("send_file", {"chat_id": CLIENT, "file_path": "a.pdf", "schedule_date": "2030-01-01T10:00"}),
+            ("edit_message", {"chat_id": CLIENT, "message_id": 1, "new_text": "x"}),
             ("delete_message", {"chat_id": CLIENT, "message_id": 1}),
             ("block_user", {"user_id": 1}),
             ("set_privacy_settings", {"key": "phone"}),
@@ -122,6 +141,20 @@ class OutsideTextGatewayTests(unittest.IsolatedAsyncioTestCase):
         ]:
             result = await self.gw.call_tool(name, args, requester=OWNER)
             self.assertEqual(result["status"], "pending_approval", name)
+        self.assertEqual(self.up.calls, [])
+
+    async def test_media_runs_with_notice(self):
+        """Egasi, 2026-12-25: "Ha, hammaga tasdiqsiz"."""
+        for name, args in [("send_file", {"chat_id": CLIENT, "file_path": "tg:me/1", "caption": "Salom"}),
+                           ("send_voice", {"chat_id": CLIENT, "file_path": "tg:me/2"})]:
+            self.assertEqual(await self.gw.call_tool(name, args, requester=OWNER), {"ok": True})
+        self.assertEqual(self.notifier.operations, [])
+        self.assertEqual([n[0] for n in self.notifier.notices], ["send_file", "send_voice"])
+
+    async def test_media_from_others_still_waits(self):
+        for who in ("chatgpt", "codex", "portable-telegram:abc"):
+            result = await self.gw.call_tool("send_file", {"chat_id": CLIENT, "file_path": "tg:me/1"}, requester=who)
+            self.assertEqual(result["status"], "pending_approval", who)
         self.assertEqual(self.up.calls, [])
 
     async def test_forced_approval_is_kept(self):

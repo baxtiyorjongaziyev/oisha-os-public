@@ -101,7 +101,7 @@ async def _handle_dm_event(
         if dm_unsend.is_unsent(mid):
             return
         await dm_unsend.remember(mid, sender_id, text)
-        await _process_dm(sender_id, text, my_ig_id, db)
+        await _process_dm(sender_id, text, my_ig_id, db, mid)
 
 
 async def _handle_unsent(sender_id: str, mid: str, db: Optional[Any]) -> None:
@@ -111,7 +111,7 @@ async def _handle_unsent(sender_id: str, mid: str, db: Optional[Any]) -> None:
         await dm_unsend.erase(sender_id, mid, db)
 
 
-async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any]) -> None:
+async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any], mid: str = "") -> None:
     """Processes a single incoming Instagram Direct Message."""
     from src.services.core.instagram_agent import strip_bracket_tags, notify_crm
     if my_ig_id and sender_id == str(my_ig_id):
@@ -142,7 +142,9 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
 
     _record_chat_manager(sender_id, text, "in", "client")
 
-    from src.services.core.instagram import follow_gate
+    from src.services.core.instagram import follow_gate, keyword_store
+    if mid and await asyncio.to_thread(keyword_store.seen, keyword_store.DIRECT, mid):
+        return  # kalit soʻz qoidasi: javobni navbat yuboradi
     if await follow_gate.handle_message(sender_id, text, _get_meta_credentials()[0]):
         return
 
@@ -268,7 +270,9 @@ async def _handle_follow_gate(
     access_token: str,
 ) -> bool:
     """True: izoh admin sahifasidagi obuna-darvoza oqimiga tegishli."""
-    from src.services.core.instagram import follow_gate
+    from src.services.core.instagram import follow_gate, keyword_store
+    if await asyncio.to_thread(keyword_store.seen, keyword_store.COMMENT, comment_id):
+        return True
     if not media_id or not await asyncio.to_thread(follow_gate.any_keyword, comment_text):
         return False
     try:

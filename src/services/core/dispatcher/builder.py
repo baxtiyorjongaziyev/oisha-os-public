@@ -60,6 +60,10 @@ def build_admin_aiogram_dispatcher(
     from src.handlers.delegation import register as register_delegation
 
     register_delegation(dp, lambda uid: uid == owner_id or is_admin(uid))
+    from src.handlers.oisha_mood import register_oisha_mood_handlers
+
+    # "Oisha, kayfiyating qanday?" boshqa matn handlerlariga (Hamroh, legacy) yetmasin.
+    register_oisha_mood_handlers(dp)
 
     @dp.message(F.text.regexp(r"(?i)^/gdrive_connect$"))
     async def _connect_gdrive(message: Any) -> None:
