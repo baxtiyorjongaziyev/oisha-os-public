@@ -239,6 +239,106 @@ def test_dragging_a_card_sends_one_checked_stage_edit():
     subprocess.run([node, "-"], input=DRAG, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
+TOUCH = SETUP + r"""
+// Bosib turish va barmoq harakati uchun yetarli boʻlgan soxta sahifa.
+let timers=[], frames=[];
+Object.assign(context,{setTimeout:(fn,ms)=>timers.push({fn,ms}),clearTimeout:id=>{if(timers[id-1])timers[id-1].fn=()=>{}},
+    requestAnimationFrame:fn=>frames.push(fn),performance:{now:()=>0},navigator:{},crypto:{randomUUID:()=>"synthetic"}});
+const rich=node=>Object.assign(node,{isConnected:true,classes:new Set(),events:{},scrollLeft:0,
+    getBoundingClientRect:()=>({left:0,top:0,right:300,bottom:600,width:300,height:600}),
+    addEventListener(name,fn){this.events[name]=fn},closest(){return this},scrollIntoView(){this.shown=true},
+    remove(){this.removed=true},cloneNode:()=>rich(element()),showModal(){this.open=true},close(){this.open=false}});
+document.createElement=()=>{const node=rich(element());
+    node.classList={add:c=>node.classes.add(c),remove:c=>node.classes.delete(c)};return node;};
+for(const id of ["board","detail","stage-sheet"]){const node=rich(nodes.get(id));
+    node.classList={add:c=>node.classes.add(c),remove:c=>node.classes.delete(c)};}
+""" + BOOT + r"""
+setImmediate(async()=>{
+    const run=code=>vm.runInContext(code,context), find=id=>nodes.get(id), board=find("board");
+    const lead={id:1,name:"A One",revision:"r1",status_id:2,pipeline_id:3};
+    const page=can_write=>({writeback:true,can_write,account:{},users:[],pipelines:[{id:3,name:"P",_embedded:{statuses:[
+        {id:1,name:"Unsorted",type:1},{id:2,name:"First"},{id:4,name:"Second"},{id:142,name:"Won"},{id:143,name:"Lost"}]}}],
+        sync:{state:"ready"},operations:[],active_operations:[],leads:[{...lead}],loaded_total:1,limit:200,offset:0});
+    const sent=[];let next=page(true);
+    context.next=()=>next;
+    context.fetch=async(path,options)=>{
+        if(options.method==="PATCH")sent.push(JSON.parse(options.body));
+        return {ok:true,json:async()=>next};
+    };
+    const show=()=>{run("moves.clear();data=next();renderBoard()");timers=[];frames=[];};
+    const card=()=>run("cardNodes.get(1)");
+    const event=(x,y,count=1)=>({target:card(),cancelable:true,stopped:false,preventDefault(){this.stopped=true},
+        touches:Array(count).fill({clientX:x,clientY:y})});
+    const fire=(name,e)=>{board.events[name](e);return e;};
+    const press=()=>{fire("touchstart",event(100,100));timers.find(t=>t.ms===350).fn();};
+    const aim=id=>{context.aimedColumn=()=>run(`columnNodes.get("3:${id}")`);run("aimedColumn=globalThis.aimedColumn");};
+    find("show-empty").checked=true;show();
+
+    // Oddiy surish kartani koʻtarmaydi va sahifa aylanishini toʻsmaydi.
+    fire("touchstart",event(100,100));
+    assert.equal(fire("touchmove",event(100,140)).stopped,false);
+    timers.forEach(t=>t.fn());
+    assert.equal(run("hold"),null);
+
+    // Bosib turilsa karta koʻtariladi, doska yangilanmaydi, qoʻyilgach bitta tekshirilgan soʻrov ketadi.
+    show();press();
+    assert.equal(run("dragged.id"),1);
+    assert.equal(fire("touchmove",event(200,100)).stopped,true);
+    aim(4);
+    assert.equal(fire("touchend",event(0,0,0)).stopped,true);
+    assert.deepEqual(sent,[{request_id:"synthetic",revision:"r1",patch:{status_id:4}}]);
+    assert.equal(run("dragged"),null);
+    assert.equal(document.body.children.at(-1).removed,true);
+    assert.equal(find("stage-sheet").open,undefined);
+    await new Promise(setImmediate);
+
+    // Oʻz ustuniga qoʻyish yoki uzilgan harakat hech narsa yubormaydi.
+    for(const end of ["touchend","touchcancel"]){
+        show();press();fire("touchmove",event(200,100));aim(2);fire(end,event(0,0,0));
+        assert.equal(run("hold===null && dragged===null"),true);
+    }
+    assert.equal(sent.length,1);
+
+    // Joyidan siljitmay qoʻyib yuborilsa roʻyxat ochiladi: yopish va saralanmagan bosqichlar yoʻq.
+    show();press();fire("touchend",event(0,0,0));
+    assert.equal(find("stage-sheet").open,true);
+    const rows=find("sheet-list").children;
+    assert.deepEqual(rows.map(r=>[r.children[1].textContent,!!r.disabled]),[["First",true],["Second",false]]);
+    await rows[1].onclick();
+    assert.equal(find("stage-sheet").open,false);
+    assert.deepEqual(sent[1].patch,{status_id:4});
+
+    // Kartada saqlanmagan yozuv boʻlsa, u yoʻqolmasin.
+    show();
+    run("selected=data.leads[0]");
+    find("name").value=lead.name;find("stage").value="2";find("owner").disabled=true;
+    find("activity-text").value="Synthetic";
+    find("stage-open").onclick();
+    assert.equal(find("stage-sheet").open,false);
+    assert.match(find("edit-status").textContent,/Avval/);
+    find("activity-text").value="";
+    find("stage-open").onclick();
+    assert.equal(find("stage-sheet").open,true);
+
+    // Yozish ruxsati yoʻq boʻlsa, karta koʻtarilmaydi.
+    next=page(false);show();
+    fire("touchstart",event(100,100));timers.forEach(t=>t.fn());
+    assert.equal(run("hold"),null);
+    assert.equal(run("openStages(data.leads[0])"),false);
+    assert.equal(sent.length,2);
+});
+process.on("unhandledRejection",e=>{throw e});
+"""
+
+
+def test_touch_move_follows_the_same_rules_as_the_mouse():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node runtime unavailable")
+    templates = Path(__file__).resolve().parents[1] / "src" / "api" / "templates"
+    subprocess.run([node, "-"], input=TOUCH, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
+
+
 def test_simple_crm_uses_website_warning_and_does_not_send_on_cancel():
     import json
 

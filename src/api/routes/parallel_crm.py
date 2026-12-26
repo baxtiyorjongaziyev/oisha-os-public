@@ -106,7 +106,7 @@ async def tasks_page(principal: Principal = read_access):
 async def asset(asset: str):
     if asset not in {"parallel_crm.css", "parallel_callbacks.css", "parallel_callbacks.js",
                      "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_calls.js", "parallel_drag.js",
-                     "parallel_motion.css", "parallel_motion.js",
+                     "parallel_motion.css", "parallel_motion.js", "parallel_phone.css", "parallel_touch.js",
                      "parallel_my_tasks.css", "parallel_my_tasks.js", "parallel_task_actions.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
@@ -434,7 +434,10 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
     except ReadsBlocked:
         raise
     except Exception as exc:
-        raise HTTPException(409, "Bu bitimda kutilayotgan o'zgarish bor") from exc
+        # A seller cannot see another person's pending edit, so say what to do about it.
+        raise HTTPException(409, "Bu bitimda kutilayotgan oʻzgarish bor" if scope is None else
+                            "Bu bitimda boshqa oʻzgarish hali tugamagan. Birozdan keyin qayta urining. "
+                            "Takrorlansa, rahbarga bitim raqamini ayting.") from exc
     runtime.wake()
     return public_operation(operation)
 

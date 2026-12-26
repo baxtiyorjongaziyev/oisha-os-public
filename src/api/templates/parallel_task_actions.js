@@ -10,9 +10,6 @@ function readDue(value){
   if(!Number.isFinite(at))throw Error("Muddatni toʻliq kiriting.");
   return Math.floor(at/1000);
 }
-function unsavedCard(){
-  try{cardPatch();return true;}catch(e){return e.message!=="O‘zgarish kiritilmadi.";}
-}
 function completion(result){
   const text=result.value.trim();
   if(!text)throw Error("Vazifa natijasini yozing.");

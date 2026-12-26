@@ -5,7 +5,7 @@ let myTaskGroup=null, myTaskVersion=0, myTaskShown=0;
 function myTasksOpen(){return document.body?.dataset?.view==="tasks";}
 function myTaskRow(task){
   const row=el("li"), open=el("button",undefined,"my-task"+(task.due && task.due<Date.now()/1000?" my-task-late":""));
-  open.type="button";open.onclick=()=>openLead(task.lead_id);
+  open.type="button";open.onclick=()=>{showPane("feed");return openLead(task.lead_id);}; // telefonda vazifalar shu boʻlimda
   open.append(el("span",task.due?time(task.due):"Muddatsiz","my-task-due"),el("strong",task.lead_name||"Bitim #"+task.lead_id),
     el("span",task.text||"Matnsiz vazifa","my-task-text"));
   const notes=[task.seller?"Sotuvchi: "+task.seller:"",task.closed?"Bitim yopilgan":""].filter(Boolean);
@@ -17,7 +17,7 @@ function renderMyTasks(result,more){
   $("my-task-groups").replaceChildren(...Object.entries(myTaskGroups).map(([key,label])=>{
     const button=el("button",label+" · "+result.counts[key]);button.type="button";
     button.setAttribute("aria-pressed",String(key===result.group));
-    button.onclick=()=>{myTaskGroup=key;loadMyTasks();};
+    button.onclick=()=>{myTaskGroup=key;showMyTasks();};
     return button;
   }));
   $("my-task-seller-box").hidden=!result.sellers;
@@ -47,6 +47,7 @@ async function loadMyTasks(more=false){
   }
 }
 // Roʻyxat pastga ochilgan boʻlsa, davriy yangilanish uni boshiga qaytarmaydi.
-function refreshMyTasks(){if(myTasksOpen() && myTaskShown<=50)loadMyTasks();}
+function refreshMyTasks(){if(myTasksOpen() && myTaskShown<=50)showMyTasks();}
+function showMyTasks(){loadMyTasks().catch(()=>error("Vazifalarni yangilab boʻlmadi."));}
 document.getElementById("my-task-more").onclick=()=>loadMyTasks(true);
-document.getElementById("my-task-seller").onchange=()=>loadMyTasks();
+document.getElementById("my-task-seller").onchange=showMyTasks;
