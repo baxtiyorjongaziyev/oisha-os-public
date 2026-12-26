@@ -45,6 +45,10 @@ _PROTECTED_PREFIXES = (
     "/docs",
     "/redoc",
     "/openapi.json",
+    # Cockpit pages; their data routes also check permissions in the router.
+    "/cockpit",
+    "/oisha-console",
+    "/metasell-console",
 )
 _PUBLIC_PATHS = frozenset(
     {
@@ -308,10 +312,6 @@ def is_protected_path(path: str) -> bool:
     # (crm_dialer.require_dialer_access; login routes live in crm_auth_routes).
     # Only the secret-verified Moizvonki webhook is exempt under /api/moizvonki.
     if normalized.startswith("/api/crm/dialer/"):
-        return False
-    if normalized.startswith("/api/dashboard/"):
-        return False
-    if normalized.startswith("/api/cockpit/"):
         return False
     # Oisha Connect MCP: route ichida shaxsiy oc_ kalit (hash) bilan autentifikatsiya.
     if normalized == "/api/connect/mcp" or normalized.startswith("/api/connect/mcp/"):
