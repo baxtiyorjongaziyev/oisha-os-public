@@ -6,6 +6,7 @@ import time
 
 from . import search
 from .lead_identity import LIVE_ENTITY, LIVE_ROW
+from .lead_search import matching_leads
 from .read_guard import ReadGuard
 
 
@@ -224,7 +225,7 @@ class Store:
         field_id, enum_id = field_enum
         return " AND " + self._SINGLE_ENUM.format(col=col) + "=?", [field_id, enum_id]
 
-    def entity_filter(self, kind, query, field_enum, sales_gaps, active_enums):
+    async def entity_filter(self, kind, query, field_enum, sales_gaps, active_enums):
         clause, extra = self._field_clause("payload", field_enum)
         if sales_gaps:
             from ..amocrm_pipeline_config import SALES_PIPELINE_ID
@@ -241,7 +242,10 @@ class Store:
                 extra.append(json.dumps(active_enums))
             clause = (" AND json_extract(payload,'$.pipeline_id')=?"
                       " AND json_extract(payload,'$.status_id') NOT IN (142,143) AND " + predicate)
-        found, words = search.clause(kind, query)
+        if kind == "leads" and query.strip():
+            found, words = "id IN (SELECT value FROM json_each(?))", [json.dumps(await matching_leads(self, query))]
+        else:
+            found, words = search.clause(kind, query)
         filters = found + clause
         if kind == "leads":
             where = "kind=? AND CASE WHEN " + LIVE_ROW + " THEN " + filters + " ELSE 0 END"
@@ -252,7 +256,7 @@ class Store:
 
     async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query="",
                        sales_gaps=False, active_enums=None, pipeline_id=None, open_only=False):
-        where, params = self.entity_filter(kind, query, field_enum, sales_gaps, active_enums)
+        where, params = await self.entity_filter(kind, query, field_enum, sales_gaps, active_enums)
         if pipeline_id is not None:
             if kind != "leads":
                 raise ValueError("invalid_pipeline_scope")

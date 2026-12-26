@@ -60,7 +60,7 @@ ORDER BY priority, due, lid DESC
 
 
 async def _ranked(store, active_enums, query, selected, offset, limit):
-    where, params = store.entity_filter("leads", query, None, True, active_enums)
+    where, params = await store.entity_filter("leads", query, None, True, active_enums)
     now = int(time.time())
     keys = ["sync", *reports.freshness_keys(_KINDS)]
     rows = await store.sql(
