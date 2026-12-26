@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from src.time_utils import is_quiet_hours
 
-from . import write_scope
+from . import task_edits, write_scope
 from .custom_fields import sets_seller
 from .schema import RemoteLead, baseline, matches
 from .remote import RemoteMissing, RemoteUnavailable
@@ -165,6 +165,7 @@ class Sync:
         lead_id, op_id = operation["lead_id"], operation["id"]
         patch, base = json.loads(operation["patch"]), json.loads(operation["base"])
         base.pop("actor_scope", None)
+        seen_task = base.pop("task", None)
         await self.renew()
         try:
             current = await self.remote.lead(lead_id)
@@ -184,6 +185,9 @@ class Sync:
             return
         if not await write_scope.verify(self.store, operation, operation["state"]):
             return
+        if "task_update" in patch:
+            # The task has its own baseline: robots touch the deal all the time.
+            return await task_edits.dispatch(self, operation, current, patch, seen_task)
         if "note" in patch or "task" in patch:
             from .activities import dispatch_activity
             if live != base:

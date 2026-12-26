@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_crm.css">
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_board.css">
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_motion.css">
+  <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_my_tasks.css">
   <script src="/api/crm/parallel/assets/parallel_receipts.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_followup.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_sales.js" defer></script>
@@ -14,6 +15,8 @@
   <script src="/api/crm/parallel/assets/parallel_motion.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_drag.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_board.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_task_actions.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_my_tasks.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_card.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_crm.js" defer></script>
 </head>
@@ -21,6 +24,7 @@
   <aside class="rail" aria-label="Asosiy navigatsiya">
     <a class="brand" href="/" aria-label="Oisha bosh sahifa">O<span>.</span></a>
     <a class="rail-item active" href="/api/crm/parallel/console" aria-current="page">Sotuv</a>
+    <a class="rail-item" href="/api/crm/parallel/tasks">Vazifalar</a>
     <!-- checks-link -->
     <a class="rail-item" href="/">Oisha</a>
     <!-- signout-link -->
@@ -114,6 +118,13 @@
       <p id="task-coverage" role="status"></p>
     </section>
     <div id="error" role="alert" hidden></div>
+    <section id="my-tasks" aria-label="Mening vazifalarim">
+      <div class="my-task-bar"><div id="my-task-groups" role="group" aria-label="Vazifa muddati"></div>
+        <label id="my-task-seller-box" hidden><span class="sr">Sotuvchi</span><select id="my-task-seller"></select></label></div>
+      <p id="my-task-status" class="subtle" role="status"></p>
+      <ul id="my-task-list"></ul>
+      <button type="button" id="my-task-more" hidden>Yana koʻrsatish</button>
+    </section>
     <div id="board" class="board board-only" aria-label="Sotuv bosqichlari"><div class="column"><div class="ghost ghost-head"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div></div><div class="column"><div class="ghost ghost-head"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div></div><div class="column"><div class="ghost ghost-head"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div></div><div class="column"><div class="ghost ghost-head"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div></div></div>
     <div class="paging board-only"><strong id="board-scope">Sotuv bo‘limi</strong><span id="count"></span><button id="prev" disabled>Oldingi</button><span id="page"></span><button id="next" disabled>Keyingi</button></div>
     <details class="journal"><summary>O‘zgarishlar holati</summary><div class="section-title"><p>“Tasdiqlandi” — amoCRM’dan qayta tekshirilgan o‘zgarish.</p></div>

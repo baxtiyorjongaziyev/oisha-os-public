@@ -10,12 +10,12 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from src.api.crm_navigation import same_origin
-from src.api.routes import callback_comparison, callback_inbox, parallel_deliveries, parallel_tasks
+from src.api.routes import callback_comparison, callback_inbox, parallel_deliveries, parallel_my_tasks, parallel_tasks
 from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
 )
-from src.services.core.crm.parallel import assignment_review, board_cards, custom_fields, followup as task_review, runtime, write_scope
+from src.services.core.crm.parallel import assignment_review, board_cards, custom_fields, followup as task_review, runtime, task_edits, write_scope
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel import journal as history
 from src.services.core.crm.parallel.journal import public_operation
@@ -27,6 +27,7 @@ router = APIRouter(prefix="/api/crm/parallel", tags=["Parallel CRM"],
                    lifespan=runtime.lifespan)
 router.include_router(parallel_tasks.router)
 router.include_router(parallel_deliveries.router)
+router.include_router(parallel_my_tasks.router)
 read_access = require_any_permission(Permission.LEAD_READ_ALL, Permission.LEAD_READ_ASSIGNED)
 write_access = require_permissions(Permission.LEAD_WRITE)
 outcome_access = require_permissions(Permission.LEAD_READ_ASSIGNED, Permission.LEAD_WRITE)
@@ -78,6 +79,8 @@ def _page(principal, view):
         page = page.replace("<div><h1>Sotuv doskasi</h1><p>Mijozlar, suhbatlar va keyingi qadamlar bir joyda.</p></div>",
                             CHECKS_HEADING)
         page = page.replace("<title>Oisha CRM</title>", "<title>Oisha CRM — Tekshiruvlar</title>")
+    if view == "tasks":
+        page = parallel_my_tasks.dress(page)
     return HTMLResponse(page, headers={**HEADERS, "Content-Security-Policy":
                         "default-src 'self'; script-src 'self'; style-src 'self'; "
                         "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
@@ -93,11 +96,17 @@ async def checks(principal: Principal = manage_access):
     return _page(principal, "checks")
 
 
+@router.get("/tasks", response_class=HTMLResponse)
+async def tasks_page(principal: Principal = read_access):
+    return _page(principal, "tasks")
+
+
 @router.get("/assets/{asset}", dependencies=[read_access])
 async def asset(asset: str):
     if asset not in {"parallel_crm.css", "parallel_callbacks.css", "parallel_callbacks.js",
                      "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_drag.js",
                      "parallel_motion.css", "parallel_motion.js",
+                     "parallel_my_tasks.css", "parallel_my_tasks.js", "parallel_task_actions.js",
                      "parallel_journal.js", "parallel_tasks.js", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),
@@ -406,12 +415,21 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
             custom_fields.check(patch["custom_fields"], await store.meta("lead_fields"), lead)
         except ValueError as exc:
             raise HTTPException(422, "Maydon qiymati notoʻgʻri yoki uni oʻzgartirib boʻlmaydi") from exc
+    base = baseline(lead, patch)
+    if "task_update" in patch:
+        change = patch["task_update"]
+        task = await store.get("tasks", change["id"])
+        if not task_edits.open_task(task, lead_id, change["id"]):
+            raise HTTPException(409, "Vazifa topilmadi yoki yopilgan. Kartani yangilang.")
+        if task.get("updated_at") != change["seen_at"]:
+            raise HTTPException(409, "Vazifa yangilangan. Kartani yangilang.")
+        base["task"] = task_edits.snapshot(task)
     scope = _scope(principal)
     if scope != journal["field_enum"] or not runtime.visible_to(lead, scope[1] if scope else None):
         raise HTTPException(404, "Bitim topilmadi")
     try:
         operation = await store.enqueue(request_id, lead_id, principal.subject,
-                                        baseline(lead, patch), patch, actor_scope=journal["actor_scope"])
+                                        base, patch, actor_scope=journal["actor_scope"])
     except ReadsBlocked:
         raise
     except Exception as exc:

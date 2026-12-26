@@ -17,7 +17,7 @@ function activeOp(id){
 const matchesInAmo={
   lead_verified_after_send:"Bitim oʻzgarishi yuborildi va amoCRMʼda tekshirildi.",
   note_verified_after_send:"Izoh yuborildi va amoCRMʼda tekshirildi.",
-  task_verified_after_send:"Vazifa yuborildi va amoCRMʼda tekshirildi.",
+  task_verified_after_send:"Vazifa amoCRMʼga yuborildi va tekshirildi.",
   matched_before_send:"Maʼlumot avvaldan mos edi. Oʻzgarish yuborilmadi.",
   matched_after_uncertain:"Maʼlumot mos keldi. Oisha orqali yuborilgani tasdiqlanmadi.",
   verified_by_readback:"Maʼlumot mos keldi. Oisha orqali yuborilgani nomaʼlum."

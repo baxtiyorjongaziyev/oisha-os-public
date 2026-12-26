@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import custom_fields as custom
+from .task_schema import TaskUpdate
 
 
 # Whole currency units, as amoCRM stores them. The cap only stops typing accidents.
@@ -42,6 +43,7 @@ class LeadPatch(BaseModel):
     responsible_user_id: int | None = Field(default=None, gt=0)
     note: str | None = Field(default=None, min_length=1, max_length=5000, pattern=r"\S")
     task: NewTask | None = None
+    task_update: TaskUpdate | None = None
     # Field ID -> canonical value (see custom_fields). Null clears the field.
     custom_fields: dict[FieldKey, bool | int | str | list[int] | None] | None = Field(
         default=None, min_length=1, max_length=50)
@@ -52,7 +54,7 @@ class LeadPatch(BaseModel):
             getattr(self, key) is None for key in self.model_fields_set
         ):
             raise ValueError("At least one non-null change is required")
-        if (self.note or self.task) and len(self.model_fields_set) != 1:
+        if (self.note or self.task or self.task_update) and len(self.model_fields_set) != 1:
             raise ValueError("Send one activity per request")
         if self.name is not None and not self.name.strip():
             raise ValueError("Name cannot be blank")
