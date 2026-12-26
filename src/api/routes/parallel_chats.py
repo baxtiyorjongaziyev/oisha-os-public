@@ -7,12 +7,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.api import security
 from src.api.crm_navigation import same_origin
+from src.api.routes import parallel_seller_chats
 from src.api.rbac import Permission, Principal, require_any_permission, require_permissions
 from src.services.core.crm.parallel import chat_replies, chats, lead_identity, runtime
 from src.services.core.crm.privacy_exclusions import is_private_chat, is_private_contact
+from src.services.core.crm.seller_chats import view as seller_chats
 from src.services.core.crm.tg_amo_bridge import runtime as bridge
 
 router = APIRouter()
+router.include_router(parallel_seller_chats.router)
 _HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _READ = require_any_permission(Permission.LEAD_READ_ALL, Permission.LEAD_READ_ASSIGNED)
 _FAILED = "Yozishmani amoCRMʼdan olib boʻlmadi. Keyinroq qayta oching."
@@ -67,16 +70,25 @@ async def _final_owner(remote, lead_id, principal, dialogs):
         raise HTTPException(503, _FAILED, headers=_HEADERS) from exc
 
 
+async def _own_telegram(reading):
+    try:
+        return await reading
+    except Exception as exc:
+        raise HTTPException(503, _FAILED, headers=_HEADERS) from exc
+
+
 @router.get("/leads/{lead_id}/chats")
 async def lead_chats(lead_id: int, request: Request, principal: Principal = _READ):
     remote, dialogs, _ = await _dialogs(lead_id, principal)
     result = await chats.read_all(remote, bridge.get_amojo(), dialogs)
+    own = await _own_telegram(seller_chats.cards(lead_id, principal))
     unclear = await _revalidate(lead_id, principal, dialogs[:chats.MAX_CHATS])
     _same_access(request, principal)
     for dialog, card in zip(dialogs, result):
         why = chat_replies.why_not(principal, dialog, card["problem"])
         card["reply"] = {"on": not why, "why": why}
-    return JSONResponse({"chats": result, "unclear": unclear},
+    more = {"can_tie": True} if parallel_seller_chats.can_tie(principal) else {}
+    return JSONResponse({"chats": own + result, "unclear": unclear, **more},
                         headers=_HEADERS)
 
 
@@ -84,6 +96,13 @@ async def lead_chats(lead_id: int, request: Request, principal: Principal = _REA
 async def older_messages(lead_id: int, chat_id: str, request: Request,
                          page: int = Query(2, ge=1, le=chats.MAX_PAGE), principal: Principal = _READ):
     remote, dialogs, _ = await _dialogs(lead_id, principal)
+    if chat_id.startswith("seller-"):
+        result = await _own_telegram(seller_chats.older(lead_id, chat_id, principal, page))
+        if result is None:
+            raise HTTPException(404, "Suhbat topilmadi", headers=_HEADERS)
+        await _revalidate(lead_id, principal, [])
+        _same_access(request, principal)
+        return JSONResponse(result, headers=_HEADERS)
     dialog = next((d for d in dialogs if d.chat == chat_id), None)
     if dialog is None:
         raise HTTPException(404, "Suhbat topilmadi", headers=_HEADERS)

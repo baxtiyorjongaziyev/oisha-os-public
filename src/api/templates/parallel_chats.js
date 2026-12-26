@@ -11,7 +11,7 @@ function currentChats(view){
   return view===chatView && view.version===detailVersion && $("detail").open;
 }
 function chatFailure(view,e){
-  view.chats=[];view.unclear=0;view.note=e.message || CHAT_FAILED;
+  view.chats=[];view.unclear=0;view.canTie=false;view.note=e.message || CHAT_FAILED;
   view.denied=[401,403,404].includes(e.status);
 }
 function chatRequestFailed(view,e){
@@ -105,20 +105,22 @@ function chatBox(view,chat){
   box.append(...chat.messages.map(chatBubble));
   if(!chat.problem && !chat.messages.length)box.append(el("p","Xabar yoʻq.","subtle"));
   if(chat.reply && !chat.problem)box.append(chat.reply.on ? replyBox(view,chat) : el("p",chat.reply.why,"subtle"));
+  if(chat.advice)box.append(sellerChatTools(view,chat));
   return box;
 }
 function paintChats(view){
   const root=$("chats"), typing=document.activeElement;
-  root.hidden=!view.chats.length && !view.unclear && !view.note;
+  root.hidden=!view.chats.length && !view.unclear && !view.note && !view.canTie;
   root.replaceChildren(el("h3","Mijoz bilan yozishma"),...view.chats.map(chat=>chatBox(view,chat)));
   if(view.unclear)root.append(el("p","Bitimga aniq bogʻlanmagan suhbatlar soni "+view.unclear+". Ularni amoCRMʼda oching.","subtle"));
   if(view.note)root.append(el("p",view.note,"subtle"));
+  if(view.canTie)root.append(tieTool(view));
   if(typing?.className==="chat-input" && root.contains(typing))typing.focus();
 }
 async function refreshChats(view){
   if(!currentChats(view) || view.busy || view.denied)return;
   view.busy=true;clearTimeout(view.timer);
-  const before=JSON.stringify([view.chats,view.unclear,view.note]);
+  const before=JSON.stringify([view.chats,view.unclear,view.note,view.canTie]);
   try{
     const result=await request("/leads/"+view.id+"/chats");
     if(!currentChats(view))return;
@@ -126,11 +128,11 @@ async function refreshChats(view){
       throw Error(CHAT_FAILED);
     // Fresh page one replaces all retained pages; deleted or hidden text must not survive a merge.
     view.chats=result.chats.map(checkedChat);
-    view.unclear=result.unclear;view.note="";
+    view.unclear=result.unclear;view.note="";view.canTie=result.can_tie===true;
   }catch(e){if(currentChats(view))chatFailure(view,e);}
   finally{view.busy=false;}
   if(!currentChats(view))return;
-  if(JSON.stringify([view.chats,view.unclear,view.note])!==before){
+  if(JSON.stringify([view.chats,view.unclear,view.note,view.canTie])!==before){
     const feed=$("feed"), atEnd=feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
     paintChats(view);
     if(atEnd)scrollFeed();

@@ -9,3 +9,6 @@
 .chat-older{align-self:center}
 .chat-reply{display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin-top:8px}
 .chat-input{width:100%;padding:10px 12px;border:1px solid #d5dae5;border-radius:7px;background:var(--paper);color:var(--ink);font:inherit;resize:vertical}
+.chat-tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chat-tools>div{flex-basis:100%;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.chat-tools .chat-older{align-self:flex-start}
