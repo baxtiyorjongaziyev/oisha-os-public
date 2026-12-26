@@ -118,6 +118,7 @@ def test_business_loop_filter_skips_stale_backlog(monkeypatch):
 async def test_business_connection_update_stores_connection(monkeypatch):
     from src.api.routes.state import api_state
 
+    monkeypatch.setattr(api_server.settings, "OWNER_ID", 42)  # only the owner enters this flow
     api_state.business_connections.pop("conn-1", None)
 
     result = await process_telegram_ai_update(
@@ -135,6 +136,7 @@ async def test_business_connection_update_stores_connection(monkeypatch):
 async def test_business_connection_update_removes_disabled_connection(monkeypatch):
     from src.api.routes.state import api_state
 
+    monkeypatch.setattr(api_server.settings, "OWNER_ID", 42)  # only the owner enters this flow
     api_state.business_connections["conn-2"] = {"user_id": 42}
 
     result = await process_telegram_ai_update(
