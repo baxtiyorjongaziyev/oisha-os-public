@@ -79,11 +79,11 @@ distro==1.9.0
     # via google-genai
 docstring-parser==0.18.0
     # via anthropic
-docutils==0.22.4
+docutils==0.23.2
     # via sphinx
 dotenv==0.9.9
     # via telegram-mcp
-fastapi==0.168.3
+fastapi==0.168.4
     # via -r requirements.txt
 fonttools==4.69.1
     # via fpdf2
@@ -145,7 +145,7 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httpcore2==2.18.1
+httpcore2==2.18.2
     # via httpx2
 httplib2==0.32.1
     # via
@@ -160,7 +160,7 @@ httpx==0.28.1
     #   telegram-mcp
 httpx-sse==0.4.3
     # via mcp
-httpx2==2.18.1
+httpx2==2.18.2
     # via
     #   anthropic
     #   openai
@@ -217,7 +217,7 @@ oauthlib==4.0.1
     # via
     #   -r requirements.txt
     #   requests-oauthlib
-openai==3.74.1
+openai==3.76.1
     # via -r requirements.txt
 opentelemetry-api==1.46.2
     # via
@@ -229,7 +229,7 @@ packaging==26.4
     # via
     #   limits
     #   sphinx
-phonenumbers==9.0.45
+phonenumbers==9.0.46
     # via -r requirements.txt
 pillow==13.0.0
     # via
@@ -289,7 +289,7 @@ pydantic-settings==2.16.4
     #   mcp
 pygetwindow==0.0.9
     # via pyautogui
-pygments==2.21.0
+pygments==2.21.1
     # via
     #   rich
     #   sphinx
@@ -376,9 +376,9 @@ snowballstemmer==3.2.1
     # via sphinx
 soupsieve==4.1.6
     # via beautifulsoup4
-sphinx==9.0.4
+sphinx==9.2.0
     # via sphinx-press-theme
-sphinx-press-theme==0.8.0
+sphinx-press-theme==0.9.0
     # via libsql-client
 sphinxcontrib-applehelp==2.0.0
     # via sphinx
@@ -407,7 +407,7 @@ telethon==1.46.0
     # via
     #   -r requirements.txt
     #   telegram-mcp
-tenacity==9.1.4
+tenacity==9.2.1
     # via
     #   -r requirements.txt
     #   google-genai

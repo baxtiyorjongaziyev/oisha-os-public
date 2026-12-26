@@ -1,4 +1,4 @@
-fastapi>=0.168.3
+fastapi>=0.168.4
 # 1.46.0 changed _logs.get_logger(); FastAPI 0.165.x then fails every request.
 opentelemetry-api<1.47.0
 fpdf2>=2.9.0
@@ -16,7 +16,7 @@ telethon>=1.46.0,<1.47.0
 httpx>=0.28.1,<0.29.0
 aiohttp>=3.14.5
 requests>=2.34.2
-openai>=3.74.1
+openai>=3.76.1
 anthropic>=1.17.0
 google-genai>=2.34.0
 google-auth>=2.63.7
@@ -31,12 +31,12 @@ pyjwt>=2.15.0
 bcrypt>=5.1.0
 cryptography>=44.0.0
 python-multipart>=0.0.37
-phonenumbers>=9.0.45
+phonenumbers>=9.0.46
 pillow>=12.0.0
 pypdfium2>=5.16.0
 aiosqlite>=0.22.1
 structlog>=26.1.0
-tenacity>=8.2.3,<9.2.0
+tenacity>=9.2.1,<9.3.0
 beautifulsoup4>=4.15.0
 pytz>=2026.6
 psutil>=7.2.2
