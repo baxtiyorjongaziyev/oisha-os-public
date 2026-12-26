@@ -7,10 +7,12 @@ from src.api.routes.metasell_dashboard import router
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    secret = "s" * 40
+    monkeypatch.setenv("OISHA_API_SECRET", secret)
     app = FastAPI()
     app.include_router(router, prefix="/api/dashboard")
-    return TestClient(app)
+    return TestClient(app, headers={"Authorization": f"Bearer {secret}"})
 
 
 def test_executive_dashboard_payload(client):

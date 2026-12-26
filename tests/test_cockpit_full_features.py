@@ -21,7 +21,13 @@ from src.handlers.metasell_menu import (
 from src.services.api_server.core import app
 from src.services.command_center.live_db_bridge import LiveDataBridge
 
-client = TestClient(app)
+_SECRET = "s" * 40
+client = TestClient(app, headers={"Authorization": f"Bearer {_SECRET}"})
+
+
+@pytest.fixture(autouse=True)
+def _login(monkeypatch):
+    monkeypatch.setenv("OISHA_API_SECRET", _SECRET)
 
 
 @pytest.mark.asyncio
