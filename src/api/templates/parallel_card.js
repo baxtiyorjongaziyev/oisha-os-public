@@ -140,6 +140,7 @@ async function loadNotes(id,version,tasks){
 }
 async function openLead(id,message) {
   const version=++detailVersion;
+  clearChats();
   try {
     const result=await request("/leads/"+id);
     if(version!==detailVersion)return;

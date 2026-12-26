@@ -1,6 +1,25 @@
 "use strict";
 // Bitim kartasidagi yozishma: har bir suhbat alohida, eng yangi xabar pastda.
 let chatView=null;
+const CHAT_FAILED="Yozishmani tekshirib boʻlmadi. Keyinroq qayta oching.";
+function clearChats(){
+  if(chatView)clearTimeout(chatView.timer);
+  chatView=null;
+  $("chats").replaceChildren();$("chats").hidden=true;
+}
+function currentChats(view){
+  return view===chatView && view.version===detailVersion && $("detail").open;
+}
+function chatFailure(view,e){
+  view.chats=[];view.unclear=0;view.note=e.message || CHAT_FAILED;
+  view.denied=[401,403,404].includes(e.status);
+}
+function checkedChat(chat){
+  if(!chat || typeof chat.id!=="string" || !Array.isArray(chat.messages) || typeof chat.problem!=="string")
+    throw Error(CHAT_FAILED);
+  // A problem response is authoritative, including an empty or newly private history.
+  return {...chat,messages:chat.problem?[]:chat.messages,more:!chat.problem && chat.more,page:1};
+}
 function chatBubble(m){
   const row=el("article",undefined,"chat-msg chat-"+(m.side==="client"?"client":"team"));
   if(m.file)row.append(el("span",m.file,"chat-file"));
@@ -12,14 +31,18 @@ function mergeChat(old,next){
   return [...all.values()].sort((a,b)=>a.at-b.at);
 }
 async function olderMessages(view,chat,button){
+  if(!currentChats(view) || view.busy || view.denied || !view.chats.includes(chat))return;
+  view.busy=true;clearTimeout(view.timer);
   button.disabled=true;
   try{
-    const page=(chat.page || 1)+1, next=await request("/leads/"+view.id+"/chats/"+chat.id+"?page="+page);
-    if(view!==chatView)return;
+    const page=(chat.page || 1)+1, next=checkedChat(await request("/leads/"+view.id+"/chats/"+chat.id+"?page="+page));
+    if(!currentChats(view))return;
+    if(next.id!==chat.id)throw Error(CHAT_FAILED);
     if(next.problem)throw Error(next.problem);
     chat.page=page;chat.more=next.more;chat.messages=mergeChat(chat.messages,next.messages);
     paintChats(view);
-  }catch(e){if(view===chatView){button.disabled=false;button.textContent=e.message;}}
+  }catch(e){if(currentChats(view)){chatFailure(view,e);paintChats(view);}}
+  finally{view.busy=false;if(currentChats(view) && !view.denied)watchChats(view);}
 }
 function chatBox(view,chat){
   const box=el("div",undefined,"chat-box");
@@ -41,37 +64,37 @@ function paintChats(view){
   if(view.note)root.append(el("p",view.note,"subtle"));
 }
 async function refreshChats(view){
+  if(!currentChats(view) || view.busy || view.denied)return;
+  view.busy=true;clearTimeout(view.timer);
   const before=JSON.stringify([view.chats,view.unclear,view.note]);
-  let result, failure;
-  try{result=await request("/leads/"+view.id+"/chats");}catch(e){failure=e;}
-  if(view!==chatView || view.version!==detailVersion)return;
-  if(result){
-    const old=new Map(view.chats.map(c=>[c.id,c]));
-    view.chats=result.chats.map(c=>{
-      const was=old.get(c.id);
-      return was ? {...c,messages:mergeChat(was.messages,c.messages),page:was.page,more:was.page?was.more:c.more} : c;});
+  try{
+    const result=await request("/leads/"+view.id+"/chats");
+    if(!currentChats(view))return;
+    if(!result || !Array.isArray(result.chats) || !Number.isInteger(result.unclear) || result.unclear<0)
+      throw Error(CHAT_FAILED);
+    // Fresh page one replaces all retained pages; deleted or hidden text must not survive a merge.
+    view.chats=result.chats.map(checkedChat);
     view.unclear=result.unclear;view.note="";
-  }else{
-    // Ruxsat olingan boʻlsa, eski yozishma ekranda qolmaydi.
-    if([401,403,404].includes(failure.status)){view.chats=[];view.unclear=0;}
-    view.note=failure.message;
-  }
+  }catch(e){if(currentChats(view))chatFailure(view,e);}
+  finally{view.busy=false;}
+  if(!currentChats(view))return;
   if(JSON.stringify([view.chats,view.unclear,view.note])!==before){
     const feed=$("feed"), atEnd=feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
     paintChats(view);
     if(atEnd)scrollFeed();
   }
-  watchChats(view);
+  if(!view.denied)watchChats(view);
 }
 function watchChats(view){
-  setTimeout(()=>{
-    if(view!==chatView || view.version!==detailVersion || !$("detail").open)return;
+  clearTimeout(view.timer);
+  view.timer=setTimeout(()=>{
+    if(!currentChats(view) || view.denied)return;
     if(document.hidden)watchChats(view);else refreshChats(view);
   },30000);
 }
 function loadChats(id,version){
-  const same=chatView?.id===id ? chatView : null;
-  chatView={id,version,chats:same?.chats || [],unclear:same?.unclear || 0,note:same ? "" : "Yozishma yuklanmoqda…"};
+  clearChats();
+  chatView={id,version,chats:[],unclear:0,note:"Yozishma yuklanmoqda…",busy:false,denied:false};
   paintChats(chatView);
   return refreshChats(chatView);
 }
