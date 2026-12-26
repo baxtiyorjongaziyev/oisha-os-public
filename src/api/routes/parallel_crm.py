@@ -6,8 +6,9 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import BaseModel, Field
 
 from src.api.crm_navigation import same_origin
 from src.api.routes import callback_comparison, callback_inbox, parallel_deliveries, parallel_tasks
@@ -124,9 +125,24 @@ async def _manager_review(store, active, *, leads_fresh):
     return review
 
 
+class Search(BaseModel):
+    q: str = Field(max_length=100)
+
+
+def _search_text(request: Request, body: Search | None = None):
+    """A search may be a client's phone number. URLs are written to access logs, bodies are not."""
+    if request.query_params.get("q"):
+        raise HTTPException(400, "Qidiruv yangilandi. Sahifani qayta oching.", headers=HEADERS)
+    if request.method != "POST":
+        return ""
+    same_origin(request)
+    return body.q.strip() if body else ""
+
+
 @router.get("/snapshot")
+@router.post("/snapshot")
 async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge=0),
-                   q: str = Query("", max_length=100), sales_gaps: bool = False,
+                   q: str = Depends(_search_text), sales_gaps: bool = False,
                    sales_access: bool = False, followup: task_review.Filter = "all",
                    journal_offset: int = Query(0, ge=0, le=2**63-1), tracked: UUID | None = None,
                    focus_id: int | None = Query(None, gt=0, le=2**63-1),
@@ -138,17 +154,17 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     if (sales_gaps or sales_access or followup != "all") and not manager:
         raise HTTPException(403, "Manager access required")
     active = await asyncio.to_thread(assignment_review.active_seller_enums) if manager else None
-    limit = board_cards.BOARD_LIMIT if pipeline is not None and not sales_gaps and not sales_access else 200
+    limit = board_cards.BOARD_LIMIT if pipeline is not None and not (q or sales_gaps or sales_access) else 200
     if sales_access:
         leads, total, deadlines = await task_review.manager_page(store, active, q, followup, offset)
     elif followup != "all":
         raise HTTPException(400, "Assignment review required")
     else:
-        # Bitta voronka, ochiq bitimlar; qidiruvda yopilganlar ham chiqadi.
-        board = pipeline is not None and not sales_gaps
+        # Bitta voronka, ochiq bitimlar. Qidiruv barcha voronka va yopilgan bitimlarda ishlaydi.
+        board = pipeline is not None and not sales_gaps and not q
         leads, total = await store.entities(
             "leads", field_enum=scope, limit=limit, offset=offset, query=q, sales_gaps=sales_gaps,
-            pipeline_id=pipeline if board else None, open_only=board and not q,
+            pipeline_id=pipeline if board else None, open_only=board,
         )
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
@@ -179,7 +195,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
                       if manager else {})}
                   for lead in leads],
         "cards": await board_cards.card_details(store, leads, metadata),
-        "loaded_total": total, "offset": offset, "limit": limit,
+        "searching": bool(q), "loaded_total": total, "offset": offset, "limit": limit,
         "pipelines": pipelines, "users": [{"id": u["id"], "name": u.get("name")}
                                          for u in users],
         **await history.board(store, principal, write_scope.journal(principal, scope), leads,

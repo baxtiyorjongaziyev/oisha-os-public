@@ -58,6 +58,7 @@ function leadCard(lead){
   const dot=taskDot(details);if(dot)foot.append(dot);
   card.append(foot);
   if(gapsOnly)card.append(el("span",sellerLabel(lead),"card-meta"));
+  if(data.searching && CLOSED.includes(lead.status_id))card.append(el("span","Yopilgan bitim","card-meta"));
   addFollowup(card,lead);
   const op=activeOp(lead.id), waiting=op?labels[op.state]:moves.has(lead.id)?"Saqlanmoqda…":"";
   if(waiting)card.append(el("span",waiting,"pending"));
@@ -65,11 +66,18 @@ function leadCard(lead){
   card.addEventListener("click",()=>openLead(lead.id));
   return card;
 }
+const CLOSED=[142,143];
+// Topilgan bitimlar oldinda turadi. Ortidan shu voronkalarning boʻsh bosqichlari: kartani ularga koʻchirish mumkin.
+function searchStages(stages,leads){
+  const full=new Set(leads.map(l=>l.pipeline_id+":"+shownStage(l))), used=new Set(leads.map(l=>l.pipeline_id));
+  const found=s=>full.has(s.pipeline_id+":"+s.id);
+  return [...stages.filter(found),...stages.filter(s=>!found(s) && used.has(s.pipeline_id) && !CLOSED.includes(s.id))];
+}
 function boardStages(leads,pipeline,searching){
   const stages=[];
   for(const p of data.pipelines.filter(p=>!pipeline||String(p.id)===pipeline))
     for(const s of p._embedded?.statuses || [])
-      if(searching || gapsOnly || ![142,143].includes(s.id))
+      if(searching || gapsOnly || !CLOSED.includes(s.id))
         stages.push({...s,pipeline_id:p.id,title:pipeline?stageName(s.name):p.name+" / "+stageName(s.name)});
   const known=new Set(stages.map(s=>s.pipeline_id+":"+s.id));
   for(const l of leads)if(!known.has(l.pipeline_id+":"+l.status_id)){
@@ -91,21 +99,21 @@ function stageColumn(stage,items){
 function renderBoard() {
   // Sudrash paytida karta oʻchib ketmasin. Tugagach doska qayta chiziladi.
   if(!data || dragged)return;
-  const pipeline=gapsOnly?"":$("pipeline").value, seller=$("seller").value, searching=!!$("search").value;
+  const searching=!!data.searching, pipeline=gapsOnly||searching?"":$("pipeline").value, seller=$("seller").value;
   // Voronka boʻyicha server saralaydi.
   const leads=data.leads.filter(l=>(!seller || l.seller===seller) && !l.is_deleted);
-  const showEmpty=$("show-empty").checked && !gapsOnly && !searching;
+  const showEmpty=$("show-empty").checked && !gapsOnly;
   $("count").textContent=leads.length+" ta shu sahifada";
   renderBoardMetrics(leads);
-  $("board-scope").textContent=gapsOnly?"Mas’ulni tekshirish":
+  $("board-scope").textContent=gapsOnly?"Mas’ulni tekshirish":searching?"Qidiruv: barcha voronkalar":
     (data.pipelines.find(p=>String(p.id)===pipeline)?.name || "Sotuv bo‘limi");
   $("show-empty").disabled=gapsOnly;
-  const stages=boardStages(leads,pipeline,searching), board=$("board");
+  const all=boardStages(leads,pipeline,searching), stages=searching && !gapsOnly?searchStages(all,leads):all, board=$("board");
   const before=measureCards(), view=[pipeline,seller,searching,gapsOnly].join();
   cardNodes=new Map();
   board.replaceChildren();
-  if(!stages.length || (!leads.length && !showEmpty)){
-    board.append(el("p",!stages.length && !gapsOnly ? "Hali bitim yoki voronka yuklanmagan."
+  if(!stages.length || (!leads.length && (searching || !showEmpty))){
+    board.append(el("p",searching ? "Bitim topilmadi. Ism, bitim raqami yoki telefonning oxirgi 4 ta raqamini yozib koʻring." : !stages.length && !gapsOnly ? "Hali bitim yoki voronka yuklanmagan."
       : "Filtrga mos bitim yoʻq. Qidiruv yoki filtrni oʻzgartiring.","empty"));
     return;
   }

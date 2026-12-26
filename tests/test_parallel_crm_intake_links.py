@@ -159,7 +159,8 @@ def test_manager_links_only_counts_and_no_stale_conclusion(store, monkeypatch):
     assert [item["id"] for item in board["leads"]] == [101] and board["loaded_total"] == 1
     assert not board["focus_visible"]
     assert client.get("/api/crm/parallel/leads/103").status_code == 404
-    fresh = client.get(url + "?q=absent&offset=200").json()
+    fresh = client.post(url + "?offset=200", json={"q": "absent"},
+                        headers={"X-Oisha-CRM": "1", "Origin": "http://testserver"}).json()
     assert fresh["intake_links"] == {"verified": 8, "matched": 3, "missing": 2, "deleted": 1,
                                       "invalid": 2, "shared_deals": 1}
     issues = {"sending": 1, "uncertain": 1, "rejected": 1, "invalid_record": 1}
