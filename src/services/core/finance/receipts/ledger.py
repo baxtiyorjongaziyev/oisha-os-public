@@ -13,7 +13,7 @@ from src.services.core.airtable_config import airtable_request_headers
 from src.services.core.crm.airtable_payment_sync import TX_DATE, TX_NAME, TX_NOTE, TX_PROJECT, _airtable_list
 from src.services.core.finance import payment_record as pr
 from src.services.core.finance.payment_card import ACCOUNTS
-from src.services.core.finance.receipts.draft import IN, money
+from src.services.core.finance.receipts.draft import IN, USD, UZS, currency_of, money
 from src.settings import settings
 
 logger = logging.getLogger("ReceiptLedger")
@@ -44,13 +44,14 @@ def match(draft: Dict[str, Any], link: str, rows: List[Dict[str, Any]]) -> Optio
         note = str(fields.get(TX_NOTE) or "")
         known = _NUMBER_RE.search(note)
         found = {"id": str(row["id"]), "name": str(fields.get(TX_NAME) or ""),
-                 "date": str(fields.get(TX_DATE) or ""), "amount": float(fields.get(pr.TX_AMOUNT) or 0)}
+                 "date": str(fields.get(TX_DATE) or ""), "amount": float(fields.get(pr.TX_AMOUNT) or 0),
+                 "currency": str(fields.get(pr.TX_CURRENCY) or UZS)}
         if any(line.strip().endswith(link) for line in note.splitlines()) or \
                 (number and re.search(rf"(?<![A-Za-z0-9]){re.escape(number)}(?![A-Za-z0-9])", note)):
             return {**found, "kind": "exact"}
         if similar or (number and known and known.group(1) != number):
             continue  # ikkala chekning raqami bor va har xil: bu boshqa toʻlov
-        if fields.get(pr.TX_TYPE) != draft["kind"] or not found["date"]:
+        if fields.get(pr.TX_TYPE) != draft["kind"] or not found["date"] or found["currency"] != currency_of(draft):
             continue
         near = abs((date.fromisoformat(found["date"][:10]) - paid_on).days) <= NEAR_DAYS
         if near and any(abs(found["amount"] - amount) < 1 for amount in amounts):
@@ -67,24 +68,29 @@ async def find_duplicate(draft: Dict[str, Any], link: str) -> Optional[Dict[str,
         checks.append(f"FIND('{_number_of(draft)}', {{Izoh}} & '')")
     rows = await _airtable_list(pr.TX_TABLE, [
         ("filterByFormula", f"OR({', '.join(checks)})"),
-        *[("fields[]", f) for f in (TX_NAME, TX_DATE, TX_NOTE, pr.TX_TYPE, pr.TX_AMOUNT)],
+        *[("fields[]", f) for f in (TX_NAME, TX_DATE, TX_NOTE, pr.TX_TYPE, pr.TX_AMOUNT, pr.TX_CURRENCY)],
     ])
     return match(draft, link, rows)
 
 
 async def build_fields(draft: Dict[str, Any], account: str, approver: str, link: str, stamp: str) -> Dict[str, Any]:
+    currency = currency_of(draft)
+    if ACCOUNTS[account][2] != currency:
+        raise ValueError("Hisob valyutasi summaga mos emas")
+    if currency == USD and not draft.get("usd_rate"):  # kurssiz dollar hisobotda notoʻgʻri soʻmga aylanadi
+        raise RuntimeError("CBU kursi olinmadi")
     note = [draft["caption"].strip(), "",
             f"🤖 AI agent (Oisha) chekdan oʻqib qoʻshdi, {stamp}. Tasdiqladi: {approver}."]
     if draft.get("receipt_no"):
         note.append(f"{NUMBER_LABEL} {draft['receipt_no']}")
     if draft.get("commission"):
-        note.append(f"Shundan komissiya: {money(draft['commission'])}")
+        note.append(f"Shundan komissiya: {money(draft['commission'], currency)}")
     fields: Dict[str, Any] = {
         TX_NAME: f"🤖 {draft['kind']} - {draft['purpose']}",
         TX_DATE: draft["date"],
         pr.TX_TYPE: draft["kind"],
         pr.TX_AMOUNT: draft["amount"],
-        pr.TX_CURRENCY: "UZS",
+        pr.TX_CURRENCY: currency,
         pr.TX_CATEGORY: [draft["category"][1]],
         pr.TX_ACCOUNT: [ACCOUNTS[account][1]],
         pr.TX_AI_MARK: pr.AI_ADDED,
