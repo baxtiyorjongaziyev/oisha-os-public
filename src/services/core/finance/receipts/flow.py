@@ -100,6 +100,7 @@ async def ingest(message: Any, *, db: Any, kind: str, caption: str, file: Dict[s
             logger.warning("[RECEIPT] download failed: %s", type(exc).__name__)
     if receipt and not receipt["is_receipt"]:
         if not tagged:
+            await db.set_state(key, {"status": "ignored"})
             return "not_receipt"
         receipt = None
     draft = drafts.build(kind, caption, receipt, get_local_now().date())
@@ -156,6 +157,8 @@ async def handle_callback(callback: Any, *, db: Any, chat_id: int) -> None:
             await db.set_state(state_key(chat_id, source), state)
             await _edit(message, card.rejected(state["draft"], _approver_name(callback)))
         elif action in ("ok", "new") and account in state["draft"]["accounts"] and not drafts.missing(state["draft"]):
+            # A late approval makes even an old draft relevant to a concurrent close.
+            await db.set_state(state_key(chat_id, source), state)
             await callback.answer("Yozyapman")
             saved = await _confirm(callback, state, source, account, db=db, allow_similar=action == "new")
         else:
