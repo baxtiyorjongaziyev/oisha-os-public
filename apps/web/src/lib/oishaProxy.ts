@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "./backend";
 
 type ErrorField = "message" | "answer" | "detail";
 
@@ -8,12 +9,6 @@ export async function proxyOishaBackend(
   fallbackBody: Record<string, unknown>,
   options: { method?: "GET" | "POST"; body?: unknown; errorField?: ErrorField } = {},
 ): Promise<NextResponse> {
-  const baseUrl =
-    process.env.INTERNAL_API_URL ??
-    process.env.OISHA_API_URL ??
-    process.env.NEXT_PUBLIC_OISHA_API_URL ??
-    "http://127.0.0.1:8080";
-
   const headers: HeadersInit = {};
   const cookie = request.headers.get("cookie");
   if (cookie) headers["cookie"] = cookie;
@@ -27,7 +22,7 @@ export async function proxyOishaBackend(
   }
 
   try {
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}${backendPath}`, init);
+    const response = await fetch(backendUrl(backendPath), init);
     const payload = await response.json();
     return NextResponse.json(payload, { status: response.status });
   } catch (error) {

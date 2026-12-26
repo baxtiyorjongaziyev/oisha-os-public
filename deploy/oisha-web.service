@@ -10,6 +10,8 @@ Type=simple
 User=deploy
 WorkingDirectory=/home/deploy/oisha-web/apps/web
 EnvironmentFile=-/home/deploy/oisha-os/.env
+# The web app works with the visitor's own session and must not hold the master key.
+UnsetEnvironment=OISHA_API_SECRET NEXT_SERVER_API_KEY
 Environment=NODE_ENV=production
 Environment=PORT=3000
 Environment=HOSTNAME=127.0.0.1

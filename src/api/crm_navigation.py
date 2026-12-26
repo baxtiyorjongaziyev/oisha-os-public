@@ -15,6 +15,11 @@ TASKS = "/api/crm/parallel/tasks"
 CALLBACKS = "/api/crm/parallel/callbacks"
 INBOX = "/api/crm/parallel/my-callbacks"
 CONSOLE = "/metasell-console"
+# Pages of apps/web; its proxy.ts sends visitors without a session to login.
+WEB_PAGES = (
+    "/dashboards/home", "/crm", "/finance", "/tasks", "/chat", "/analytics", "/daily-summary",
+    "/calls", "/alerts", "/lead-summaries", "/settings",
+)
 CRM_PAGES = {
     BOARD: BOARD, CHECKS: CHECKS, TASKS: TASKS, CALLBACKS: CALLBACKS, INBOX: INBOX, CONSOLE: CONSOLE,
 }
@@ -60,7 +65,7 @@ def otp_destination(requested: str | None, role: str | None) -> str | None:
         return INBOX
     if requested == CALLBACKS and role == Role.OWNER:
         return CALLBACKS
-    if requested in (BOARD, CONSOLE):
+    if requested in (BOARD, CONSOLE, *WEB_PAGES):
         try:
             permissions = ROLE_PERMISSIONS[Role(role)]
         except (ValueError, KeyError):

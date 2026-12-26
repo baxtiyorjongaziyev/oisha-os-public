@@ -45,7 +45,7 @@ export default async function HomePage() {
       name: "FastAPI Backend & Ma'lumotlar Bazasiga Ulanish",
       status: 'disconnected',
       severity: 'critical',
-      message: "Next.js server API bilan bog'lana olmadi (INTERNAL_API_URL yoki OISHA_API_SECRET tekshirilmoqda).",
+      message: "Next.js server API bilan bogʻlana olmadi (INTERNAL_API_URL tekshirilmoqda).",
       action: "Oracle VM'da servislar holati va .env kalitlarini tekshirish",
     },
   ];

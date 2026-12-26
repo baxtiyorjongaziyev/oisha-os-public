@@ -10,7 +10,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from src.api.crm_navigation import CRM_PAGES
+from src.api.crm_navigation import CRM_PAGES, WEB_PAGES
 from src.api.rbac import Permission, require_permissions
 from src.context import app_ctx
 from src.database import get_db
@@ -147,6 +147,7 @@ _ALLOWED_LOGIN_REDIRECTS: frozenset[str] = frozenset({
 
 _ALLOWED_REDIRECTS = {
     **CRM_PAGES,
+    **{page: page for page in WEB_PAGES},
     "/capi": "/capi",
     "/api/marketing/capi/console": "/api/marketing/capi/console",
     "/api/attendance/app": "/api/attendance/app",
