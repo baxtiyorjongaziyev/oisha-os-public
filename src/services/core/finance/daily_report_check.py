@@ -28,6 +28,7 @@ DEST = "Qabul harakati (11.10+, valyutada)"
 RECIPIENT = "Transfer — qabul qiluvchi hisob"
 TRANSACTION_FIELDS = ("Sana", "Turi", "Hisob", "Kirim UZS", "Chiqim UZS", CONTROL, SOURCE, DEST, RECIPIENT)
 CENT = Decimal("0.01")
+TOLERANCE_UZS = Decimal(1000)  # egasi qarori, 2026-12-26: shu summagacha farq xato emas
 _SEPARATOR = re.compile(r"[:—–-]")
 _LABELS = {k.lower(): k for k in ACCOUNTS}
 _LABELS.update({"nbu": "P2P NBU", "tbc": "P2P TBC"})
@@ -52,16 +53,10 @@ def money(value: object) -> Decimal | None:
 
 
 def _matches_recorded_money(actual: Decimal, reported: Decimal, currency: str = "UZS") -> bool:
-    """A whole-soʻm Airtable value can lose less than one soʻm of precision.
-
-    Keep exact cent-level checks for USD and when both values retain decimals.
-    Never hide integral mismatches or differences of one soʻm or more.
-    """
-    if actual == reported:
-        return True
-    return (currency == "UZS" and actual == actual.to_integral_value()
-            and reported != reported.to_integral_value()
-            and abs(actual - reported) < Decimal(1))
+    """Small soʻm differences (tiyin, bank fees) are accepted; dollars must match to the cent."""
+    if currency != "UZS":
+        return actual == reported
+    return abs(actual - reported) <= TOLERANCE_UZS
 
 
 def fmt(amount: Decimal, currency: str = "UZS") -> str:
@@ -252,7 +247,7 @@ def flow_errors(report: DailyReport, ledger: Ledger) -> list[str]:
 def success(ledger: Ledger) -> str:
     income, cost = ledger.totals["Kirim", ""], ledger.totals["Chiqim", ""]
     return (
-        f"✅ Airtable bilan 5/5 qoldiq va kunlik jami summalar mos ({ledger.count} ta yozuv; UZS’da butun soʻm aniqligi hisobga olindi)."
+        f"✅ Airtable bilan 5/5 qoldiq va kunlik jami summalar mos ({ledger.count} ta yozuv; 1 000 soʻmgacha farq xato hisoblanmadi)."
         f"\nKirim {fmt(income)}, chiqim {fmt(cost)}, sof oqim {fmt(income - cost)}."
         "\nBank koʻchirmasi va alohida toʻlovlar tekshirilmadi."
     )
