@@ -32,6 +32,10 @@ SCOPED = {
     ("GET", "/my-callbacks"), ("POST", "/my-callbacks/outcome"), ("POST", "/callbacks/compare"),
     ("GET", "/tasks"), ("GET", "/my-tasks"),
     ("POST", "/leads/{lead_id}/contact-check"),
+    ("POST", "/leads/{lead_id}/chats/{chat_id}/reply"), ("GET", "/leads/{lead_id}/chat-replies/{request_id}"),
+    ("GET", "/seller-chats/waiting"), ("POST", "/leads/{lead_id}/seller-chats/tie"),
+    ("POST", "/leads/{lead_id}/seller-chats/{link_id}/forget"),
+    ("POST", "/leads/{lead_id}/seller-chats/{link_id}/advice"),
 }
 
 
@@ -146,6 +150,22 @@ def test_task_of_a_hidden_deal_cannot_be_finished_or_moved(world, hidden):
         response = world.client.patch(f"{ROOT}/leads/{hidden}", json=body, headers=HEADERS)
         assert response.status_code == 404, change
     assert asyncio.run(world.store.operations()) == []
+
+
+@pytest.mark.parametrize("hidden", HIDDEN)
+def test_replies_and_seller_chats_of_a_hidden_deal_are_refused(world, monkeypatch, hidden):
+    async def remote_lead(lead_id):
+        return world.rows[lead_id]
+
+    monkeypatch.setattr(world.remote, "lead", remote_lead)
+    monkeypatch.setenv("OISHA_SELLER_CHATS", "1")
+    lead_url = f"{ROOT}/leads/{hidden}"
+    reply = {"request_id": str(uuid4()), "text": "x", "seen": "x"}
+    for path, body in (("chats/SYNTHETIC-CHAT/reply", reply), ("seller-chats/tie", {"key": "a" * 32}),
+                       ("seller-chats/1/forget", None), ("seller-chats/1/advice", None)):
+        response = world.client.post(f"{lead_url}/{path}", json=body, headers=HEADERS)
+        assert response.status_code == 404 and SECRET not in response.text, path
+    assert world.client.get(f"{lead_url}/chat-replies/{uuid4()}").status_code == 404
 
 
 @pytest.mark.parametrize("hidden", HIDDEN)

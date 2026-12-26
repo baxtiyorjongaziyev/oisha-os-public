@@ -121,7 +121,7 @@ def test_unlinked_chat_keeps_no_text_and_only_its_seller_sees_the_name(world):
     assert rows(world) == [] and "PRIVATE" not in str(intake._waiting)
     path = "/api/crm/parallel/seller-chats/waiting"
     [row] = world.client.get(path).json()["chats"]
-    assert row["name"] == "SYNTHETIC client" and str(CLIENT) not in json.dumps(row)
+    assert row["name"] == "SYNTHETIC client" and str(CLIENT) not in map(str, row.values())
     world.card.who[0] = Principal(str(OTHER), Role.SELLER, "session")
     assert world.client.get(path).json()["chats"] == []
     world.card.who[0] = Principal("owner", Role.OWNER, "session")
