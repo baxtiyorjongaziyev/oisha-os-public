@@ -50,6 +50,15 @@ def test_direct_open_returns_owner_to_requested_private_page(client, path):
     runtime.get_store.assert_not_awaited()
 
 
+def test_short_crm_address_opens_the_board(client):
+    short = client.get("https://crm.example.test/", headers=BROWSER)
+    assert short.status_code == 307 and short.headers["location"] == BOARD
+    board = client.get("https://crm.example.test" + BOARD, headers=BROWSER)
+    assert board.headers["location"] == LOGIN + "?next=" + BOARD
+    usual = client.get("https://oisha.example.test/", headers=BROWSER)
+    assert usual.headers["location"] == LOGIN
+
+
 @pytest.mark.parametrize("method,path,headers", [
     ("GET", BOARD, {}),
     ("GET", CALLBACKS, {"Accept": "application/json"}),
