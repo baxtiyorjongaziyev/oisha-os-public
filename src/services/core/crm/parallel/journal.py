@@ -123,9 +123,9 @@ async def board(store, principal, access, leads, *, offset, focus_id, tracked):
             [json.dumps(list(ids)), *params],
         )
         if not rows or rows[0]["n"] != len(ids):
-            raise HTTPException(403, "CRM scope changed")
+            raise HTTPException(403, "Bitimlar roʻyxati oʻzgardi. Sahifani yangilang.")
     if seller_scope(principal) != scope[1]:
-        raise HTTPException(403, "CRM scope changed")
+        raise HTTPException(403, "Bitimlar roʻyxati oʻzgardi. Sahifani yangilang.")
     return result
 
 

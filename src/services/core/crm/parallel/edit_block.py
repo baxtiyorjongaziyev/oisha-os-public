@@ -7,7 +7,8 @@ from . import journal
 
 WAITING = ("Bu bitimda avval kiritilgan boshqa oʻzgarish amoCRMʼga yuborilishini kutmoqda. "
            "Sizdan hech narsa talab qilinmaydi. Kartani keyinroq yangilang, "
-           "tungi oʻzgarishlar 07:00 dan keyin yuboriladi.")
+           "tungi oʻzgarishlar 07:00 dan keyin yuboriladi. "
+           "Uzoq davom etsa, rahbarga bitim raqamini ayting.")
 REVIEW = ("Bu bitimda avval kiritilgan boshqa oʻzgarish toʻxtab qolgan. "
           "Uni rahbar hal qiladi. Rahbarga shu bitim raqamini ayting.")
 NOT_SAVED = "Oʻzgarishingiz saqlanmadi. "
