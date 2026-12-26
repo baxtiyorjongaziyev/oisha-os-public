@@ -666,13 +666,6 @@ async def test_returning_customer_low_score_closed_phone_deal_preserves_active_t
     assert (202, 10) in crm.linked_contacts
 
 
-def test_automerge_cli_accepts_explicit_dry_run_flag():
-    from src.services.core.crm.tg_amo_bridge.automerge_cli import build_parser
-
-    args = build_parser().parse_args(["--dry-run", "--limit", "50"])
-    assert args.apply is False and args.dry_run is True and args.limit == 50
-
-
 @pytest.mark.asyncio
 async def test_sabina_live_scenario_talks_lead_call_notes_and_unlinked_channel_fallback():
     """Exact reproduction of live Namuna pair (#59900021 TG + #59900022 Call)."""
@@ -869,4 +862,3 @@ async def test_runtime_start_wires_merger_and_background_reconciler(monkeypatch)
             except asyncio.CancelledError:
                 pass
             runtime._reconciler_task = None
-

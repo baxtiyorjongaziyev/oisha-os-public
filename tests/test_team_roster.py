@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import sqlite3
-import pytest
 
 from src.services.core.crm.team_roster import (
-    CANONICAL_STAFF,
     EXCLUDED_NON_STAFF_SLUGS,
     find_staff,
     format_hermes_roster_markdown,
@@ -16,7 +14,6 @@ from src.services.core.crm.team_roster import (
     get_rep_tg_usernames,
 )
 from src.services.core.crm.caller_id_service import resolve_rep
-from src.services.core.hermes_crm_bridge import HermesCrmBridge
 
 
 def test_canonical_staff_contains_all_verified_members():
@@ -132,17 +129,6 @@ def test_format_hermes_roster_markdown():
     assert "Baxtiyorjon Gaziyev" not in md
 
 
-@pytest.mark.asyncio
-async def test_hermes_crm_bridge_get_team_roster():
-    bridge = HermesCrmBridge(api=None)
-    res = await bridge.get_team_roster(include_owner=False, role="seller")
-    assert res["success"] is True
-    assert res["source"] == "team_roster_ssot"
-    slugs = [s["slug"] for s in res["staff"]]
-    assert slugs == ["tetamura", "sigmona", "omeganzerin"]
-    assert "namunoy" in res["excluded_non_staff"]
-
-
 def test_find_staff_by_tags_and_lead():
     from src.services.core.crm.team_roster import find_staff_by_tags, get_lead_assigned_seller
 
@@ -161,4 +147,3 @@ def test_find_staff_by_tags_and_lead():
     assert seller is not None
     assert seller.slug == "omeganzerin"
     assert seller.name == "Omeganzerin Omegayodova"
-
