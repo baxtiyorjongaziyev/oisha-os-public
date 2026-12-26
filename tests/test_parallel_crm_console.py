@@ -339,48 +339,6 @@ def test_touch_move_follows_the_same_rules_as_the_mouse():
     subprocess.run([node, "-"], input=TOUCH, text=True, encoding="utf8", cwd=templates, timeout=10, check=True)
 
 
-def test_simple_crm_uses_website_warning_and_does_not_send_on_cancel():
-    import json
-
-    from src.api.routes.simple_crm import _PAGE
-
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("Node runtime unavailable")
-    source = _PAGE.split("<script>", 1)[1].split("</script>", 1)[0]
-    script = r"""
-const assert=require("node:assert/strict"),vm=require("node:vm");
-let accept=false, submit;
-const nodes={},sent=[],warnings=[];
-const document={
-    querySelectorAll:()=>[],
-    getElementById:id=>nodes[id]??={value:"",open:true,style:{},replaceChildren(){},close(){},reset(){},
-        addEventListener:(event,fn)=>{if(event==="submit")submit=fn}}
-};
-const context=vm.createContext({document,setTimeout(){},
-    window:{confirm:message=>{warnings.push(message);return accept}},
-    fetch:async (path,options)=>{
-        const result=path.endsWith("/phone-check")?{matched:true,website_match:true,warning:"Synthetic website"}:{columns:[]};
-        if(path==="/api/simple-crm/leads")sent.push(JSON.parse(options.body));
-        return {ok:true,json:async()=>result};
-    }});
-vm.runInContext(""" + json.dumps(source) + r""",context);
-setImmediate(async()=>{
-    document.getElementById("p").value="+998900000000";
-    document.getElementById("n").value="Synthetic";
-    const act=()=>new Promise(resolve=>{submit({preventDefault(){}});setImmediate(resolve)});
-    await act();
-    assert.equal(sent.length,0);
-    assert.equal(warnings.length,1);
-    assert.ok(warnings[0].startsWith("Synthetic website "));
-    accept=true;
-    await act();
-    assert.equal(sent.length,1);
-    assert.equal(sent[0].confirm_separate,true);
-});
-"""
-    subprocess.run([node, "-"], input=script, text=True, encoding="utf8", timeout=10, check=True)
-
 def test_visual_board_metrics_match_only_filtered_visible_leads():
     node = shutil.which("node")
     if not node:

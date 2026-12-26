@@ -108,6 +108,7 @@ _PUBLIC_PATHS = frozenset(
         "/sotuv",
         "/dialer",
         "/crm",
+        "/api/simple-crm",
         # Sotuvchi paneli sahifasi statik (login redirect); /data himoyalangan.
         "/api/seller-panel",
     }

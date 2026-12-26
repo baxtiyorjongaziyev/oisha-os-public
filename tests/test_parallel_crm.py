@@ -1118,7 +1118,8 @@ async def test_late_contact_replayed_without_resetting_cursor_or_duplicating(sto
 @pytest.mark.parametrize("phone", ["000000001 ext 12", "00000/00001", "00+0000001", "abc000000001"])
 async def test_bad_phone_rejected_before_lookup_or_creation(monkeypatch, phone):
     from unittest.mock import AsyncMock, Mock
-    from src.api.routes import parallel_crm as api, simple_crm
+    from src.api import crm_lead_create
+    from src.api.routes import parallel_crm as api
 
     lookup = AsyncMock()
     writer = Mock()
@@ -1126,7 +1127,7 @@ async def test_bad_phone_rejected_before_lookup_or_creation(monkeypatch, phone):
     monkeypatch.setattr(api.runtime, "writable", lambda: True)
     monkeypatch.setattr(api, "same_origin", lambda request: None)
     monkeypatch.setattr(api, "_scope", lambda reader: (SELLER, 1))
-    monkeypatch.setattr(simple_crm, "_amocrm", writer)
+    monkeypatch.setattr(crm_lead_create, "_amocrm", writer)
     body = api.NewLead(name="Synthetic", phone=phone)
     with pytest.raises(api.HTTPException) as check:
         await api.phone_check(body, None, None, None)
@@ -1559,7 +1560,8 @@ async def test_manual_customer_confirmation_is_scoped_on_direct_post(store, monk
     import time
     from unittest.mock import AsyncMock, Mock
     from src.api.rbac import Principal, Role
-    from src.api.routes import parallel_crm as api, simple_crm
+    from src.api import crm_lead_create
+    from src.api.routes import parallel_crm as api
 
     now = int(time.time())
     await store.set_metadata({"sync": {"state": "ready"}, "checked_leads": now,
@@ -1579,9 +1581,9 @@ async def test_manual_customer_confirmation_is_scoped_on_direct_post(store, monk
     monkeypatch.setattr(api, "same_origin", lambda request: None)
     client = Mock(create_lead=AsyncMock(return_value=333),
                   add_lead_note=Mock(return_value={"_embedded": {"notes": [{"id": 881}]}}),
-                  get_lead=AsyncMock(return_value=lead(333, pipeline_id=simple_crm.SALES_PIPELINE_ID,
+                  get_lead=AsyncMock(return_value=lead(333, pipeline_id=crm_lead_create.SALES_PIPELINE_ID,
                                                        custom_fields_values=seller(5))))
-    monkeypatch.setattr(simple_crm, "_amocrm", lambda: client)
+    monkeypatch.setattr(crm_lead_create, "_amocrm", lambda: client)
     body = api.NewLead(name="Synthetic", phone="+998000000001")
     if visible in ("own", "mixed", "stale"):
         with pytest.raises(api.HTTPException) as exc:
@@ -1589,7 +1591,7 @@ async def test_manual_customer_confirmation_is_scoped_on_direct_post(store, monk
         assert exc.value.status_code == 409
         client.create_lead.assert_not_awaited()
         body = api.NewLead(**{**body.model_dump(), "confirm_separate": True})
-    result = await simple_crm.create_lead(body, principal)
+    result = await crm_lead_create.create_lead(body, principal)
     assert result == {"ok": True, "lead_id": 333, "note_saved": True}
     assert client.create_lead.await_args.kwargs["separate_contact"] is True
 

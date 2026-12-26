@@ -1,5 +1,4 @@
 """Synthetic delayed responses in an isolated browser model, no network."""
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -60,35 +59,5 @@ setImmediate(async()=>{
   assert.equal(modal.open,false);
   assert.match(node("notice").textContent,/izoh.*tasdiqlanmadi/i);
   assert.equal(sent,4);
-});
-""")
-
-
-def test_simple_crm_ignores_creation_reply_after_close_and_reopen():
-    from src.api.routes.simple_crm import _PAGE
-
-    source = _PAGE.split("<script>", 1)[1].split("</script>", 1)[0]
-    run(r"""
-const assert=require("node:assert/strict"),vm=require("node:vm");
-let submit,finish,resets=0;const nodes={};
-const document={querySelectorAll:()=>[],
-  getElementById:id=>nodes[id]??={value:"",open:true,style:{},replaceChildren(){},showModal(){this.open=true;},
-    close(){this.open=false;this.onclose?.();},reset(){resets++;},
-    addEventListener:(event,fn)=>{if(event==="submit")submit=fn}}};
-const context=vm.createContext({document,setTimeout(){},fetch:async(path,options)=>{
-  if(path==="/api/simple-crm/leads")return new Promise(resolve=>{finish=resolve});
-  return {ok:true,json:async()=>path.endsWith("/phone-check")?{matched:false}:{columns:[]}};
-}});
-vm.runInContext(""" + json.dumps(source) + r""",context);
-setImmediate(async()=>{
-  const tick=()=>new Promise(resolve=>setImmediate(resolve));
-  const node=id=>document.getElementById(id);
-  node("n").value="Synthetic";
-  node("p").value="+998000000001";
-  submit({preventDefault(){}});await tick();
-  node("addDlg").close();node("addBtn").onclick();
-  finish({ok:true,json:async()=>({ok:true,lead_id:123,note_saved:false})});await tick();
-  assert.equal(resets,0);
-  assert.equal(node("addDlg").open,true);
 });
 """)

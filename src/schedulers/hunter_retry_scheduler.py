@@ -40,7 +40,7 @@ def build_failure_text(rows: List[Dict[str, Any]]) -> str:
         source = html.escape(str(row.get("source") or ""))
         error = html.escape(str(row.get("error") or "noma'lum"))
         lines.append(f"• {who} ({phone}) — {source}, {row.get('attempts')} urinish, xato: {error}")
-    lines += ["", "Qo'lda kiritish kerak: /api/simple-crm/"]
+    lines += ["", "Qo'lda kiritish kerak: /api/crm/parallel/console"]
     return "\n".join(lines)
 
 

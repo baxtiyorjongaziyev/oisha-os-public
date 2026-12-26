@@ -16,11 +16,11 @@ export default async function CRMDashboard() {
             Mijozlar
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Mijoz qo&apos;shish, qo&apos;ng&apos;iroq yozish va bosqichni o&apos;zgartirish oddiy CRM sahifasida.
+            Mijoz qo&apos;shish, qo&apos;ng&apos;iroq yozish va bosqichni o&apos;zgartirish CRM sahifasida.
           </p>
         </div>
         <a
-          href="/api/simple-crm/"
+          href="/api/crm/parallel/console"
           className="rounded-xl bg-[var(--accent-primary)] text-white px-6 py-4 text-lg font-bold text-center hover:opacity-90"
         >
           CRM&apos;ni ochish

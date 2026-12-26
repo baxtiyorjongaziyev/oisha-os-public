@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 
 from src.api import security
 from src.api.rbac import Permission, Principal, Role
-from src.api.routes import parallel_crm, simple_crm
+from src.api import crm_lead_create
+from src.api.routes import parallel_crm
 from src.services.core.crm.parallel import duplicates, runtime
 from src.services.core.crm.parallel.storage import SQLiteMirror
 from src.services.core.crm.parallel.store import Store
@@ -20,7 +21,7 @@ from src.services.core.leads import callback_receipts as receipts
 from src.services.core.leads import callback_roster, meta_replay
 
 BASE = "/api/crm/parallel"
-CREATES = (BASE + "/leads", "/api/simple-crm/leads")
+CREATES = (BASE + "/leads",)
 OWNER = Principal("owner", Role.OWNER, "session")
 ALPHA = Principal("alpha", Role.SELLER, "session")
 BETA = Principal("beta", Role.SELLER, "session")
@@ -35,7 +36,6 @@ def panel(tmp_path, monkeypatch):
     monkeypatch.setattr(security, "authorize_connection", lambda request: who[0])
     app = FastAPI()
     app.include_router(parallel_crm.router)
-    app.include_router(simple_crm.router)
     monkeypatch.setattr(receipts, "_DB_PATH", tmp_path / "no-receipts.db")
     monkeypatch.setattr(receipts, "_BACKUP_FOLDER", tmp_path / "archives")
     directory = {key: callback_roster.Seller(name, "Synthetic", key)
@@ -53,7 +53,7 @@ def panel(tmp_path, monkeypatch):
                                     "checked_contacts": now, "checked_leads": now}))
     monkeypatch.setattr(runtime, "get_store", AsyncMock(return_value=store))
     writer = Mock(create_lead=AsyncMock(return_value=99), add_lead_note=Mock(return_value=True))
-    monkeypatch.setattr(simple_crm, "_amocrm", lambda: writer)
+    monkeypatch.setattr(crm_lead_create, "_amocrm", lambda: writer)
     client = TestClient(app, headers={"origin": "http://testserver", "X-Oisha-CRM": "1"})
     return SimpleNamespace(client=client, who=who, store=store, now=now, writer=writer)
 

@@ -118,22 +118,22 @@ async def test_worker_coalesces_wake_without_dropping_delete_hint(mirror, monkey
 def test_registered_console_shows_private_503_without_bypassing_confirmation_or_replaying(mirror, monkeypatch):
     from src.api import security
     from src.api.rbac import Principal, Role
-    from src.api.routes import parallel_crm, simple_crm
+    from src.api import crm_lead_create
+    from src.api.routes import parallel_crm
 
     _, _, pool = mirror
     current = Principal("synthetic-owner", Role.OWNER, "session")
     monkeypatch.setattr(security, "authorize_connection", lambda request: current)
-    monkeypatch.setattr(simple_crm, "_amocrm", Mock(side_effect=AssertionError("no publish")))
+    monkeypatch.setattr(crm_lead_create, "_amocrm", Mock(side_effect=AssertionError("no publish")))
     app = FastAPI()
     app.include_router(parallel_crm.router)
-    app.include_router(simple_crm.router)
     client = TestClient(app, headers={"X-Oisha-CRM": "1", "Origin": "http://testserver"})
     pool.execute.side_effect = [OK, ValueError(DENIED)]
     base = "/api/crm/parallel"
     body = {"phone": "+998000000001", "name": "Synthetic test"}
     for response in (
         client.post(base + "/leads", json={**body, "confirm_separate": True}),
-        client.post("/api/simple-crm/leads", json=body),
+        client.post(base + "/leads", json=body),
         client.post(base + "/phone-check", json=body),
         client.get(base + "/snapshot"),
         client.post(base + "/sync"),
@@ -145,7 +145,7 @@ def test_registered_console_shows_private_503_without_bypassing_confirmation_or_
         assert "bloklangan" in response.json()["detail"]
     assert pool.execute.await_count == 2
     assert not runtime._wake.is_set()
-    simple_crm._amocrm.assert_not_called()
+    crm_lead_create._amocrm.assert_not_called()
 
 
 @pytest.mark.asyncio

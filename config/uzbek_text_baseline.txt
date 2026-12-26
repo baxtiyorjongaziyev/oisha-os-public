@@ -125,7 +125,6 @@
 6	src/api/routes/marketing_dashboard.py
 2	src/api/routes/openclaw_gateway.py
 5	src/api/routes/parallel_crm.py
-21	src/api/routes/simple_crm.py
 10	src/api/routes/system_dashboard.py
 11	src/api/routes/telegram_mcp.py
 9	src/api/routes/telephony.py

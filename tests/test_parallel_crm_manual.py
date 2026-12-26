@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from src.api.rbac import Principal, Role
-from src.api.routes import simple_crm
+from src.api import crm_lead_create
 from src.services.core.crm.amocrm.contacts import AmoCRMContactsMixin
 from src.services.core.crm.amocrm.leads_create import AmoCRMLeadsCreateMixin
 from src.services.core.crm.parallel import intake
@@ -32,7 +32,7 @@ def panel(case, monkeypatch):
     writer._get_headers = Mock(return_value={})
     writer.refresh_token = Mock(return_value=True)
     writer.add_lead_note = Mock(return_value=reply("notes", 97))
-    row = lead(4321, pipeline_id=simple_crm.SALES_PIPELINE_ID, status_id=simple_crm.SALES_NEW_STATUS_ID,
+    row = lead(4321, pipeline_id=crm_lead_create.SALES_PIPELINE_ID, status_id=crm_lead_create.SALES_NEW_STATUS_ID,
                custom_fields_values=seller(5), _embedded={"contacts": [{"id": 88}]})
     writer.get_lead = AsyncMock(return_value=row)
     writer.get_contact_by_phone = Mock(side_effect=AssertionError("No synthetic contact lookup expected"))
@@ -46,7 +46,7 @@ def panel(case, monkeypatch):
 
     case.writer, case.read = writer, AsyncMock(return_value=row)
     monkeypatch.setattr("requests.post", post)
-    monkeypatch.setattr(simple_crm, "_amocrm", lambda: writer)
+    monkeypatch.setattr(crm_lead_create, "_amocrm", lambda: writer)
     monkeypatch.setattr(intake, "AmoRemote", lambda client: SimpleNamespace(lead=case.read))
     return case
 
@@ -149,8 +149,8 @@ def test_automated_caller_cannot_reuse_an_uncertain_manual_id(panel):
     panel.read.side_effect = TimeoutError("PRIVATE")
     send(panel)
     auto = asyncio.run(panel.writer.create_lead(
-        name=FORM["name"], phone=FORM["phone"], pipeline_id=simple_crm.SALES_PIPELINE_ID,
-        status_id=simple_crm.SALES_NEW_STATUS_ID, custom_fields=simple_crm.seller_field_payload(5)))
+        name=FORM["name"], phone=FORM["phone"], pipeline_id=crm_lead_create.SALES_PIPELINE_ID,
+        status_id=crm_lead_create.SALES_NEW_STATUS_ID, custom_fields=crm_lead_create.seller_field_payload(5)))
     assert auto is None
     assert len(panel.posts) == 2
 
@@ -182,8 +182,8 @@ def test_negative_active_lookup_does_not_reuse_old_receipt_for_a_note(panel):
     panel.writer.find_active_lead_by_phone = Mock(return_value=None)
     result = asyncio.run(panel.writer.ensure_lead(
         name=FORM["name"], phone=FORM["phone"], note="PRIVATE SECOND NOTE",
-        pipeline_id=simple_crm.SALES_PIPELINE_ID, reuse_pipeline_id=simple_crm.SALES_PIPELINE_ID,
-        status_id=simple_crm.SALES_NEW_STATUS_ID, custom_fields=simple_crm.seller_field_payload(5)))
+        pipeline_id=crm_lead_create.SALES_PIPELINE_ID, reuse_pipeline_id=crm_lead_create.SALES_PIPELINE_ID,
+        status_id=crm_lead_create.SALES_NEW_STATUS_ID, custom_fields=crm_lead_create.seller_field_payload(5)))
     assert result is None
     assert len(panel.posts) == 2
     panel.writer.add_lead_note.assert_called_once()
@@ -200,7 +200,7 @@ def test_auth_refresh_never_follows_mutation_redirects(panel, monkeypatch):
     writer._get_headers = Mock(return_value={})
     writer.get_lead = panel.writer.get_lead
     writer.refresh_token = Mock(return_value=True)
-    monkeypatch.setattr(simple_crm, "_amocrm", lambda: writer)
+    monkeypatch.setattr(crm_lead_create, "_amocrm", lambda: writer)
     responses = [SimpleNamespace(status_code=201, json=lambda: reply("contacts", 88)),
                  SimpleNamespace(status_code=401), SimpleNamespace(status_code=201, json=lambda: reply("leads", 4321)),
                  SimpleNamespace(status_code=401), SimpleNamespace(status_code=307, text="Synthetic redirect")]

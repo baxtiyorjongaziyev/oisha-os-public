@@ -40,8 +40,9 @@ async def capi_quick_redirect():
 @router.get("/crm/")
 @router.get("/dialer")
 @router.get("/dialer/")
+@router.get("/api/simple-crm/")
 async def old_crm_pages():
-    """Saved links to the removed dialer open the sales board, which handles its own login."""
+    """Saved links to the removed CRM pages open the sales board, which handles its own login."""
     from src.api.crm_navigation import BOARD
     return RedirectResponse(url=BOARD, headers={"Cache-Control": "no-store"})
 

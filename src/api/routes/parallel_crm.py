@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from src.api.crm_navigation import same_origin
 from src.api.routes import callback_comparison, callback_inbox, parallel_calls, parallel_chats, parallel_deliveries, parallel_my_tasks, parallel_tasks, parallel_unsorted
-from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
+from src.api.crm_lead_create import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission, Principal, Role, has_permission, require_any_permission, require_permissions,
 )
