@@ -10,10 +10,9 @@ import logging
 import re
 
 from . import write_scope
-from .remote import RemoteMissing, RemoteUnavailable
+from .remote import UNSORTED_PATH as PATH, RemoteMissing, RemoteUnavailable
 
 logger = logging.getLogger(__name__)
-PATH = "/api/v4/leads/unsorted"
 META = "unsorted"
 UID = r"[A-Za-z0-9_-]{1,128}"
 MAX_PAGES = 20
@@ -65,7 +64,7 @@ def parse(row):
 
 
 async def _page(remote, params):
-    data = await remote.request("get", PATH, params=params)
+    data = await remote.unsorted(params)
     embedded = data.get("_embedded")
     if not isinstance(embedded, dict) or (embedded and META not in embedded):
         raise RemoteUnavailable("amocrm_invalid_collection")
