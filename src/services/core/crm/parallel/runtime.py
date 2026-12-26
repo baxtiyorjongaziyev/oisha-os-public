@@ -126,10 +126,21 @@ async def owned_lead(store, lead_id, principal):
     return lead
 
 
+async def _expire_seller_chats():
+    """Old client text goes on schedule even when nobody writes or opens a card."""
+    from ..seller_chats import data
+
+    try:
+        await data.expire(await data.store())
+    except Exception as exc:
+        logger.warning("Seller chat cleanup failed: %s", type(exc).__name__)
+
+
 async def run_once(*, pull_only=False):
     if not enabled():
         return {"state": "disabled"}
     store = await get_store()
+    await _expire_seller_chats()
     async with _lock:
         return await Sync(store, get_remote(), writeback=not pull_only and writable(),
                           delete_hints=_delete_hints).run()
@@ -165,6 +176,12 @@ async def worker(interval=None, delay=None):
                 await check(await get_store())
         except Exception as exc:
             logger.warning("Parallel CRM watch failed: %s", type(exc).__name__)
+        try:
+            if enabled() and read_status() != "blocked":
+                from .edit_watch import check as check_edits
+                await check_edits(await get_store())
+        except Exception as exc:
+            logger.warning("Parallel CRM edit watch failed: %s", type(exc).__name__)
         if read_status() == "blocked":
             # Coalesce webhooks during the hold without losing deletion hints.
             await asyncio.sleep(_store.reads.remaining())
@@ -190,7 +207,8 @@ def wake():
     _wake.set()
 
 
-NUDGE_KINDS = {"leads", "contacts", "companies", "customers", "notes", "task", "tasks", "talks"}
+NUDGE_KINDS = {"leads", "contacts", "companies", "customers", "notes", "task", "tasks", "talks",
+               "unsorted"}
 
 
 def wake_after_disconnect() -> bool:

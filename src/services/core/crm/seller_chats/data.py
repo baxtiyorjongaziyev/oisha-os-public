@@ -29,12 +29,12 @@ async def store():
     if id(result) not in _ready:
         for statement in SCHEMA:
             await result.sql(statement)
-        await _expire(result)
+        await expire(result)
         _ready.add(id(result))
     return result
 
 
-async def _expire(db):
+async def expire(db):
     await db.sql("DELETE FROM seller_chat_messages WHERE at<?", (int(time.time()) - KEEP_DAYS * 86400,))
 
 
@@ -67,9 +67,9 @@ async def set_link(db, seller, chat, lead, linked_by):
 
 
 async def forget(db, seller, chat):
-    """The chat turned out not to be a client's: its text goes first, then the link."""
+    """Not a client: the text goes, and lead 0 stays as the refusal so nothing ties the chat again by itself."""
     await db.sql("DELETE FROM seller_chat_messages WHERE seller=? AND chat=?", (seller, chat))
-    await db.sql("DELETE FROM seller_chat_links WHERE seller=? AND chat=?", (seller, chat))
+    await set_link(db, seller, chat, 0, str(seller))
 
 
 async def add(db, seller, chat, message, side, kind, text, at, edited_at):
@@ -79,7 +79,7 @@ async def add(db, seller, chat, message, side, kind, text, at, edited_at):
            ON CONFLICT(seller,chat,message) DO UPDATE SET text=excluded.text, kind=excluded.kind,
            edited_at=excluded.edited_at WHERE deleted=0 AND excluded.edited_at>edited_at""",
         (seller, chat, message, side, kind, text, at, edited_at))
-    await _expire(db)
+    await expire(db)
 
 
 async def erase(db, seller, chat, messages):

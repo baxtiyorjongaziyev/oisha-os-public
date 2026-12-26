@@ -132,8 +132,11 @@ async def send(store, amojo, dialog, principal, request_id, text, seen, recheck)
             except BaseException:
                 await _finish(store, request_id, "failed")
                 raise
-            human_turn.hold(peer)
-            result = await _finish(store, request_id, await _attempt(client, peer, text))
+            before = human_turn.hold(peer)
+            state = await _attempt(client, peer, text)
+            if state == "failed":
+                human_turn.release(peer, before)
+            result = await _finish(store, request_id, state)
         await asyncio.sleep(outbound._MIN_INTERVAL)
         return result
 

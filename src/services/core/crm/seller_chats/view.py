@@ -1,7 +1,7 @@
 """Stored seller chats as deal card dialogs. The route has already proved access to the deal."""
 from __future__ import annotations
 
-from . import data, enabled
+from . import data, enabled, intake
 
 PAGE = 50
 WRITE_THERE = "Bu suhbatga javobni oʻz Telegramingizdan yozing."
@@ -33,8 +33,11 @@ async def _links(db, lead_id):
     """A person the owner excluded later disappears from the card at once."""
     from ..privacy_exclusions import is_private_contact
 
+    lead = await db.get("leads", lead_id)
+    if not lead or intake.excluded(lead):
+        return []
     return [link for link in await data.links_for(db, lead_id)
-            if not is_private_contact(user_id=link["chat"], lead_id=lead_id)]
+            if not is_private_contact(user_id=link["chat"])]
 
 
 async def cards(lead_id, principal) -> list[dict]:

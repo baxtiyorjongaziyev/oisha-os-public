@@ -92,6 +92,7 @@ def test_outcome_is_honest_and_unknown_is_never_repeated(card, telegram, error, 
     assert answer == {"state": state, "message": chat_replies.MESSAGES[state]}
     assert client.post(URL, json=press, headers=HEAD).json()["state"] == state
     assert len(telegram.sent) == 1
+    assert human_turn.active(55) is (state == "unknown")  # nothing went out: the agent may answer
     fresh = client.post(URL, json=body(), headers=HEAD)
     assert (fresh.status_code, len(telegram.sent)) == ((409, 1) if state == "unknown" else (200, 2))
 
@@ -116,6 +117,16 @@ def test_unread_message_must_be_read_first(card, telegram):
     assert answer.status_code == 409 and "yangi xabar" in answer.json()["detail"]
     assert telegram.sent == []
     assert client.post(URL, json=body(seen="m2"), headers=HEAD).json()["state"] == "sent"
+
+
+def test_messages_of_one_second_keep_their_order(card, telegram):
+    rows = [own_message(2), own_message(1)]
+    for row in rows:
+        row["timestamp"] = 1000
+    client = use(card, amojo=Amojo(rows))
+    shown = client.get(PATH).json()["chats"][0]["messages"]
+    assert [m["id"] for m in shown] == ["m1", "m2"]
+    assert client.post(URL, json=body(seen=shown[-1]["id"]), headers=HEAD).json()["state"] == "sent"
 
 
 def test_other_channels_and_other_sellers_are_refused(card, telegram):

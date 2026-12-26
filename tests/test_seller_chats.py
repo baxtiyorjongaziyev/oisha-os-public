@@ -192,15 +192,20 @@ def test_excluded_person_is_ignored_and_hidden(world, no_private_policy):
     connect()
     tie_by_bridge(world)
     send("business_message", message())
-    no_private_policy.write_text(json.dumps({"user_ids": [str(CLIENT)]}), encoding="utf-8")
-    assert send("business_message", message(2))["reason"] == "not_a_client"
-    assert world.client.get(PATH).json()["chats"] == []
+    assert world.client.get(PATH).json()["chats"]
+    for policy in ({"user_ids": [str(CLIENT)]}, {"contact_ids": ["7"]}, {"lead_ids": ["101"]}):
+        no_private_policy.write_text(json.dumps(policy), encoding="utf-8")
+        assert send("business_message", message(2))["handled"] is False
+        assert world.client.get(PATH).json()["chats"] == []
+        assert world.client.post("/api/crm/parallel/leads/101/seller-chats/1/advice", headers=HEAD).status_code == 404
 
 
 def test_disconnect_and_dismissal_stop_storing(world):
     connect()
     tie_by_bridge(world)
     connect(enabled=False)
+    from src.api.routes.state import api_state
+    api_state.business_connections["c1"] = {"id": "c1", "user": {"id": SELLER}}  # a stale cache
     assert send("business_message", message())["reason"] == "connection_refused"
     connect()
     world.staff.clear()
@@ -212,6 +217,11 @@ def test_old_text_is_removed(world):
     connect()
     tie_by_bridge(world)
     send("business_message", message(1, at=NOW - 91 * 86400))
+    assert rows(world) == []
+    from src.services.core.crm.parallel import runtime
+    asyncio.run(data.add(world.store, SELLER, CLIENT, 1, "client", "text", "old", NOW - 89 * 86400, 0))
+    asyncio.run(world.store.sql("UPDATE seller_chat_messages SET at=?", (NOW - 91 * 86400,)))
+    asyncio.run(runtime._expire_seller_chats())
     assert rows(world) == []
     moment = datetime.fromtimestamp(NOW, timezone.utc)  # aiogram passes datetime, the webhook a number
     send("business_message", message(2, at=moment))
@@ -234,7 +244,14 @@ def test_seller_ties_and_forgets_a_chat(world):
     assert world.client.get(f"{PATH}/seller-99").status_code == 404
     forget = f"/api/crm/parallel/leads/101/seller-chats/{chat['advice']}/forget"
     assert world.client.post(forget, headers=HEAD).status_code == 200
-    assert rows(world) == [] and rows(world, "seller_chat_links") == []
+    assert rows(world) == [] and world.client.get(PATH).json()["chats"] == []
+    tie_by_bridge(world)  # even a certain amoCRM link does not overrule the seller
+    assert send("business_message", message(3))["reason"] == "refused_by_seller"
+    send("deleted_business_messages", {"business_connection_id": "c1", "chat": {"id": CLIENT}, "message_ids": [3]})
+    assert rows(world) == []
+    [row] = world.client.get("/api/crm/parallel/seller-chats/waiting").json()["chats"]
+    assert world.client.post(tie.format(101), json={"key": row["key"]}, headers=HEAD).status_code == 200
+    assert send("business_message", message(4))["handled"] is True
 
 
 def test_another_seller_never_sees_the_chat(world):

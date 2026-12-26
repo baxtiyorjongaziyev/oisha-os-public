@@ -44,9 +44,9 @@ async def _connected_user(kind, body) -> int:
 
     connection = str(body.get("business_connection_id") or "")
     cached = _user(handler._connection(connection))
-    if cached:
+    if cached and not is_seller(cached):
         return cached
-    if enabled():
+    if enabled():  # the stored state comes before the cache: it knows about a disconnect
         try:
             known = await data.account(await data.store(), connection)
         except Exception as exc:  # the owner's own messages must not depend on this table
@@ -54,7 +54,7 @@ async def _connected_user(kind, body) -> int:
             known = None
         if known:
             return known["seller"] if known["active"] else -1
-    return _user(await handler._resolve_connection(connection))
+    return cached or _user(await handler._resolve_connection(connection))
 
 
 async def handle(kind, update):
@@ -75,7 +75,7 @@ async def handle(kind, update):
         return {"ok": True, "handled": True, "update_type": kind}
     if kind == "deleted_business_messages":
         chat = _int((body.get("chat") or {}).get("id"))
-        if await data.link(db, user, chat):
+        if (await data.link(db, user, chat) or {}).get("lead"):
             await data.erase(db, user, chat, [m for m in map(_int, body.get("message_ids") or []) if m > 0])
         return {"ok": True, "handled": True, "update_type": kind}
     return {"ok": True, "update_type": kind, **await _message(db, user, body)}
@@ -96,18 +96,23 @@ def _name(chat) -> str:
     return " ".join(str(chat.get(key) or "") for key in ("first_name", "last_name")).strip()[:120]
 
 
+def excluded(lead) -> bool:
+    """The owner excluded this deal or one of its contacts."""
+    from ..privacy_exclusions import is_private_contact
+
+    contacts = (lead.get("_embedded") or {}).get("contacts") or []
+    return is_private_contact(lead_id=lead["id"]) or any(
+        is_private_contact(contact_id=ref.get("id")) for ref in contacts if isinstance(ref, dict))
+
+
 async def sellers_lead(db, seller, lead_id):
     """The mirrored deal while it still belongs to this seller, or None."""
     from src.api.rbac import Principal, Role
 
     from ..parallel import lead_identity, runtime
-    from ..privacy_exclusions import is_private_contact
 
     lead = await db.get("leads", lead_id) if lead_id else None
-    if not lead_identity.current(lead, lead_id) or is_private_contact(lead_id=lead_id):
-        return None
-    contacts = (lead.get("_embedded") or {}).get("contacts") or []
-    if any(is_private_contact(contact_id=ref.get("id")) for ref in contacts if isinstance(ref, dict)):
+    if not lead_identity.current(lead, lead_id) or excluded(lead):
         return None
     scope = runtime.seller_scope(Principal(subject=str(seller), role=Role.SELLER, auth_type="session"))
     return lead if runtime.visible_to(lead, scope) else None
@@ -138,6 +143,9 @@ async def _message(db, seller, body):
             return {"handled": False, "reason": "not_linked"}
         await data.set_link(db, seller, number, lead_id, "bridge")
         tie = {"lead": lead_id}
+    if not tie["lead"]:  # the seller said this is not a client; only the seller can tie it again
+        _wait(seller, chat)
+        return {"handled": False, "reason": "refused_by_seller"}
     lead = await sellers_lead(db, seller, tie["lead"])
     if not lead:
         return {"handled": False, "reason": "deal_not_sellers"}
