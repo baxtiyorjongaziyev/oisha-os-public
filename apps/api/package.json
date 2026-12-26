@@ -13,9 +13,9 @@
     "prisma:migrate": "echo \"Prisma migrations start in Prompt 2\""
   },
   "dependencies": {
-    "@nestjs/common": "^11.2.12",
-    "@nestjs/core": "^11.2.12",
-    "@nestjs/platform-express": "^11.2.12",
+    "@nestjs/common": "^11.2.15",
+    "@nestjs/core": "^11.2.15",
+    "@nestjs/platform-express": "^11.2.15",
     "@salescoach/shared-types": "workspace:*",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.6",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
