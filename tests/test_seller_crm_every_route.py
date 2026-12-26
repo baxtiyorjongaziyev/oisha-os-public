@@ -30,6 +30,8 @@ SCOPED = {
     # Seller checks for calls: tests/test_parallel_crm_calls.py
     ("GET", "/leads/{lead_id}/calls"), ("GET", "/leads/{lead_id}/calls/{note_id}/recording"),
     ("GET", "/leads/{lead_id}/calls/{note_id}/transcript"),
+    # Seller checks for chats: tests/test_parallel_crm_chats.py
+    ("GET", "/leads/{lead_id}/chats"), ("GET", "/leads/{lead_id}/chats/{chat_id}"),
 }
 
 

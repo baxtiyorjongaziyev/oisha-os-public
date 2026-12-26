@@ -200,6 +200,27 @@ class AmoJoClient:
             return None
         return await self._post(f"/v2/origin/custom/{self.scope_id}", {"account_id": self.amojo_id, **event})
 
+    async def history(self, chat_id: str, *, offset: int = 0, limit: int = 50) -> Optional[list]:
+        """Messages of one chat of this channel, newest first. None: amoJo did not answer or refused."""
+        if not self.scope_id or not self.channel_secret:
+            return None
+        path = f"/v2/origin/custom/{self.scope_id}/chats/{chat_id}/history"
+        headers = sign_request(self.channel_secret, "GET", path, b"")
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as http:
+                resp = await http.get(f"{AMOJO_BASE}{path}", headers=headers,
+                                      params={"offset": offset, "limit": limit})
+            if resp.status_code == 204:
+                return []
+            if resp.status_code != 200:
+                logger.warning("[TG-AMO] history HTTP %s", resp.status_code)
+                return None
+            rows = resp.json().get("messages")
+            return rows if isinstance(rows, list) else None
+        except (httpx.HTTPError, ValueError, AttributeError) as exc:
+            logger.warning("[TG-AMO] history failed: %s", type(exc).__name__)
+            return None
+
     async def send_status(self, msg_id: str, status: int, error: str = "") -> bool:
         if not self.scope_id:
             return False
