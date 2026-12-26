@@ -178,7 +178,6 @@ from src.api.routes.system_dashboard import router as system_router
 from src.api.routes.telegram_mcp import router as telegram_mcp_router
 from src.api.routes.telegram_routes import router as telegram_router
 from src.api.routes.telephony import router as telephony_router
-from src.api.routes.oisha_crm_routes import router as oisha_crm_router
 from src.api.routes.task_registry_routes import router as task_registry_router
 from src.api.routes.observation_routes import router as observation_router
 from src.api.routes.lessons_routes import router as lessons_router
@@ -226,7 +225,6 @@ app.include_router(tg_connect_mcp_router)
 app.include_router(tg_connect_router)
 app.include_router(tg_connect_pages_router)
 app.include_router(drive_oauth_router)
-app.include_router(oisha_crm_router)
 app.include_router(task_registry_router)
 app.include_router(observation_router)
 app.include_router(lessons_router)

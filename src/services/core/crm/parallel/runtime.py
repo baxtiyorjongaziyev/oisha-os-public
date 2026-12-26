@@ -126,10 +126,21 @@ async def owned_lead(store, lead_id, principal):
     return lead
 
 
+async def _expire_seller_chats():
+    """Old client text goes on schedule even when nobody writes or opens a card."""
+    from ..seller_chats import data
+
+    try:
+        await data.expire(await data.store())
+    except Exception as exc:
+        logger.warning("Seller chat cleanup failed: %s", type(exc).__name__)
+
+
 async def run_once(*, pull_only=False):
     if not enabled():
         return {"state": "disabled"}
     store = await get_store()
+    await _expire_seller_chats()
     async with _lock:
         return await Sync(store, get_remote(), writeback=not pull_only and writable(),
                           delete_hints=_delete_hints).run()

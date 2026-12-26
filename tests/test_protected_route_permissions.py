@@ -41,17 +41,6 @@ EXEMPT = {
 # (metod, yoʻl): 403 handler ishga tushmasdan oldin qaytadi
 LOCKED = [
     ("POST", "/api/telegram/extension/send"),
-    ("GET", "/api/crm/native/pipelines"),
-    ("GET", "/api/crm/native/kanban"),
-    ("POST", "/api/crm/native/deal"),
-    ("GET", "/api/crm/native/deal/1"),
-    ("PATCH", "/api/crm/native/deal/1"),
-    ("POST", "/api/crm/native/deal/1/task"),
-    ("POST", "/api/crm/native/task/1/complete"),
-    ("GET", "/api/crm/native/deal/1/timeline"),
-    ("POST", "/api/crm/native/deal/1/note"),
-    ("POST", "/api/crm/native/deal/1/surgical-mission"),
-    ("POST", "/api/crm/native/intake"),
     ("POST", "/mcp/query?query=x"),
     ("POST", "/mcp/tool/get_kassa"),
     ("POST", "/api/ai/analyze-conversation"),
@@ -135,7 +124,6 @@ def test_viewer_gets_403(client, method, path):
 
 @pytest.mark.parametrize("method,path", [
     ("POST", "/api/telegram/extension/send"),
-    ("PATCH", "/api/crm/native/deal/1"),
     ("POST", "/mcp/query?query=x"),
     ("POST", "/v1/chat/completions"),
     ("POST", "/api/ai/deal-hygiene/apply"),
@@ -151,7 +139,7 @@ def test_targetolog_cannot_write_or_read_finance(client, method, path):
 def test_owner_and_api_secret_pass(client, headers):
     headers = _session("owner") if headers == "owner" else headers
     assert client.get("/v1/models", headers=headers).status_code == 200
-    assert client.get("/api/crm/native/pipelines", headers=headers).status_code == 200
+    assert client.get("/api/crm/leads", headers=headers).status_code == 200
     # Boʻsh body: ruxsatdan oʻtadi, lekin hech narsa yuborilmaydi
     sent = client.post("/api/telegram/extension/send", headers=headers, json={})
     assert sent.json() == {"success": False, "error": "chat_id and text required"}
@@ -159,7 +147,7 @@ def test_owner_and_api_secret_pass(client, headers):
 
 
 def test_service_token_needs_matching_scope(client):
-    path = "/api/crm/native/pipelines"
+    path = "/api/crm/leads"
     assert client.get(path, headers={"Authorization": "Bearer lead-reader"}).status_code == 200
     assert client.get(path, headers={"Authorization": "Bearer no-scope"}).status_code == 403
 

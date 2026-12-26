@@ -247,7 +247,12 @@ async def _notify_owner(client: Any, owner_id: int, text: str, draft_id: str = "
 
 
 async def _send_live(client: Any, message: Dict[str, Any], connection_id: str, chat_id: int, text: str) -> bool:
-    sent = await _send(client, {"business_connection_id": connection_id, "chat_id": chat_id, "text": text})
+    from . import human_turn
+
+    async with human_turn.lock(chat_id):
+        if human_turn.active(chat_id):  # sotuvchi hozir CRM kartasidan javob yozdi
+            return False
+        sent = await _send(client, {"business_connection_id": connection_id, "chat_id": chat_id, "text": text})
     msg_id = message.get("message_id")
     if sent and msg_id:
         try:

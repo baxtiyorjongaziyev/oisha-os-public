@@ -35,11 +35,11 @@ def test_both_cards_are_parsed_before_control_block():
 def test_partial_match_is_never_green():
     r = dri.parse_daily_report(REPORT)
     rows = [{"id": rid, "fields": {JORIY_FIELD: amount}} for rid, amount in (
-        (BANK, 423), ("recTZ8GgVFBdZGf8s", 0), ("recseGjV7hF4L1vl7", 0),
+        (BANK, 5423), ("recTZ8GgVFBdZGf8s", 0), ("recseGjV7hF4L1vl7", 0),
     )]
     reply, alert = dri.build_reconcile_reply(r, rows, dri.Ledger())
     assert alert and "✅" not in reply
-    assert "448,90" in reply and "TBC" in reply and "NBU" in reply
+    assert "551,10" in reply and "TBC" in reply and "NBU" in reply
 
 
 def accounts():
@@ -96,9 +96,9 @@ async def test_verified_daily_totals_and_balances(check):
 @pytest.mark.asyncio
 async def test_missing_tx_and_small_bank_delta_both_reported(check):
     check.tx.clear()
-    check.rows[2]["fields"][JORIY_FIELD] = 423
+    check.rows[2]["fields"][JORIY_FIELD] = 5423
     reply = await check()
-    assert "✅" not in reply and "448,90" in reply and "350 000" in reply
+    assert "✅" not in reply and "551,10" in reply and "350 000" in reply
     assert "topilmadi" in reply
     check.notify.assert_awaited_once()
 
@@ -149,7 +149,7 @@ async def test_no_success_with_incomplete_evidence(check, mode):
     elif mode == "missing_net":
         text = text.replace("Sof cashflow: - 350 000", "")
     elif mode == "wrong_net":
-        text = text.replace("- 350 000\n\n", "- 350 001\n\n")
+        text = text.replace("- 350 000\n\n", "- 351 001\n\n")
     elif mode in ("failed_write", "no_persist"):
         check.write = AsyncMock(return_value=mode == "no_persist")
     elif mode == "duplicate":
@@ -175,7 +175,7 @@ async def test_later_expense_excluded_from_closing_balance(check):
 async def test_changed_balance_at_readback_cannot_get_success(check):
     async def reread():
         if check.write.await_count:
-            check.rows[0]["fields"][JORIY_FIELD] += 0.01
+            check.rows[0]["fields"][JORIY_FIELD] += 1001
         return check.rows, True
 
     check.read.side_effect = reread
@@ -185,7 +185,7 @@ async def test_changed_balance_at_readback_cannot_get_success(check):
 @pytest.mark.asyncio
 async def test_no_inferred_historical_difference_if_transactions_unavailable(check):
     check.transactions.return_value = [], False
-    check.rows[2]["fields"][JORIY_FIELD] = 423
+    check.rows[2]["fields"][JORIY_FIELD] = 5423
     reply = await check()
     assert "✅" not in reply and "448,90" not in reply
     check.write.assert_not_awaited()
@@ -240,17 +240,24 @@ async def test_whole_som_rounding_does_not_trigger_alert(check, amount, report_a
 async def test_rounding_tolerance_does_not_hide_real_balance_difference(check):
     check.rows[0]["fields"][JORIY_FIELD] = 129568
     check.rows[1]["fields"][JORIY_FIELD] = 300501
-    check.rows[2]["fields"][JORIY_FIELD] = 423
+    check.rows[2]["fields"][JORIY_FIELD] = 5423
     reply = await check()
     assert "P2P NBU" in reply and "Bank" in reply and "P2P TBC" not in reply
     check.notify.assert_awaited_once()
 
 
-def test_rounding_scope_is_uzs_only_and_strictly_less_than_one():
+def test_tolerance_is_a_thousand_soms_and_never_dollars():
     from decimal import Decimal as D
     from src.services.core.finance.daily_report_check import _matches_recorded_money as matches
-    assert matches(D("872"), D("871.90"))
-    assert not matches(D("423"), D("871.90"))
-    assert not matches(D("1"), D("2"))
+    assert matches(D("423"), D("871.90"))
+    assert matches(D("0"), D("1000")) and matches(D("1000"), D("0"))
+    assert not matches(D("0"), D("1000.01"))
     assert not matches(D("1"), D("1.01"), "USD")
-    assert not matches(D("1.01"), D("1.02"))
+
+
+@pytest.mark.asyncio
+async def test_small_bank_fee_does_not_alert_but_is_admitted(check):
+    check.rows[2]["fields"][JORIY_FIELD] = 423
+    reply = await check()
+    assert reply.startswith("✅") and "1 000 soʻmgacha" in reply
+    check.notify.assert_not_awaited()
