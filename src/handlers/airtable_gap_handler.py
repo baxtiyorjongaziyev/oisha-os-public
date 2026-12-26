@@ -123,9 +123,10 @@ def is_group_daily_report(message: Any) -> bool:
     return bool(gid) and getattr(chat, "id", None) == gid and is_daily_report(text)
 
 
-async def handle_group_daily_report(message: Any) -> None:
+async def handle_group_daily_report(message: Any, *, db: Any = None) -> None:
     """Save reported balances; send discrepancies only to Biznes asisstant."""
     from src.services.core.finance.daily_report_ingest import ingest_daily_report
+    from src.services.core.finance.receipts.report_gate import wait_for_receipts
 
     user = getattr(message, "from_user", None)
     if user is None:
@@ -137,6 +138,7 @@ async def handle_group_daily_report(message: Any) -> None:
             str(getattr(message, "text", "") or ""),
             sender_id=int(user.id),
             message_date=day,
+            wait_receipts=lambda report_day: wait_for_receipts(db, message.chat.id, report_day),
             notify_owner=None,
         )
     except Exception:
@@ -165,9 +167,12 @@ def register_airtable_gap_handlers(dispatcher: Any, *, db: Any) -> None:
     async def _toldir(message: Any) -> None:
         await handle_toldir_command(message, db=db)
 
-    dispatcher.message.register(handle_group_daily_report, is_group_daily_report)
+    async def _daily(message: Any) -> None:
+        await handle_group_daily_report(message, db=db)
+
+    dispatcher.message.register(_daily, is_group_daily_report)
     if hasattr(dispatcher, "edited_message"):
-        dispatcher.edited_message.register(handle_group_daily_report, is_group_daily_report)
+        dispatcher.edited_message.register(_daily, is_group_daily_report)
 
     @dispatcher.callback_query(F.data.startswith(CB_PREFIX))
     async def _cb(callback: Any) -> None:

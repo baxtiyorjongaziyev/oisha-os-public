@@ -71,10 +71,10 @@ def check(monkeypatch):
         next(r for r in rows if r["id"] == rid)["fields"].update(fields)
         return True
 
-    async def run(text=REPORT):
+    async def run(text=REPORT, **kwargs):
         return await dri.ingest_daily_report(
             text, sender_id=123, message_date=DAY, read_records=run.read,
-            read_transactions=run.transactions, write=run.write, notify_owner=run.notify,
+            read_transactions=run.transactions, write=run.write, notify_owner=run.notify, **kwargs,
         )
 
     run.rows, run.tx = rows, tx
@@ -82,6 +82,67 @@ def check(monkeypatch):
     run.read = AsyncMock(return_value=(rows, True))
     run.transactions = AsyncMock(return_value=(tx, True))
     return run
+
+
+@pytest.mark.asyncio
+async def test_receipt_visibility_precedes_balances_and_single_save(check, monkeypatch):
+    from copy import deepcopy
+
+    wait = AsyncMock(return_value={check.tx[0]["id"]})
+    check.transactions.side_effect = [([], True), (check.tx, True)]
+    stale = deepcopy(check.rows)
+    stale[1]["fields"][JORIY_FIELD] += 350_000
+    check.read.side_effect = [(stale, True), (check.rows, True)]
+    monkeypatch.setattr(dri.asyncio, "sleep", AsyncMock())
+    reply = await check(wait_receipts=wait)
+    assert reply.startswith("✅")
+    wait.assert_awaited_once_with(DAY)
+    assert check.transactions.await_count == 2
+    assert check.write.await_count == 5
+    check.notify.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ids", [None, {"not-visible"}])
+async def test_unconfirmed_receipt_is_not_a_discrepancy_or_success(check, ids, monkeypatch):
+    monkeypatch.setattr(dri.asyncio, "sleep", AsyncMock())
+    reply = await check(wait_receipts=AsyncMock(return_value=ids))
+    assert "tekshirilmadi" in reply and "topilmadi" not in reply and "✅" not in reply
+    check.write.assert_not_awaited()
+    check.read.assert_not_awaited()
+    assert check.transactions.await_count == (0 if ids is None else 4)
+    check.notify.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_invalid_report_skips_gate_and_real_discrepancy_survives_wait(check):
+    wait = AsyncMock(return_value={check.tx[0]["id"]})
+    await check(REPORT.replace("19.12", "32.12"), wait_receipts=wait)
+    wait.assert_not_awaited()
+    check.rows[0]["fields"][JORIY_FIELD] += 5000
+    reply = await check(wait_receipts=wait)
+    assert "P2P NBU" in reply and "✅" not in reply
+    check.notify.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_edit_supersedes_a_report_still_waiting_for_the_same_receipt(check):
+    import asyncio
+
+    waiting, resume = asyncio.Event(), asyncio.Event()
+
+    async def blocked(_day):
+        waiting.set()
+        await resume.wait()
+        return set()
+
+    first = asyncio.create_task(check(REPORT.replace("100 200,45", "0"), wait_receipts=blocked))
+    await asyncio.wait_for(waiting.wait(), 2)
+    latest = await asyncio.wait_for(check(wait_receipts=AsyncMock(return_value=set())), 2)
+    resume.set()
+    assert latest.startswith("✅") and await first is None
+    assert check.write.await_count == 5
+    check.notify.assert_not_awaited()
 
 
 @pytest.mark.asyncio

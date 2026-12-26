@@ -41,6 +41,7 @@ _HEADER_RE = re.compile(
 Reader = Callable[[], Awaitable[tuple[list[dict], bool]]]
 Writer = Callable[[str, dict], Awaitable[bool]]
 _ingest_lock = asyncio.Lock()
+_waiting_reports: dict[date, DailyReport] = {}
 
 
 def is_daily_report(text: str) -> bool:
@@ -161,11 +162,20 @@ async def _save(report: DailyReport, write: Writer, read_records: Reader) -> tup
     return failed, rows
 
 
-async def _process(report: DailyReport, read_records: Reader, read_transactions: Reader, write: Writer):
-    records, ok = await read_records()
-    if not ok:
-        return "⚠️ Airtable hisoblari oʻqilmadi. Saldo yozilmadi.", True
+async def _process(report: DailyReport, read_records: Reader, read_transactions: Reader, write: Writer,
+                   *, expected_ids: set[str]):
     rows, ok = await read_transactions()
+    if expected_ids:
+        for delay in (1, 2, 4):
+            if not ok or expected_ids.issubset(row.get("id") for row in rows):
+                break
+            await asyncio.sleep(delay)
+            rows, ok = await read_transactions()
+        if not ok or not expected_ids.issubset(row.get("id") for row in rows):
+            return "⚠️ Chek yozuvi Airtableʼda hali tasdiqlanmadi. Hisobot tekshirilmadi. Saldo yozilmadi.", True
+    records, ok_accounts = await read_records()
+    if not ok_accounts:
+        return "⚠️ Airtable hisoblari oʻqilmadi. Saldo yozilmadi.", True
     ledger = None
     if ok:
         try:
@@ -180,7 +190,8 @@ async def _process(report: DailyReport, read_records: Reader, read_transactions:
     if failed:
         warning = "❗ Fakt saldo saqlangani tasdiqlanmadi: " + ", ".join(failed)
         return (reply + "\n" if alert else "") + warning, True
-    if not alert:
+    if not alert or expected_ids:
+        # A newly visible receipt can precede the corresponding balance rollup.
         return build_reconcile_reply(report, refreshed, ledger)
     return reply, alert
 
@@ -193,6 +204,7 @@ async def ingest_daily_report(
     write: Writer = _write_airtable,
     read_records: Reader = _read_hisoblar,
     read_transactions: Reader = _read_transactions,
+    wait_receipts: Callable[[date], Awaitable[set[str] | None]] | None = None,
     notify_owner: Callable[[str], Awaitable[bool]] | None = None,
 ) -> str | None:
     if not is_daily_report(text) or not is_authorized_sender(sender_id):
@@ -206,12 +218,28 @@ async def ingest_daily_report(
             "⚠️ «Kun oxiri pul» boʻlimi toʻliq yoki aniq emas. Har bir hisobni bir martadan "
             "kiriting: P2P NBU, P2P TBC, Naqd UZS, Naqd USD, Bank. Saldo yozilmadi."
         )
+    # A corrected report can arrive while its original is waiting for a receipt.
+    # Keep only the latest valid version and never block a different day's wait.
+    _waiting_reports[rdate] = report
     try:
+        expected = await wait_receipts(rdate) if wait_receipts else set()
         async with _ingest_lock:
-            reply, alert = await _process(report, read_records, read_transactions, write)
+            if _waiting_reports.get(rdate) is not report:
+                return None
+            if expected is None:
+                reply, alert = (
+                    "⚠️ Chek Airtableʼga yozilgani tasdiqlanmadi. Hisobot tekshirilmadi. "
+                    "Chek holatini tekshirib, hisobotni qayta yuboring.",
+                    True,
+                )
+            else:
+                reply, alert = await _process(report, read_records, read_transactions, write, expected_ids=expected)
     except Exception:
         logger.exception("[DAILY-REPORT] Failed to verify report for %s", rdate)
         reply, alert = "⚠️ Airtable tekshiruvi tugamadi. Saldo saqlangani tasdiqlanmadi.", True
+    finally:
+        if _waiting_reports.get(rdate) is report:
+            del _waiting_reports[rdate]
     logger.info("[DAILY-REPORT] date=%s accounts=%d alert=%s", rdate, len(report.balances), alert)
     if alert and notify_owner is not None:
         await notify_owner(f"📊 Kunlik moliya {rdate:%d.%m.%Y}\n{reply}")
