@@ -242,17 +242,19 @@ const box=nodes.get("chats"), chat=(ids,extra)=>({id:"c",channel:"Telegram",prob
   assert.deepEqual(texts(box).filter(t=>/^T\d$/.test(t)),["T1","T2","T3"]);
   answers.push({chats:[chat([3,4],{more:true})],unclear:0});
   timers.pop()();await new Promise(setImmediate);
-  assert.deepEqual(texts(box).filter(t=>/^T\d$/.test(t)),["T1","T2","T3","T4"]);
+  // The authorized snapshot replaces retained pages, including deleted/private messages.
+  assert.deepEqual(texts(box).filter(t=>/^T\d$/.test(t)),["T3","T4"]);
   answers.push(Object.assign(Error("gone"),{status:404}));
   timers.pop()();await new Promise(setImmediate);
   assert.equal(texts(box).some(t=>/^T\d$/.test(t)),false);
-  const tick=timers.pop();run("detailVersion=6");tick();
+  run("detailVersion=6");
+  for(const tick of timers)tick();
   assert.equal(answers.length,0);
 })().catch(e=>{console.error(e);process.exit(1)});
 """
 
 
-def test_card_script_merges_pages_and_forgets_a_chat_after_access_is_lost():
+def test_card_script_merges_older_pages_and_replaces_them_on_refresh():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node runtime unavailable")
