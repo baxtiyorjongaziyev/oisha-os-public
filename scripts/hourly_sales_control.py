@@ -11,6 +11,7 @@ from scripts.daily_sales_calls_report import (
     TASHKENT, _api_url, send_telegram, split_message,
 )
 from src.private_identity import real_text
+from src.services.call_analytics.call_arrival import call_key, late_calls, load_seen, save_seen
 from src.services.call_analytics.moizvonki_roster import (
     load_excludes, load_roster, unmapped_accounts,
 )
@@ -35,7 +36,7 @@ def fetch(start, end):
         if not isinstance(data, dict) or not isinstance(data.get('results'), list) or data.get('error'):
             raise ValueError('Moizvonki response incomplete')
         for call in data['results']:
-            key = str(call.get('id') or call.get('call_id') or (call.get('user_account'), call.get('start_time'), call.get('client_number'), call.get('direction')))
+            key = call_key(call)
             if key not in seen:
                 seen.add(key)
                 if start <= int(call.get('start_time') or 0) < end:
@@ -164,31 +165,57 @@ def stale_messages(p, display):
     return out
 
 
-def render(calls, names, end, unmapped=None, crm=None, ownership=()):
-    """crm: {slug: SellerCrm} yoki None (amoCRM oʻqilmadi)."""
+def _hm(ts):
+    return f"{datetime.fromtimestamp(int(ts), TASHKENT):%H:%M}"
+
+
+def _minutes(calls):
+    return sum(int(c.get('duration') or 0) for c in calls) / 60
+
+
+def call_lines(day, team_calls, end, late=()):
+    """Bitta sotuvchining qoʻngʻiroq qatorlari: ``(qatorlar, oraliqdagi suhbatlar, PhoneSummary)``.
+
+    Roʻyxat boʻsh boʻlsa 0 yozilmaydi: ilova hali yubormagan boʻlishi mumkin.
+    """
+    ph = phone_summary(day, team_calls)
+    if not day:
+        return (["Qoʻngʻiroqlar: bugun Moizvonkidan hali maʼlumot kelmadi (bu 0 ta degani emas).",
+                 "Qoʻngʻiroq qilgan boʻlsangiz, telefonda «Мои Звонки» ilovasini oching va internetni tekshiring."], [], ph)
+    window = ownership_window_start(end)
+    label = 'Soatda' if end - window <= timedelta(hours=1) else f"{window:%H:%M}–{end:%H:%M}"
+    recent = [c for c in day if int(c.get('start_time') or 0) >= int(window.timestamp())]
+    spoken = [c for c in recent if str(c.get('answered')) == '1']
+    answered = [c for c in day if str(c.get('answered')) == '1']
+    solid = sum(int(c.get('duration') or 0) >= 180 for c in answered)
+    lines = [f"{label}: {len(recent)} urinish · {len(spoken)} javobli suhbat · {_minutes(spoken):.1f} daqiqa.",
+             f"Kun boshidan: {len(day)} urinish · {len(answered)} javobli · {_minutes(answered):.1f} daqiqa."]
+    if late:
+        first, last = _hm(late[0]['start_time']), _hm(late[-1]['start_time'])
+        when = first if first == last else f"{first}–{last}"
+        lines.append(f"⏳ {len(late)} ta qoʻngʻiroq ({when}) ilovadan kechikib keldi, kun hisobiga endi qoʻshildi.")
+    lines += [f"Oxirgi kelgan qoʻngʻiroq: {_hm(max(int(c.get('start_time') or 0) for c in day))}.",
+              f"Mijozlar: {ph.clients} ta raqam · {ph.reached} tasi bilan gaplashildi"
+              + (f" ({ph.recovered} tasi qayta qoʻngʻiroqda)" if ph.recovered else '')
+              + f" · {len(ph.pending)} tasi hali javob bermadi.",
+              f'≥3 daqiqa: {solid}/50 · qoldi: {max(0,50-solid)}.']
+    return lines, spoken, ph
+
+
+def render(calls, names, end, unmapped=None, crm=None, ownership=(), seen=None):
+    """crm: {slug: SellerCrm} yoki None (amoCRM oʻqilmadi). seen: bugungi oldingi hisobot holati."""
     grouped = {}
     for account, name in names.items():
         grouped.setdefault(name, set()).add(account.lower())
     parts = [f'<b>Sotuv nazorati · {end:%d.%m.%Y %H:%M}</b>',
              'Kunlik reja: 50 ta ≥3 daqiqalik suhbat · 3 uchrashuv · 1 sotuv.',
              f"Qoida: yangi lid tushishi bilan {FIRST_CONTACT_MIN} daqiqa ichida qoʻngʻiroq."]
-    hour_start = int((end - timedelta(hours=1)).timestamp())
     roster_accounts = {a for accs in grouped.values() for a in accs}
     team_calls = [c for c in calls if str(c.get('user_account', '')).lower() in roster_accounts]
     for name, accounts in grouped.items():
         day = [c for c in calls if str(c.get('user_account', '')).lower() in accounts]
-        hour = [c for c in day if int(c.get('start_time') or 0) >= hour_start]
-        answered = [c for c in day if str(c.get('answered')) == '1']
-        solid = sum(int(c.get('duration') or 0) >= 180 for c in answered)
-        spoken = [c for c in hour if str(c.get('answered')) == '1']
-        ph = phone_summary(day, team_calls)
-        parts += [f'\n<b>{escape(name)}</b>',
-                  f'Soatda: {len(hour)} urinish · {len(spoken)} javobli suhbat · {sum(int(c.get("duration") or 0) for c in spoken)/60:.1f} daqiqa.',
-                  f'Kun boshidan: {len(day)} urinish · {len(answered)} javobli · {sum(int(c.get("duration") or 0) for c in answered)/60:.1f} daqiqa.',
-                  f"Mijozlar: {ph.clients} ta raqam · {ph.reached} tasi bilan gaplashildi"
-                  + (f" ({ph.recovered} tasi qayta qoʻngʻiroqda)" if ph.recovered else '')
-                  + f" · {len(ph.pending)} tasi hali javob bermadi.",
-                  f'≥3 daqiqa: {solid}/50 · qoldi: {max(0,50-solid)}.']
+        lines, spoken, ph = call_lines(day, team_calls, end, late_calls(day, seen))
+        parts += [f'\n<b>{escape(name)}</b>', *lines]
         slugs = sorted(a.split('@')[0] for a in accounts)
         slug = next((x for x in slugs if crm and x in crm), slugs[0])
         parts += _crm_lines(None if crm is None else crm.get(slug, SellerCrm()))
@@ -239,7 +266,8 @@ def main():
         mode = ownership_mode() if not args.dry_run else 'report'
         ownership = run_ownership(calls, account_slugs, int(ownership_window_start(end).timestamp()),
                                   int(end.timestamp()), display=display, mode=mode)
-    text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm, ownership)
+    text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm, ownership,
+                  seen=load_seen(f"{end:%Y-%m-%d}"))
     extra = []
     if end.hour == STALE_HOUR and ownership_mode() != 'off':
         display = {a.split('@')[0]: n for a, n in names.items()}
@@ -251,6 +279,7 @@ def main():
     for msg in [text, *extra]:
         for part in split_message(msg):
             send_telegram(os.environ['BOT_TOKEN'], real_text('-1009000001001'), part, '115')
+    save_seen(f"{end:%Y-%m-%d}", int(end.timestamp()), calls)
     print('Hourly report sent')
 
 
