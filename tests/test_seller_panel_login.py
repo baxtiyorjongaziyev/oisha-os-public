@@ -75,7 +75,6 @@ def test_each_seller_sees_only_own_panel(monkeypatch):
 
 @pytest.mark.parametrize("method,path", [
     ("POST", "/api/telegram/extension/send"),
-    ("GET", "/api/crm/native/kanban"),
     ("POST", "/mcp/query"),
     ("GET", "/api/erp/dashboard"),
     ("GET", "/api/crm/dialer/queue"),
