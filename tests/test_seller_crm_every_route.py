@@ -19,6 +19,7 @@ MANAGER_ONLY = {
     ("GET", "/checks"), ("GET", "/callbacks"), ("POST", "/callbacks/{receipt_id}/assignment"),
     ("GET", "/sales-plan"), ("GET", "/sales-report"), ("GET", "/meta-receipts"),
     ("GET", "/task-links"), ("POST", "/sync"),
+    ("POST", "/unsorted/{uid}"), ("GET", "/unsorted/operations/{operation_id}"),
 }
 SCOPED = {
     ("GET", "/console"), ("GET", "/assets/{asset}"), ("GET", "/snapshot"), ("GET", "/overlaps"),
@@ -27,13 +28,9 @@ SCOPED = {
     ("POST", "/operations/{operation_id}/discard"),
     ("GET", "/leads/{lead_id}/calls"), ("GET", "/leads/{lead_id}/calls/{note_id}/recording"),
     ("GET", "/leads/{lead_id}/calls/{note_id}/transcript"),
+    ("GET", "/leads/{lead_id}/chats"), ("GET", "/leads/{lead_id}/chats/{chat_id}"),
     ("GET", "/my-callbacks"), ("POST", "/my-callbacks/outcome"), ("POST", "/callbacks/compare"),
     ("GET", "/tasks"), ("GET", "/my-tasks"),
-    # Seller checks for calls: tests/test_parallel_crm_calls.py
-    ("GET", "/leads/{lead_id}/calls"), ("GET", "/leads/{lead_id}/calls/{note_id}/recording"),
-    ("GET", "/leads/{lead_id}/calls/{note_id}/transcript"),
-    # Seller checks for chats: tests/test_parallel_crm_chats.py
-    ("GET", "/leads/{lead_id}/chats"), ("GET", "/leads/{lead_id}/chats/{chat_id}"),
 }
 
 
@@ -93,13 +90,14 @@ def test_foreign_unassigned_and_tag_only_deals_cannot_be_opened_or_changed(world
 
 
 @pytest.mark.parametrize("hidden", HIDDEN)
-@pytest.mark.parametrize("path", ["", "/89/recording", "/89/transcript"])
-def test_calls_of_a_hidden_deal_are_refused(world, monkeypatch, hidden, path):
+@pytest.mark.parametrize("path", ["calls", "calls/89/recording", "calls/89/transcript",
+                                  "chats", "chats/SYNTHETIC-CHAT"])
+def test_calls_and_chats_of_a_hidden_deal_are_refused(world, monkeypatch, hidden, path):
     async def remote_lead(lead_id):
         return world.rows[lead_id]
 
     monkeypatch.setattr(world.remote, "lead", remote_lead)
-    response = world.client.get(f"{ROOT}/leads/{hidden}/calls{path}")
+    response = world.client.get(f"{ROOT}/leads/{hidden}/{path}")
     assert response.status_code == 404 and SECRET not in response.text
 
 

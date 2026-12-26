@@ -12,6 +12,7 @@ import requests
 from .custom_fields import definition, to_remote
 from .schema import RemoteLead
 
+UNSORTED_PATH = "/api/v4/leads/unsorted"
 CONTACT_OVERLAP_SECONDS = 4 * 3600
 NOTE_OVERLAP_SECONDS = 4 * 3600
 
@@ -86,7 +87,7 @@ class AmoRemote:
     async def request(self, method: str, path: str, **kwargs) -> dict:
         if not path.startswith("/api/v4/"):
             raise ValueError("Unsupported endpoint")
-        if method in ("post", "patch"):
+        if method in ("post", "patch", "delete"):
             # A 307/308 could replay a mutation, a 302 could replace its receipt with a GET.
             kwargs["allow_redirects"] = False
         try:
@@ -186,6 +187,9 @@ class AmoRemote:
             if not (data.get("_links") or {}).get("next"):
                 break
         return found
+
+    async def unsorted(self, params: dict) -> dict:
+        return await self.request("get", UNSORTED_PATH, params=params)
 
     async def account(self) -> dict:
         return await self.request("get", "/api/v4/account")

@@ -12,6 +12,7 @@ const reasons = {seller_changed:"Bitim sotuvchisi oʻzgargan. Kartani qayta teks
   remote_deleted:"amoCRM’da o‘chirilgan",ambiguous_write_review_required:"Natijani tekshirib, qayta tahrirlang",
   write_outcome_unknown:"Aloqa uzilgan, qayta tekshiriladi",interrupted_write:"Yuborish vaqtida tizim to‘xtagan",
   quiet_hours_deferred:"07:00 dan keyin yuboriladi",remote_read_unavailable:"amoCRM bilan aloqa kutilmoqda",
+  unsorted_gone:"Bu ariza amoCRMʼda allaqachon koʻrib chiqilgan",
   task_not_allowed:"Yopiq yoki mijoz boʻlmagan bitimga vazifa qoʻyilmaydi",
   task_changed:"Vazifa amoCRMʼda oʻzgargan. Kartani qayta tekshiring.",
   task_closed:"Vazifa amoCRMʼda allaqachon yopilgan",
