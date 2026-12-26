@@ -11,10 +11,13 @@ from src.api.rbac import ROLE_PERMISSIONS, Permission, Role
 
 BOARD = "/api/crm/parallel/console"
 CHECKS = "/api/crm/parallel/checks"
+TASKS = "/api/crm/parallel/tasks"
 CALLBACKS = "/api/crm/parallel/callbacks"
 INBOX = "/api/crm/parallel/my-callbacks"
 CONSOLE = "/metasell-console"
-CRM_PAGES = {BOARD: BOARD, CHECKS: CHECKS, CALLBACKS: CALLBACKS, INBOX: INBOX, CONSOLE: CONSOLE}
+CRM_PAGES = {
+    BOARD: BOARD, CHECKS: CHECKS, TASKS: TASKS, CALLBACKS: CALLBACKS, INBOX: INBOX, CONSOLE: CONSOLE,
+}
 
 
 def same_origin(request: Request):

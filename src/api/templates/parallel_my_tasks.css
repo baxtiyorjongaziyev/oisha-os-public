@@ -1,0 +1,25 @@
+/* Vazifalar: "Mening vazifalarim" sahifasi va kartadagi vazifa tugmalari. */
+body:not([data-view="tasks"]) #my-tasks,body[data-view="tasks"] .board-only,body[data-view="tasks"] .checks{display:none}
+body[data-view="tasks"] .topbar{justify-content:flex-end}
+.rail-item[href$="tasks"]::before{background:linear-gradient(currentColor 0 0) 10px 5px/2px 7px no-repeat,linear-gradient(currentColor 0 0) 10px 11px/6px 2px no-repeat}
+#my-tasks{margin:16px 0 28px}
+.my-task-bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+#my-task-groups{display:flex;flex-wrap:wrap;gap:8px}
+#my-task-groups button{min-height:38px;padding:7px 13px;border-radius:3px;font-size:13px}
+#my-task-groups button[aria-pressed="true"]{background:var(--head);border-color:var(--head);color:#fff}
+#my-task-status{margin:12px 0}
+#my-task-list{list-style:none;margin:0;padding:0}
+.my-task{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,2fr);gap:4px 14px;width:100%;margin-bottom:4px;padding:10px 12px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:3px;font-size:14px;line-height:1.4}
+.my-task strong{font-weight:400;color:var(--link);overflow-wrap:anywhere}
+.my-task .subtle{grid-column:2/-1}
+.my-task-due{color:var(--muted);font-size:13px}
+.my-task-late .my-task-due{color:#d9265c}
+.my-task-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.task-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.task-actions button,.task-form button{min-height:34px;padding:5px 12px;border-radius:3px;font-size:13px}
+.task-form{display:grid;justify-items:start;gap:8px;margin-top:10px}
+.task-form textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:3px;font:inherit;font-size:14px;color:var(--ink);resize:vertical}
+.task-form input{width:auto}
+.task-form-status{font-size:13px;color:#a02525}
+.task-form-status:empty{display:none}
+@media(max-width:680px){.my-task{grid-template-columns:1fr}.my-task .subtle{grid-column:auto}.task-actions button,.task-form button,#my-task-groups button{min-height:44px}}

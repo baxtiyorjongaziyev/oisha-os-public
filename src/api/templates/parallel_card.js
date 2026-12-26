@@ -55,7 +55,7 @@ function editableRow(f){
   fieldInputs.push({id:f.id,initial:rawValue(editor.nodes),...editor});
   return row;
 }
-function lockFields(locked){for(const f of fieldInputs)for(const node of f.nodes)node.disabled=locked;}
+function lockFields(locked){lockTasks(locked);for(const f of fieldInputs)for(const node of f.nodes)node.disabled=locked;}
 function changedFields(){
   const changes={};
   for(const f of fieldInputs)if(rawValue(f.nodes)!==f.initial)changes[f.id]=f.read();
@@ -86,8 +86,9 @@ function feedItem(kind,when,text){
 }
 function scrollFeed(){const feed=$("feed");feed.scrollTop=feed.scrollHeight;}
 function renderTasks(result){
+  resetTaskCards();
   const root=$("tasks"), open=result.tasks.filter(t=>!t.is_completed), now=Date.now()/1000;
-  root.replaceChildren(...open.map(t=>feedItem(t.complete_till<now?"late":"task","Muddat: "+time(t.complete_till),t.text)));
+  root.replaceChildren(...open.map(t=>taskCard(t,feedItem(t.complete_till<now?"late":"task","Muddat: "+time(t.complete_till),t.text))));
   if(result.tasks_total>result.tasks.length)root.append(el("p",result.tasks.length+" / "+result.tasks_total+" ta vazifa ko‘rsatilgan. Qolgan tarix amoCRM’da.","subtle"));
   if(!open.length)root.append(el("p","Ochiq vazifa yoʻq.","subtle"));
 }
