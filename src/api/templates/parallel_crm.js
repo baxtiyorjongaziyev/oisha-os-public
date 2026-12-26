@@ -99,13 +99,18 @@ $("sales-gaps").onclick=()=>{
   $("search").value=$("seller").value="";
   refreshBoard(!requestedGaps);
 };
+// Telefon raqami havolada qolmasin: qidiruv matni soʻrov tanasida yuboriladi.
+function searchBody(){
+  const q=$("search").value.trim();
+  return q?{method:"POST",body:JSON.stringify({q})}:{};
+}
 async function load(review=requestedGaps) {
   requestedGaps=review;
   const version=++boardVersion;
   boardLoading=true;
   const watch=journalWatch();
   try {
-    const next=await request("/snapshot?offset="+offset+watch.query+"&sales_gaps="+(review===true)+"&sales_access="+(review===true)+followupQuery(review)+"&q="+encodeURIComponent($("search").value)+(review===true?"":"&pipeline="+encodeURIComponent(boardPipeline())));
+    const next=await request("/snapshot?offset="+offset+watch.query+"&sales_gaps="+(review===true)+"&sales_access="+(review===true)+followupQuery(review)+(review===true?"":"&pipeline="+encodeURIComponent(boardPipeline())),searchBody());
     if(version!==boardVersion)return;
     if(data && (data.can_manage!==next.can_manage || data.seller_view!==next.seller_view))return resetConsole();
     if(gapsOnly!==(review===true))$("board").scrollLeft=0;
@@ -187,10 +192,10 @@ $("stage").onchange=paintStage;
 $("edit-reset").onclick=resetCard;
 $("detail").addEventListener("close",()=>{detailVersion++;clearChats();selected=pendingEdit=null;refreshMyTasks();});
 $("close").onclick=()=>$("detail").close();
-$("pipeline").onchange=()=>{offset=0;$("board").scrollLeft=0;refreshBoard();};
+$("pipeline").onchange=()=>{clearTimeout(searchTimer);$("search").value="";offset=0;$("board").scrollLeft=0;refreshBoard();};
 $("seller").onchange=()=>{$("board").scrollLeft=0;renderBoard();};
 $("show-empty").onchange=renderBoard;
-$("search").oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{offset=0;refreshBoard();},300);};
+$("search").oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{offset=0;$("board").scrollLeft=0;refreshBoard();},300);};
 $("prev").onclick=()=>{offset=Math.max(0,offset-data.limit);refreshBoard();};
 $("next").onclick=()=>{offset+=data.limit;refreshBoard();};
 $("sync").onclick=async()=>{ $("sync").disabled=true;try{await request("/sync",{method:"POST"});

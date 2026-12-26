@@ -112,7 +112,7 @@ def case(store, monkeypatch):
 
 
 def inbox(case, query=""):
-    return case.client.get(ROOT + "/snapshot?pipeline=1" + query).json()["unsorted"]
+    return case.client.post(ROOT + "/snapshot?pipeline=1", json={"q": query}, headers=HEADERS).json()["unsorted"]
 
 
 def decide(case, action="accept", uid="u1", key=None, **changes):
@@ -134,7 +134,7 @@ def test_owner_sees_the_same_list_as_amocrm(case):
     first = result["items"][0]
     assert (first["name"], first["source"], first["text"]) == ("Synthetic One", "Telegram", "Synthetic question")
     assert "avatar" not in json.dumps(result)
-    assert [i["uid"] for i in inbox(case, "&q=second")["items"]] == ["u2"]
+    assert [i["uid"] for i in inbox(case, "second")["items"]] == ["u2"]
     assert case.client.get(ROOT + "/snapshot?pipeline=2").json()["unsorted"]["total"] == 0
     assert case.client.get(ROOT + "/snapshot").json()["unsorted"] is None
     # A request handled in amoCRM leaves the list on the next sync.

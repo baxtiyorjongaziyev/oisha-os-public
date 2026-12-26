@@ -22,7 +22,7 @@ MANAGER_ONLY = {
     ("POST", "/unsorted/{uid}"), ("GET", "/unsorted/operations/{operation_id}"),
 }
 SCOPED = {
-    ("GET", "/console"), ("GET", "/assets/{asset}"), ("GET", "/snapshot"), ("GET", "/overlaps"),
+    ("GET", "/console"), ("GET", "/assets/{asset}"), ("GET", "/snapshot"), ("POST", "/snapshot"), ("GET", "/overlaps"),
     ("POST", "/phone-check"), ("POST", "/leads"), ("GET", "/leads/{lead_id}"),
     ("GET", "/leads/{lead_id}/notes"), ("PATCH", "/leads/{lead_id}"),
     ("POST", "/operations/{operation_id}/discard"),
@@ -101,10 +101,21 @@ def test_calls_and_chats_of_a_hidden_deal_are_refused(world, monkeypatch, hidden
     assert response.status_code == 404 and SECRET not in response.text
 
 
-@pytest.mark.parametrize("query", ["", "?q=SYNTHETIC", "?pipeline=1", "?pipeline=1&q=hidden",
-                                   "?focus_id=201", "?focus_id=301", "?focus_id=401"])
-def test_board_search_and_focus_never_show_a_hidden_deal(world, query):
-    response = world.client.get(ROOT + "/snapshot" + query)
+@pytest.mark.parametrize("hidden", HIDDEN)
+@pytest.mark.parametrize("path", ["", "/synthetic-chat"])
+def test_chats_of_a_hidden_deal_are_refused(world, monkeypatch, hidden, path):
+    async def remote_lead(lead_id):
+        return world.rows[lead_id]
+
+    monkeypatch.setattr(world.remote, "lead", remote_lead)
+    response = world.client.get(f"{ROOT}/leads/{hidden}/chats{path}")
+    assert response.status_code == 404 and SECRET not in response.text
+
+
+@pytest.mark.parametrize("search", ["", "SYNTHETIC", "hidden", "201", "#301"])
+@pytest.mark.parametrize("query", ["", "?pipeline=1", "?focus_id=201", "?focus_id=301", "?focus_id=401"])
+def test_board_search_and_focus_never_show_a_hidden_deal(world, query, search):
+    response = world.client.post(ROOT + "/snapshot" + query, json={"q": search}, headers=HEADERS)
     assert response.status_code == 200
     data = response.json()
     assert SECRET not in response.text
@@ -222,6 +233,6 @@ def test_search_by_client_name_or_phone_stays_inside_own_deals(world):
         asyncio.run(world.store.upsert("leads", row, 100))
     for query in ("o'ktam", "00 000 00 01", "+998000000001"):
         for extra in ({}, {"pipeline": 1}):
-            data = world.client.get(ROOT + "/snapshot", params={"q": query, **extra}).json()
+            data = world.client.post(ROOT + "/snapshot", params=extra, json={"q": query}, headers=HEADERS).json()
             assert [row["id"] for row in data["leads"]] == [OWN], query
             assert data["loaded_total"] == 1

@@ -93,7 +93,8 @@ def test_filter_and_priority_apply_before_pagination(queue):
     second = client.get(QUEUE + "&followup=none&offset=200").json()
     assert second["loaded_total"] == 216
     assert len(second["leads"]) == 16 and second["followup"]["counts"]["day"] == 2
-    search = client.get(QUEUE + "&followup=late&q=%25").json()
+    search = client.post(QUEUE + "&followup=late", json={"q": "%"},
+                         headers={"X-Oisha-CRM": "1", "Origin": "http://testserver"}).json()
     assert search["loaded_total"] == 0 and search["followup"]["counts"]["day"] == 1
     assert sum(search["followup"]["counts"].values()) == 1
     assert not search["followup"]["items"]
