@@ -366,7 +366,6 @@
 2	src/services/core/crm/note_approval/service.py
 2	src/services/core/crm/note_approval/state.py
 2	src/services/core/crm/parallel/runtime.py
-36	src/services/core/crm/pipelines_catalog.py
 2	src/services/core/crm/salescoach_writer/models.py
 9	src/services/core/crm/task_notifier/formatter.py
 4	src/services/core/deal_ai/analyzer.py
