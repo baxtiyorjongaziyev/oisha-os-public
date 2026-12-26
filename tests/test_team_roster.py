@@ -15,7 +15,6 @@ from src.services.core.crm.team_roster import (
     get_moizvonki_rep_names,
     get_rep_tg_usernames,
 )
-from src.services.core.crm.caller_id_service import resolve_rep
 from src.services.core.hermes_crm_bridge import HermesCrmBridge
 
 
@@ -103,9 +102,6 @@ def test_caller_id_and_moizvonki_maps_use_ssot():
     assert "rhonur@jonbranding.uz" not in rep_map
     assert "gammagul@jonbranding.uz" not in rep_map
 
-    resolved = resolve_rep("omeganzerin@jonbranding.uz")
-    assert resolved["slug"] == "omeganzerin"
-    assert resolve_rep("rhonur@jonbranding.uz")["slug"] == "unknown"
 
 
 def test_rep_names_and_tg_usernames_and_manager_tags():

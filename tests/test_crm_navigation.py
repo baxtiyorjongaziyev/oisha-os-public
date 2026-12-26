@@ -59,6 +59,18 @@ def test_short_crm_address_opens_the_board(client):
     assert usual.headers["location"] == LOGIN
 
 
+@pytest.mark.parametrize("path", ["/sotuv", "/sotuv/", "/crm", "/crm/", "/dialer", "/dialer/"])
+def test_old_crm_addresses_open_the_board(client, path):
+    old = client.get(path, headers=BROWSER)
+    assert old.status_code == 307 and old.headers["location"] == BOARD
+
+
+def test_removed_crm_services_do_not_answer(client):
+    for path in ("/api/crm/dialer/auth/login", "/api/crm/dialer/incoming-call",
+                 "/api/moizvonki/webhook", "/api/twenty/calls"):
+        assert client.post(path, json={}).status_code in (401, 404), path
+
+
 @pytest.mark.parametrize("method,path,headers", [
     ("GET", BOARD, {}),
     ("GET", CALLBACKS, {"Accept": "application/json"}),

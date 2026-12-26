@@ -153,12 +153,8 @@ from src.api.routes.instagram_rules import router as instagram_rules_router
 from src.api.routes.chat_widget import router as chat_router
 from src.api.routes.website_storage import router as website_storage_router
 from src.api.routes.client_qa import router as client_qa_router
-from src.api.routes.crm_auth_routes import router as crm_auth_router
 from src.api.routes.drive_oauth_routes import router as drive_oauth_router
-from src.api.routes.crm_call_routes import router as crm_call_router
 from src.api.routes.crm_dashboard import router as crm_dashboard_router
-from src.api.routes.crm_dialer import router as crm_dialer_router
-from src.api.routes.crm_enterprise_routes import router as crm_enterprise_router
 from src.api.routes.crm_reports import router as crm_reports_router
 from src.api.routes.dashboard_overview import router as dashboard_overview_router
 from src.api.routes.erp_routes import router as erp_router
@@ -183,8 +179,6 @@ from src.api.routes.system_dashboard import router as system_router
 from src.api.routes.telegram_mcp import router as telegram_mcp_router
 from src.api.routes.telegram_routes import router as telegram_router
 from src.api.routes.telephony import router as telephony_router
-from src.api.routes.twenty_calls import router as twenty_calls_router
-from src.api.routes.twenty_moizvonki import router as twenty_moizvonki_router
 from src.api.routes.oisha_crm_routes import router as oisha_crm_router
 from src.api.routes.task_registry_routes import router as task_registry_router
 from src.api.routes.observation_routes import router as observation_router
@@ -210,7 +204,6 @@ app.include_router(product_router)
 app.include_router(business_commands_router)
 app.include_router(crm_dashboard_router)
 app.include_router(parallel_crm_router)
-app.include_router(twenty_calls_router)
 app.include_router(simple_crm_router)
 app.include_router(seller_panel_router)
 app.include_router(chat_manager_router)
@@ -234,12 +227,7 @@ app.include_router(attendance_setup_router)
 app.include_router(tg_connect_mcp_router)
 app.include_router(tg_connect_router)
 app.include_router(tg_connect_pages_router)
-app.include_router(crm_dialer_router)
-app.include_router(crm_auth_router)
 app.include_router(drive_oauth_router)
-app.include_router(crm_call_router)
-app.include_router(crm_enterprise_router)
-app.include_router(twenty_moizvonki_router)
 app.include_router(oisha_crm_router)
 app.include_router(task_registry_router)
 app.include_router(observation_router)

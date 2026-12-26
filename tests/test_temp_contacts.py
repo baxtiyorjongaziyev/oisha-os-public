@@ -143,30 +143,6 @@ async def test_auditor_phone_lookup_deletes_newly_imported_contact():
     assert _names(client) == ["ImportContactsRequest", "DeleteContactsRequest"]
 
 
-@pytest.mark.asyncio
-async def test_omnichannel_hub_send_deletes_temp_contact_even_on_send_error(monkeypatch):
-    from src.context import app_ctx
-    from src.services.core.crm.omnichannel_hub import OmnichannelHub
-
-    user = SimpleNamespace(id=404, username="u404")
-    client = AsyncMock(
-        side_effect=[
-            SimpleNamespace(users=[user], imported=[SimpleNamespace(user_id=404)]),
-            None,
-        ]
-    )
-    client.is_connected = lambda: True
-    client.get_entity = AsyncMock(side_effect=ValueError("not found"))
-    client.send_message = AsyncMock(side_effect=RuntimeError("send fail"))
-    monkeypatch.setattr(app_ctx, "client", client, raising=False)
-    monkeypatch.setattr(app_ctx, "bot_runtime", None, raising=False)
-
-    hub = OmnichannelHub.__new__(OmnichannelHub)
-    ok = await hub._send_telegram_direct_message("+998901112233", "Salom")
-    assert ok is False
-    assert _names(client) == ["ImportContactsRequest", "DeleteContactsRequest"]
-
-
 _REAL_FIND = temp_contacts._find_saved_contact
 
 

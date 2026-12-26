@@ -8,7 +8,6 @@ from src.services.call_analytics.scorer import CallScorerMixin
 from src.services.core.agent_brain import OishaBrain
 from src.services.core.business_reply import llm, media
 from src.services.core.crm.archiver import campaign
-from src.services.core.crm.call_intel_service import CallIntelService
 from src.services.core.instagram_weekly_report import InstagramWeeklyReportAgent
 from src.services.core.telegram import streaming
 from src.services.customer_360.query_engine import Customer360QueryEngine
@@ -129,13 +128,6 @@ async def test_call_scoring_defers_on_quota_or_bad_json_and_recovers(subscriptio
     subscription.return_value = SimpleNamespace(text='{"summary":"ok"}')
     assert await scorer.analyze_transcript("synthetic sample") == {"summary": "ok"}
     paid.assert_not_awaited()
-
-
-async def test_call_intel_avoids_synthetic_scores_on_failure(monkeypatch):
-    router = SimpleNamespace(generate_text=AsyncMock(side_effect=SubscriptionUnavailable("quota")))
-    monkeypatch.setattr(free_ai_router, "get_free_ai_router", lambda: router)
-    assert await CallIntelService.analyze_transcript(Mock(), "synthetic sample transcript") == {}
-    router.generate_text.assert_awaited_once()
 
 
 async def test_report_does_not_spend_on_api_after_quota(monkeypatch, subscription):

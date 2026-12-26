@@ -104,15 +104,10 @@ _PUBLIC_PATHS = frozenset(
         # Payme Merchant API endpoints (authenticated via Basic Auth in handler)
         "/payme",
         "/api/payme",
-        # amoCRM 1:1 (crm.jonbranding.uz / sotuv) ekran va auth yoʻllari
+        # Eski CRM manzillari: faqat yangi doskaga yoʻnaltiradi
         "/sotuv",
         "/dialer",
         "/crm",
-        "/api/crm/dialer/auth/sellers",
-        "/api/crm/dialer/auth/login",
-        "/api/crm/dialer/auth/login-by-phone",
-        "/api/crm/dialer/auth/logout",
-        "/api/moizvonki/webhook",
         # Sotuvchi paneli sahifasi statik (login redirect); /data himoyalangan.
         "/api/seller-panel",
     }
@@ -304,11 +299,6 @@ def is_protected_path(path: str) -> bool:
     normalized = path.rstrip("/") or "/"
     if normalized in _PUBLIC_PATHS:
         return False
-    # Dialer API enforces seller-session auth at router level
-    # (crm_dialer.require_dialer_access; login routes live in crm_auth_routes).
-    # Only the secret-verified Moizvonki webhook is exempt under /api/moizvonki.
-    if normalized.startswith("/api/crm/dialer/"):
-        return False
     if normalized.startswith("/api/dashboard/"):
         return False
     if normalized.startswith("/api/cockpit/"):
@@ -326,8 +316,6 @@ def is_protected_path(path: str) -> bool:
     if normalized == "/api/observations" or normalized.startswith("/api/observations/"):
         return False
     if "/telephony/webhook" in normalized:
-        return False
-    if normalized == "/api/moizvonki/webhook":
         return False
     return any(
         normalized == prefix.rstrip("/") or normalized.startswith(prefix)
