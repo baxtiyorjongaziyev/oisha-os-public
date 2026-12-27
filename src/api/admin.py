@@ -98,7 +98,7 @@ def _get_admin_bot():
 
 def _coerce_text(value: Any) -> Optional[str]:
     """Airtable maydonlari list/dict bo'lishi mumkin — matnga keltiradi."""
-    if value in (None, ""):
+    if value in (None, "", [], {}):
         return None
     if isinstance(value, list):
         return ", ".join(str(v) for v in value if v not in (None, "", [], {})) or None
