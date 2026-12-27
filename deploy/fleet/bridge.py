@@ -12,7 +12,7 @@ from pathlib import Path
 SOCKET = "/run/oisha-roles/bridge.sock"
 SERVICES = {
     "/system.slice/oisha.service": ("deploy", "oisha"),
-    "/system.slice/openclaw-gateway.service": ("deploy", "mrjon"),
+    "/system.slice/openclaw-gateway.service": ("mrjon", "mrjon"),
     "/system.slice/hermes-gateway.service": ("hermes", "amina"),
 }
 DOMAINS = {
@@ -128,8 +128,9 @@ if __name__ == "__main__":
         raise SystemExit("Invalid role configuration")
     Path(SOCKET).unlink(missing_ok=True)
     with socketserver.UnixStreamServer(SOCKET, Handler) as server:
-        subprocess.run(["/usr/bin/setfacl", "-m", "u:hermes:--x", "/run/oisha-roles"], check=True)
-        subprocess.run(["/usr/bin/setfacl", "-m", "u:hermes:rw-", SOCKET], check=True)
+        for account in ("hermes", "mrjon"):
+            subprocess.run(["/usr/bin/setfacl", "-m", f"u:{account}:--x", "/run/oisha-roles"], check=True)
+            subprocess.run(["/usr/bin/setfacl", "-m", f"u:{account}:rw-", SOCKET], check=True)
         server.tokens = tokens
         server.writes = os.getenv("OISHA_ROLE_HANDOFF") == "1"
         server.serve_forever()

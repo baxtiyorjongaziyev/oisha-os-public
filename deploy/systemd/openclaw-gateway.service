@@ -1,21 +1,51 @@
 [Unit]
 Description=OpenClaw Gateway Service (Mr.Jon AI)
-After=network.target
+After=network-online.target mrjon-guard.service
+Wants=network-online.target
+Requires=mrjon-guard.service
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-User=deploy
-Group=deploy
+# Alohida foydalanuvchi: sudo, docker va `deploy` guruhi yoʻq. Oʻrnatish: deploy/openclaw/isolate.sh
+User=mrjon
+Group=mrjon
+# Bot oʻz papkasini (/var/lib/mrjon) eski /home/deploy manzilida koʻradi: OpenClaw bazasida
+# yoʻllar toʻliq yozilgan. Haqiqiy /home/deploy bu yerda koʻrinmaydi.
+ProtectHome=tmpfs
+TemporaryFileSystem=/var/lib:ro /opt:ro
+BindPaths=/var/lib/mrjon:/home/deploy
+ReadWritePaths=/home/deploy
 WorkingDirectory=/home/deploy/.openclaw
+Environment=HOME=/home/deploy
+Environment=USER=mrjon
+Environment=LOGNAME=mrjon
 Environment=NODE_ENV=production
 Environment=PATH=/usr/bin:/usr/local/bin:/bin
-EnvironmentFile=-/home/deploy/.openclaw/.env
+# Oishaning kaliti bot muhitiga tasodifan ham tushmasin.
+UnsetEnvironment=OISHA_API_SECRET CLAUDE_CODE_OAUTH_TOKEN
+# Port qoidasi oʻrnatilmagan boʻlsa, bot ishga tushmaydi.
+ExecStartPre=+/usr/sbin/nft list table inet mrjon_guard
 ExecStart=/usr/bin/openclaw gateway run --port 18789 --bind loopback
 Restart=always
 RestartSec=10
 TimeoutStopSec=30
 KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryHigh=1400M
+MemoryMax=1700M
+TasksMax=512
 
 [Install]
 WantedBy=multi-user.target

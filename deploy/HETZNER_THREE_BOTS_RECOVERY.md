@@ -8,7 +8,8 @@ Ushbu hujjat Hetzner VPS (`Ubuntu 24.04`, `jon-ai-prod-01`) oʻchib qolganda yok
 - Python: `Python 3.12` (`python3.12-venv`)
 - Node.js: `Node 24 LTS` (Mr.Jon / OpenClaw `2026.11.3+` uchun)
 - Foydalanuvchilar:
-  - `deploy` — Oisha (`oisha.service`) va Mr.Jon (`openclaw-gateway.service`)
+  - `deploy` — Oisha (`oisha.service`)
+  - `mrjon` — Mr.Jon (`openclaw-gateway.service`); sudo, docker va `deploy` guruhi yoʻq
   - `hermes` — Amina (`hermes-gateway.service`)
 
 ## 2. Oisha AI (`@jonairobot` — `oisha.service`)
@@ -26,24 +27,29 @@ Ushbu hujjat Hetzner VPS (`Ubuntu 24.04`, `jon-ai-prod-01`) oʻchib qolganda yok
 ## 3. Mr.Jon AI (`@jon_clawbot` — `openclaw-gateway.service`)
 
 Repodagi fayllar:
-- `deploy/systemd/openclaw-gateway.service` — systemd xizmati (`127.0.0.1:18789`, `User=deploy`)
+- `deploy/systemd/openclaw-gateway.service` — systemd xizmati (`127.0.0.1:18789`, `User=mrjon`)
+- `deploy/systemd/mrjon-guard.service` va `deploy/openclaw/guard.nft` — `mrjon` ichki portlardan faqat 8743, 18789 va DNS ga ulana oladi
+- `deploy/openclaw/isolate.sh` — foydalanuvchini ochish, koʻchirish, unitlarni oʻrnatish; `rollback` bilan ortga qaytadi
+- `deploy/openclaw/run-as-mrjon.sh` — `openclaw` buyruqlarini xizmat bilan bir xil cheklovda bajarish
 - `deploy/openclaw/openclaw.hetzner.json` — Hetzner prod shabloni (`anthropic/claude-sonnet-5` asosiy + 3 ta Gemini zaxira)
-- `deploy/openclaw/.env.example` — `/home/deploy/.openclaw/.env` shabloni
 - `deploy/openclaw/workspace/` — `SOUL.md`, `IDENTITY.md`, `AGENTS.md`, `skills/`
 - `deploy/openclaw/mrjon-kalit-yangilash.sh` — kalitlarni xavfsiz yangilash skripti
 
-Tiklash ketma-ketligi (`deploy` foydalanuvchisi):
+Bot papkasi serverda `/var/lib/mrjon`. Xizmat ichida u `/home/deploy` boʻlib koʻrinadi (OpenClaw bazasida
+eski yoʻllar toʻliq yozilgan); haqiqiy `/home/deploy`, `/home/hermes`, `/var/lib` va `/opt` u yerda koʻrinmaydi.
+Bot uchun `.env` yoʻq: tokenlar `openclaw.json` da, zaxira AI kaliti `/etc/oisha-ai/mrjon` da.
+
+Tiklash ketma-ketligi:
 
 ```bash
-npm install -g openclaw@latest
-mkdir -p /home/deploy/.openclaw/workspace
-cp /home/deploy/oisha-os/deploy/openclaw/openclaw.hetzner.json /home/deploy/.openclaw/openclaw.json
-cp /home/deploy/oisha-os/deploy/openclaw/.env.example /home/deploy/.openclaw/.env
-chmod 600 /home/deploy/.openclaw/openclaw.json /home/deploy/.openclaw/.env
-cp -r /home/deploy/oisha-os/deploy/openclaw/workspace/* /home/deploy/.openclaw/workspace/
-sudo install -m 0644 /home/deploy/oisha-os/deploy/systemd/openclaw-gateway.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable openclaw-gateway.service
+sudo npm install -g openclaw@latest
+sudo useradd --system --user-group --no-create-home --home-dir /var/lib/mrjon --shell /usr/sbin/nologin mrjon
+cd /home/deploy/oisha-os
+sudo install -d -m 0700 -o mrjon -g mrjon /var/lib/mrjon /var/lib/mrjon/.openclaw /var/lib/mrjon/.openclaw/workspace
+sudo install -m 0600 -o mrjon -g mrjon deploy/openclaw/openclaw.hetzner.json /var/lib/mrjon/.openclaw/openclaw.json
+sudo cp -r deploy/openclaw/workspace/. /var/lib/mrjon/.openclaw/workspace/
+sudo chown -R mrjon:mrjon /var/lib/mrjon/.openclaw/workspace
+sudo bash deploy/openclaw/isolate.sh
 ```
 
 Kalitlarni kiritish va ishga tushirish:

@@ -1,0 +1,20 @@
+# Mr.Jon (`mrjon`) shu serverning oʻzida faqat zaxira AI (8743), oʻz porti (18789) va DNS ga ulanadi.
+# 8765 (egasining Telegrami, login talab qilmaydi), 8080 va boshqa ichki portlar rad etiladi.
+# Yangi ichki port ochilsa, u ham oʻz-oʻzidan yopiq boʻladi.
+table inet mrjon_guard
+delete table inet mrjon_guard
+table inet mrjon_guard {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid "mrjon" jump mrjon
+	}
+	chain mrjon {
+		ct state established,related accept
+		ip daddr 169.254.0.0/16 reject
+		fib daddr type != local accept
+		ip daddr 127.0.0.53 meta l4proto { tcp, udp } th dport 53 accept
+		tcp dport { 8743, 18789 } accept
+		meta l4proto tcp reject with tcp reset
+		reject
+	}
+}
