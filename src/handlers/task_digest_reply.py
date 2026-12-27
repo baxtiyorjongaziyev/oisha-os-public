@@ -34,6 +34,9 @@ async def handle_digest_reply(message: Any, *, db: Any, amocrm: Any, is_admin: C
     user = getattr(message, "from_user", None)
     if not _is_authorized_staff(user, is_admin):
         return "not_staff"
+    card = state["items"][0] if state["items"][0].get("card_owner") else None
+    if card and user.id != card["card_owner"] and not is_admin(user.id):
+        return "not_staff"
     if amocrm is None:
         await message.reply("⚠️ amoCRM ulanmagan, javobni hozir yozib boʻlmaydi.", parse_mode=None)
         return "no_crm"
@@ -53,8 +56,18 @@ async def handle_digest_reply(message: Any, *, db: Any, amocrm: Any, is_admin: C
         await message.reply("⚠️ Javobni tahlil qila olmadim. Birozdan keyin shu xabarga qayta javob yozing.",
                             parse_mode=None)
         return "analyze_failed"
+    claim = None
+    if card and outcomes:
+        from src.services.core.crm.task_notifier.cards import claim_card_reply, release_unchanged_reply
+
+        claim = await claim_card_reply(db, amocrm, card, now_local)
+        if not claim:
+            await message.reply("Vazifa oʻzgargan yoki javob qayd etilgan. Holatini amoCRMda tekshiring.")
+            return "stale_card"
     actor = getattr(user, "first_name", None) or getattr(user, "username", None) or "Menejer"
-    report = await rf.apply_outcomes(amocrm, outcomes, items, actor, now_local)
+    report = await rf.apply_outcomes(amocrm, outcomes, items, actor, now_local, card_db=db if claim else None)
+    if claim and report["failed"]:
+        await release_unchanged_reply(db, amocrm, card, claim)
 
     done |= set(report["ok_ids"])
     state["done_leads"] = sorted(done)

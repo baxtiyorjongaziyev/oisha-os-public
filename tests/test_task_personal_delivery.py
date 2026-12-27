@@ -1,15 +1,13 @@
 import ssl
 from datetime import datetime
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
 from src.services.core.crm.task_notifier import digest, personal
-from src.services.core.crm.team_roster import find_staff
 from src.time_utils import get_local_timezone
 
 NOW = datetime(2026, 12, 7, 11, 0, tzinfo=get_local_timezone())
-IDS = {s: find_staff(s).tg_user_id for s in ("sigmona", "tetamura", "omeganzerin")}
 
 
 def pair(i, seller=None, tag=None, delta=3600):
@@ -26,46 +24,30 @@ def _no_mail(monkeypatch):
     monkeypatch.delenv("TASK_MAIL_PASSWORD", raising=False)
 
 
-def dms(bot):
-    return {c.kwargs["chat_id"]: c.kwargs["text"] for c in bot.send_message.call_args_list}
-
-
-@pytest.mark.asyncio
-async def test_each_seller_gets_only_own_tasks_in_private():
-    today = [pair(1, "Sigmona"), pair(2, tag="Tetamura"), pair(3)]
-    bot = AsyncMock()
-    stats = await personal.send_personal_tasks(bot, None, [], today, NOW, "jonbranding")
-    sent = dms(bot)
-    assert set(sent) == {IDS["sigmona"], IDS["tetamura"]}
-    assert "Lid1." in sent[IDS["sigmona"]] and "Lid2." not in sent[IDS["sigmona"]]
-    assert "Lid2." in sent[IDS["tetamura"]] and "Lid1." not in sent[IDS["tetamura"]]
-    assert stats == {"personal_dm_sent": 2, "personal_email_sent": 0}
-
-
 def test_seller_field_wins_over_tag():
     assert digest._seller_slug(pair(1, "Omeganzerin", tag="Tetamura")[1]) == "omeganzerin"
 
 
 @pytest.mark.asyncio
-async def test_personal_list_not_cut_to_top_ten():
-    bot = AsyncMock()
-    await personal.send_personal_tasks(bot, None, [], [pair(i, "Sigmona") for i in range(1, 16)], NOW, "j")
-    assert all(f"Lid{i}." in dms(bot)[IDS["sigmona"]] for i in range(1, 16))
+async def test_email_off_skips_delivery(monkeypatch):
+    mail = MagicMock()
+    monkeypatch.setattr(personal, "send_email", mail)
+    stats = await personal.send_personal_email([], [pair(1, "Sigmona")], NOW, "j")
+    assert stats == {"personal_email_sent": 0}
+    mail.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_email_to_own_address_and_dm_failure_isolated(monkeypatch):
+async def test_email_to_own_address_only(monkeypatch):
     monkeypatch.setenv("TASK_MAIL_USER", "u@example.test")
     monkeypatch.setenv("TASK_MAIL_PASSWORD", "x")
     mail = MagicMock()
     monkeypatch.setattr(personal, "send_email", mail)
-    bot = AsyncMock()
-    bot.send_message.side_effect = RuntimeError("blocked")
-    stats = await personal.send_personal_tasks(bot, None, [], [pair(1, "Sigmona"), pair(2, "Tetamura")], NOW, "j")
+    stats = await personal.send_personal_email([], [pair(1, "Sigmona"), pair(2, "Tetamura")], NOW, "j")
     got = {c.args[0]: c.args[2] for c in mail.call_args_list}
     assert set(got) == {"sigmona@jonbranding.uz", "tetamura@jonbranding.uz"}
     assert "Lid2." not in got["sigmona@jonbranding.uz"]
-    assert stats == {"personal_dm_sent": 0, "personal_email_sent": 2}
+    assert stats == {"personal_email_sent": 2}
 
 
 def test_send_email_over_verified_tls(monkeypatch):

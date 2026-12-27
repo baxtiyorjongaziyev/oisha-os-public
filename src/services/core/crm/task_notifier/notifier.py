@@ -16,7 +16,8 @@ from src.services.core.crm.task_notifier.formatter import (
     format_task_notification,
     DEFAULT_SUBDOMAIN,
 )
-from src.services.core.crm.task_notifier.personal import send_personal_tasks
+from src.services.core.crm.task_notifier.cards import poll_cards
+from src.services.core.crm.task_notifier.personal import send_personal_email
 
 logger = logging.getLogger('AmoCRMTaskNotifier')
 
@@ -211,11 +212,15 @@ class AmoCrmTaskNotifier:
         if not self.amocrm:
             logger.debug("[TASK_NOTIFIER] AmoCRM client not available for polling.")
             return stats
+        from src.time_utils import get_local_now
+
+        tasks = await poll_cards(self.amocrm, self.bot_runtime, self.db, get_local_now(), stats)
         if _digest.get_task_alert_mode() == "digest":
-            await self.send_daily_digest(stats)
+            await self.send_daily_digest(stats, tasks=tasks)
             return stats
         try:
-            tasks = await self.amocrm.get_tasks(is_completed=False)
+            if tasks is None:
+                tasks = await self.amocrm.get_tasks(is_completed=False)
             stats["total_open"] = len(tasks)
             now = time.time()
             for task in tasks:
@@ -278,7 +283,7 @@ class AmoCrmTaskNotifier:
         except Exception as e:
             logger.warning(f"[TASK_DIGEST] DB unmark warning: {e}")
 
-    async def send_daily_digest(self, stats: Optional[Dict[str, int]] = None) -> bool:
+    async def send_daily_digest(self, stats: Optional[Dict[str, int]] = None, *, tasks=None) -> bool:
         """Kuniga bitta vazifalar roʻyxatini yuboradi. Yuborilgan boʻlsa True."""
         from src.time_utils import get_local_now
 
@@ -304,7 +309,8 @@ class AmoCrmTaskNotifier:
             if await self._digest_already_sent(key):
                 return False
             try:
-                tasks = await self.amocrm.get_tasks(is_completed=False)
+                if tasks is None:
+                    tasks = await self.amocrm.get_tasks(is_completed=False)
             except Exception as e:
                 logger.error(f"[TASK_DIGEST] get_tasks failed: {e}")
                 return False
@@ -344,42 +350,11 @@ class AmoCrmTaskNotifier:
             )
             stats["digest_sent"] = 1
             logger.info(f"[TASK_DIGEST] Sent daily digest {key}: {dstats}")
-            await self._send_seller_digests(overdue, today, now_local, subdomain, stats)
             try:
-                stats.update(await send_personal_tasks(self.bot_runtime, self.db, overdue, today, now_local, subdomain))
+                stats.update(await send_personal_email(overdue, today, now_local, subdomain))
             except Exception as e:
                 logger.error(f"[TASK_PERSONAL] failed: {e}")
             return True
-
-    async def _send_seller_digests(self, overdue, today, now_local, subdomain, stats) -> None:
-        """Har sotuvchiga oʻz tegidagi eng muhim vazifalarni oʻz topicʼiga yuboradi (xato boshqasini toʻxtatmaydi)."""
-        from src.schedulers.remote_staff_checkin_scheduler import SALES_GROUP_ID
-
-        stats.setdefault("seller_digests_sent", 0)
-        try:
-            per_seller = _digest.build_seller_digest_items(overdue, today, now_local, subdomain)
-        except Exception as e:
-            logger.error(f"[TASK_DIGEST] seller digests build failed: {e}")
-            return
-        from src.services.core.crm.task_notifier import reply_followup
-
-        for slug, (text, pairs) in per_seller.items():
-            try:
-                sent = await self.bot_runtime.send_message(
-                    chat_id=SALES_GROUP_ID,
-                    text=text,
-                    message_thread_id=_digest.SELLER_TOPICS[slug],
-                    parse_mode="HTML",
-                    disable_web_page_preview=True,
-                )
-                stats["seller_digests_sent"] += 1
-                # Menejer javobi shu xabarga reply boʻladi: roʻyxatni xabar ID bilan saqlaymiz.
-                await reply_followup.remember_digest(
-                    self.db, SALES_GROUP_ID, int(getattr(sent, "message_id", 0) or 0), slug,
-                    reply_followup.digest_items(pairs),
-                )
-            except Exception as e:
-                logger.error(f"[TASK_DIGEST] seller digest {slug} failed: {e}")
 
 
 def parse_amocrm_task_webhook_data(data: Dict[str, Any]) -> List[Dict[str, Any]]:
