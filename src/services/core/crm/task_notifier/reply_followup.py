@@ -150,8 +150,25 @@ async def analyze_reply(reply_text: str, items: List[Dict[str, Any]], now_local:
     return parse_outcomes(getattr(res, "text", "") or "", items)
 
 
+async def _record_note(amocrm, card_db, item, note):
+    """The same seller may retry a failed task update through the other card."""
+    if card_db is None:
+        return await amocrm.add_lead_note_async(item["lead_id"], note)
+    from hashlib import sha256
+
+    key = f"seller_card_note:{item['task_id']}:{item['card_due']}"
+    fingerprint = sha256(note.encode()).hexdigest()
+    if await card_db.get_state(key) == fingerprint:
+        return True
+    saved = await amocrm.add_lead_note_async(item["lead_id"], note)
+    if saved:
+        await card_db.set_state(key, fingerprint)
+    return saved
+
+
 async def apply_outcomes(
-    amocrm: Any, outcomes: List[Dict[str, Any]], items: List[Dict[str, Any]], actor: str, now_local: datetime
+    amocrm: Any, outcomes: List[Dict[str, Any]], items: List[Dict[str, Any]], actor: str, now_local: datetime,
+    *, card_db: Any = None,
 ) -> Dict[str, List[str]]:
     """Izoh + vazifani surish/yopish. Bosqich oʻzgartirilmaydi."""
     by_lead: Dict[int, List[Dict[str, Any]]] = {}
@@ -162,7 +179,7 @@ async def apply_outcomes(
         tasks = by_lead[o["lead_id"]]
         name = tasks[0]["lead_name"] or f"#{o['lead_id']}"
         note = f"📝 {actor} javobi ({_OUTCOME_LABELS[o['outcome']]}): {o['note']}"
-        ok_note = await amocrm.add_lead_note_async(o["lead_id"], note)
+        ok_note = await _record_note(amocrm, card_db, tasks[0], note)
         ok_task = True
         for idx, item in enumerate(tasks):
             # Bir lidda bir nechta vazifa: birinchisi suriladi, takrorlari yopiladi.

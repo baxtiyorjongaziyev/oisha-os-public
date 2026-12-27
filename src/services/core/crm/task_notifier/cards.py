@@ -68,19 +68,29 @@ def _routes(card):
     yield "topic", SALES_GROUP_ID, digest.SELLER_TOPICS[card.member.slug]
 
 
-async def claim_card_reply(db, amo, item: dict, now: datetime) -> bool:
+async def claim_card_reply(db, amo, item: dict, now: datetime) -> tuple[str, str] | None:
     """Recheck the current CRM assignment and share one reply claim across both copies."""
     task = await amo.get_task(item["task_id"])
     if not task or task.get("complete_till") != item["card_due"]:
-        return False
+        return None
     members = await asyncio.to_thread(active_sellers)
     current = await ranked_cards(amo, [task], now, members)
     if not current or current[0].ids != [item["task_id"], item["lead_id"]]:
-        return False
+        return None
     card = current[0]
     if card.member.tg_user_id != item["card_owner"]:
-        return False
-    return await db.claim_job_run(*_receipt(card, "reply"))
+        return None
+    claim = _receipt(card, "reply")
+    return claim if await db.claim_job_run(*claim) else None
+
+
+async def release_unchanged_reply(db, amo, item: dict, claim: tuple[str, str]) -> None:
+    """Ambiguous or changed CRM results keep the claim. A verified no-op can retry."""
+    task = await amo.get_task(item["task_id"])
+    if (task and task.get("id") == item["task_id"] and not task.get("is_completed")
+            and task.get("complete_till") == item["card_due"]
+            and digest._entity(task) == ("leads", item["lead_id"])):
+        await db.release_job_run(*claim)
 
 
 def _receipt(card: Card, channel: str) -> tuple[str, str]:

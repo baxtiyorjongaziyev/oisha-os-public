@@ -227,6 +227,31 @@ async def test_topic_and_personal_reply_cannot_write_twice_or_as_another_seller(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("note_saved", [False, True])
+async def test_unchanged_task_can_retry_on_other_card_without_duplicate_note(runner, note_saved):
+    from src.handlers.task_digest_reply import handle_digest_reply
+
+    add, run, _, db = runner
+    task, _ = add(1)
+    await run()
+    db.crm.get_task = AsyncMock(return_value=task)
+    db.crm.add_lead_note_async = AsyncMock(side_effect=[note_saved, True])
+    db.crm.update_task_async = AsyncMock(side_effect=[False, True])
+    router = AsyncMock()
+    router.generate_text.return_value = SimpleNamespace(text='[{"lead_id":1,"outcome":"done","note":"OK"}]')
+    for mid, chat in [(1, DM), (2, stages.SALES_GROUP_ID), (1, DM)]:
+        message = SimpleNamespace(
+            text="OK", chat=SimpleNamespace(id=chat), reply=AsyncMock(),
+            reply_to_message=SimpleNamespace(message_id=mid),
+            from_user=SimpleNamespace(id=DM, is_bot=False, first_name="Test"),
+        )
+        await handle_digest_reply(message, db=db, amocrm=db.crm, is_admin=lambda _: False, router=router)
+    assert db.crm.update_task_async.await_count == 2
+    assert db.crm.add_lead_note_async.await_count == (1 if note_saved else 2)
+    assert (await reply_followup.load_digest(db, stages.SALES_GROUP_ID, 2))["done_leads"] == [1]
+
+
+@pytest.mark.asyncio
 async def test_repeat_poll_keeps_original_card_unless_crm_deadline_changes(monkeypatch, runner):
     add, run, bot, _ = runner
     task, _ = add(1)
