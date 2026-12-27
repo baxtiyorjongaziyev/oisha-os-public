@@ -74,6 +74,8 @@ def _avatar(name: str) -> str:
     parts = name.strip().split()
     if len(parts) >= 2:
         return (parts[0][0] + parts[1][0]).upper()
+    if len(parts) == 1:
+        return parts[0][:2].upper()
     return name[:2].upper()
 
 
