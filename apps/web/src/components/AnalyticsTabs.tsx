@@ -13,8 +13,10 @@ import {
 
 function parseDurationSec(raw?: string): number | null {
   if (!raw) return null;
-  const parts = raw.split(":").map((p) => Number(p));
-  if (parts.some((n) => Number.isNaN(n))) return null;
+  const fields = raw.split(":");
+  if (fields.some((p) => !/^\d+$/.test(p.trim()))) return null;
+  const parts = fields.map((p) => Number(p));
+  if (parts.some((n, i) => !Number.isFinite(n) || (i > 0 && n >= 60))) return null;
   if (parts.length === 2) return parts[0] * 60 + parts[1];
   if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
   return null;
