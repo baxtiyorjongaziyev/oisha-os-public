@@ -101,7 +101,7 @@ async def build_fields(draft: Dict[str, Any], account: str, approver: str, link:
     if draft["kind"] == IN:
         if draft.get("duty"):
             fields[pr.TX_DUTY] = draft["duty"]
-        project, seller = await pr._links({"client": draft.get("client") or "", "seller": draft.get("seller")})
+        project, seller = await pr._links(draft)
         if project:
             fields[TX_PROJECT] = [project]
         if seller:

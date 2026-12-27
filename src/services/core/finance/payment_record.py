@@ -17,7 +17,7 @@ from src.services.core.crm.airtable_payment_sync import (
     TX_PROJECT,
     _airtable_list,
 )
-from src.services.core.finance import cbu_exchange_rate, team_directory
+from src.services.core.finance import cbu_exchange_rate, project_match, team_directory
 from src.services.core.finance.payment_card import ACCOUNTS
 from src.settings import settings
 
@@ -34,7 +34,7 @@ TX_SELLER = "fldUx6X8PONUivwDI"
 TX_DUTY = "fld7MTsfbukSvzpUn"
 TX_AI_MARK = "fldlprvYb8QaOFpZW"
 AI_ADDED = "🤖 AI agent qoʻshdi"
-PROJ_NAME = "fldF6FAkD12yb4jOr"
+PROJ_NAME = project_match.NAME
 
 
 def _norm(text: str) -> str:
@@ -42,13 +42,7 @@ def _norm(text: str) -> str:
 
 
 def match_project(client: str, projects: List[Dict[str, Any]]) -> Optional[str]:
-    """Nomi mijoz nomi bilan boshlanadigan yagona loyiha; bir nechta boʻlsa None."""
-    wanted = _norm(client)
-    if len(wanted) < 3:
-        return None
-    hits = [r["id"] for r in projects
-            if (_norm((r.get("fields") or {}).get(PROJ_NAME, "")) + " ").startswith(wanted + " ")]
-    return hits[0] if len(hits) == 1 else None
+    return project_match.choose({"client": client}, projects)
 
 
 def find_existing(request: Dict[str, Any], link: str, rows: List[Dict[str, Any]]) -> Optional[str]:
@@ -76,8 +70,8 @@ async def _links(request: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]
     """Loyiha va sotuvchi yozuvlari. Topilmasa kirim baribir yoziladi, bogʻlanish boʻsh qoladi."""
     project = seller = None
     try:
-        project = match_project(
-            request["client"], await _airtable_list(PROJ_TABLE, [("fields[]", PROJ_NAME)]))
+        rows = await _airtable_list(PROJ_TABLE, [("fields[]", PROJ_NAME), ("fields[]", project_match.SERVICES)])
+        project = project_match.choose(request, rows)
     except Exception:
         logger.warning("[PAYMENT] project lookup failed", exc_info=True)
     try:

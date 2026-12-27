@@ -98,6 +98,13 @@ def register_finance_receipt_handlers(dispatcher: Any, *, db: Any) -> None:
     if not hasattr(dispatcher, "message") or not hasattr(dispatcher, "callback_query"):
         return
     from aiogram import F
+    from src.services.core.finance import income_projects
+
+    async def _is_project_answer(message: Any) -> bool:
+        return await income_projects.is_answer(message, db)
+
+    async def _project_answer(message: Any) -> None:
+        await income_projects.answer(message, db)
 
     async def _is_correction(message: Any) -> bool:
         return _from_finance(message) and bool(message.text) and not message.text.startswith("/") \
@@ -113,6 +120,7 @@ def register_finance_receipt_handlers(dispatcher: Any, *, db: Any) -> None:
         await flow.handle_callback(callback, db=db, chat_id=group_id())
 
     dispatcher.message.register(_receipt, is_receipt_candidate)
+    dispatcher.message.register(_project_answer, _is_project_answer)
     dispatcher.message.register(_correction, _is_correction)
     dispatcher.callback_query.register(_callback, F.data.startswith(PREFIX))
     logger.info("[RECEIPT] Chek handlerlari ulandi (enabled=%s).", enabled())
