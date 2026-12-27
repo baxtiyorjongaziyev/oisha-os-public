@@ -129,7 +129,7 @@ STALE_HOUR = 10  # 15 kun aloqasiz lidlar kuniga bir marta, ertalabki hisobot bi
 def _mention(slug, display):
     """Sotuvchini Telegramda belgilash; roster mos kelmasa oddiy ism."""
     try:
-        from src.services.core.crm.team_roster import find_staff
+        from src.services.call_analytics.hourly_roster import find_staff
 
         staff = find_staff(slug)
         if staff and staff.slug == slug:

@@ -97,7 +97,7 @@ def hour_conversations(
     """
     first: Dict[Tuple[str, str], int] = {}
     spoke: Dict[str, Tuple[int, set]] = {}
-    from src.services.core.crm.team_roster import find_staff
+    from src.services.call_analytics.hourly_roster import find_staff
 
     owner_phone = norm_phone(find_staff("baxtiyorjon").phone)
     for c in calls:

@@ -8,6 +8,7 @@ former employees (e.g., Gammagul, Rhonur) from being treated as active staff.
 """
 from __future__ import annotations
 
+from contextlib import closing
 from dataclasses import dataclass, field, replace
 import logging
 import os
@@ -274,16 +275,11 @@ def _read_db_overrides(db_path: str = DEFAULT_DB_PATH) -> Dict[str, Dict[str, An
     if not db_path or not os.path.exists(db_path):
         return {}
     try:
-        conn = sqlite3.connect(db_path, timeout=3.0)
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute("SELECT slug, name, rep_id, phone, tg, role FROM crm_seller_accounts").fetchall()
-        conn.close()
-        result: Dict[str, Dict[str, Any]] = {}
-        for r in rows:
-            slug = str(r["slug"] or "").strip().lower()
-            if slug and slug not in EXCLUDED_NON_STAFF_SLUGS:
-                result[slug] = dict(r)
-        return result
+        with closing(sqlite3.connect(db_path, timeout=3.0)) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute("SELECT slug, name, rep_id, phone, tg, role FROM crm_seller_accounts")
+            records = ((str(r["slug"] or "").strip().lower(), r) for r in rows)
+            return {slug: dict(r) for slug, r in records if slug and slug not in EXCLUDED_NON_STAFF_SLUGS}
     except Exception as exc:
         logger.debug("[ROSTER] Optional DB override read skipped: %s", exc)
         return {}
@@ -402,4 +398,3 @@ def get_lead_assigned_seller(lead: Dict[str, Any], db_path: str = DEFAULT_DB_PAT
     raw_tags = (lead.get("_embedded") or {}).get("tags") or lead.get("tags") or []
     tag_names = [t.get("name") if isinstance(t, dict) else str(t) for t in raw_tags]
     return find_staff_by_tags(tag_names, db_path=db_path)
-
