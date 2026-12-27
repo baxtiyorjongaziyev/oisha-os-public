@@ -50,11 +50,11 @@ OWNER_CONNECTOR = "claude-ai"
 ASSIGNMENT_REQUESTERS = frozenset({"codex", OWNER_CONNECTOR})
 
 # --- Tashqi odamga matnli xabar tasdiqsiz (egasi, 2026-12-23: "Ha, olib tashla") ---
-# Faqat egasining claude.ai ulagichi orqali. Forward, tahrir, oʻchirish va
-# boshqalar avvalgidek tasdiq bilan qoladi.
+# Codex SSH ulanishida alohida ruxsat kerak. Boshqa jarayonlarda uni yoqmang.
 # Har bir yuborilgan xabar haqida egaga xabarnoma boradi. Oʻchirish uchun:
 # TELEGRAM_MCP_OUTSIDE_TEXT_AUTO=0.
 OUTSIDE_TEXT_ENV = "TELEGRAM_MCP_OUTSIDE_TEXT_AUTO"
+CODEX_TEXT_ENV = "TELEGRAM_MCP_CODEX_TEXT_AUTO"
 _OUTSIDE_TEXT_KEYS = {
     "send_message": ({"chat_id", "message"}, {"parse_mode"}),
     "reply_to_message": ({"chat_id", "message_id", "text"}, {"parse_mode"}),
@@ -86,6 +86,11 @@ def outside_text_enabled() -> bool:
     return _enabled(OUTSIDE_TEXT_ENV)
 
 
+def codex_text_enabled(requester: str) -> bool:
+    """Opt in only on the trusted owner's Codex bridge, never via tool arguments."""
+    return requester == "codex" and os.getenv(CODEX_TEXT_ENV) == "1" and outside_text_enabled()
+
+
 def owner_media(name: str, payload: dict[str, Any], requester: str) -> bool:
     """Egasi ruxsat bergan: claude.ai ulagichidan media tasdiqsiz ketadi. Notanish maydon boʻlsa tasdiq soʻraladi."""
     if requester != OWNER_CONNECTOR or not _enabled(OUTSIDE_MEDIA_ENV):
@@ -96,8 +101,8 @@ def owner_media(name: str, payload: dict[str, Any], requester: str) -> bool:
 
 
 def owner_outside_text(name: str, payload: dict[str, Any], requester: str) -> bool:
-    """Egasi ruxsat bergan: claude.ai ulagichidan oddiy matnli xabar tasdiqsiz ketadi."""
-    if requester != OWNER_CONNECTOR or not outside_text_enabled():
+    """Use the existing text-only policy for the owner and opted-in Codex bridge."""
+    if not outside_text_enabled() or (requester != OWNER_CONNECTOR and not codex_text_enabled(requester)):
         return False
     keys = _OUTSIDE_TEXT_KEYS.get(name)
     if keys is None:
@@ -111,6 +116,16 @@ def owner_outside_text(name: str, payload: dict[str, Any], requester: str) -> bo
     if not isinstance(text, str) or not text.strip() or len(text) > 4096:
         return False
     mode = payload.get("parse_mode")
+    if requester == "codex":
+        # Keep bot commands, rich formatting and alternate accounts out of this grant.
+        target = payload["chat_id"]
+        if type(target) not in (str, int) or not target or not str(target).strip():
+            return False
+        if name == "reply_to_message":
+            message_id = payload["message_id"]
+            if type(message_id) is not int or message_id <= 0:
+                return False
+        return mode is None and not text.lstrip().startswith("/")
     return mode is None or str(mode).lower() in {"html", "md", "markdown"}
 
 
@@ -238,6 +253,12 @@ def build_mcp_server(
 ) -> Any:
     from mcp.server.lowlevel import Server
 
+    codex_notice = (
+        "On this Codex connection, owner-requested plain text sends and replies on the "
+        "default account also run directly with a notice. Commands and formatted messages "
+        "do not qualify for this exception. "
+        if codex_text_enabled(requester) else ""
+    )
     server = Server(
         "oisha-telegram",
         instructions=(
@@ -247,7 +268,7 @@ def build_mcp_server(
             "internal team chats run directly; the owner is notified. On the owner's "
             "claude.ai connector, plain text messages (send_message, reply_to_message) to "
             "anyone and /vazifa commands also run directly with a notice. "
-            "Every other mutation returns pending_approval and executes only after the owner "
+            f"{codex_notice}Every other mutation returns pending_approval and executes only after the owner "
             "approves it in Telegram. Never claim a pending mutation has completed."
         ),
     )

@@ -102,7 +102,8 @@ def handle_telegram_otp(otp: str, next: Optional[str] = None) -> RedirectRespons
         secret=jwt_secret,
         ttl_seconds=ttl,
     )
-    target = otp_destination(next, data.get("role")) or _safe_redirect_target(data.get("next_url") or next)
+    redirect_candidate = otp_destination(next, data.get("role")) or (data.get("next_url") or next)
+    target = _safe_redirect_target(redirect_candidate)
     resp = RedirectResponse(url=target, status_code=303)
     _set_auth_cookie(resp, token, ttl)
     return resp

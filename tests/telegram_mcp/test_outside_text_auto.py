@@ -9,7 +9,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
 sys.path.insert(0, str(Path(__file__).parents[2]))
 
-from services.core.telegram_mcp.gateway import GatewayService, owner_media, owner_outside_text
+from services.core.telegram_mcp.gateway import (
+    CODEX_TEXT_ENV, OUTSIDE_TEXT_ENV, GatewayService, build_mcp_server, owner_media, owner_outside_text,
+)
 from services.core.telegram_mcp.store import ApprovalStore
 
 CLIENT = -5000000001  # sinov uchun soxta jamoadan tashqari chat
@@ -54,6 +56,7 @@ class OutsideTextRuleTests(unittest.TestCase):
         self.assertTrue(owner_outside_text(
             "reply_to_message", {"chat_id": CLIENT, "message_id": 7, "text": "Ha", "parse_mode": "html"}, OWNER))
 
+    @patch.dict("os.environ", {CODEX_TEXT_ENV: ""})
     def test_other_requesters_and_shapes_still_ask(self):
         base = {"chat_id": CLIENT, "message": "Salom"}
         for name, payload, who in [
@@ -117,6 +120,58 @@ class OutsideTextGatewayTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self):
         self.tempdir.cleanup()
+
+    @patch.dict("os.environ", {CODEX_TEXT_ENV: "1", OUTSIDE_TEXT_ENV: "1"})
+    async def test_codex_plain_text_and_reply_each_send_once_with_notice(self):
+        calls = [
+            ("send_message", {"chat_id": CLIENT, "message": "Salom", "parse_mode": None}),
+            ("reply_to_message", {"chat_id": "example", "message_id": 7, "text": "Ha"}),
+        ]
+        for name, payload in calls:
+            result = await self.gw.call_tool(name, payload, requester="codex")
+            self.assertEqual(result, {"ok": True})
+        self.assertEqual(self.up.calls, calls)
+        self.assertEqual(self.notifier.operations, [])
+        self.assertEqual(self.notifier.notices, [(name, "codex", True) for name, _ in calls])
+        notice = "On this Codex connection"
+        self.assertIn(notice, build_mcp_server(self.gw, requester="codex").instructions)
+        self.assertNotIn(notice, build_mcp_server(self.gw, requester="mcp-http").instructions)
+
+    async def test_codex_requires_explicit_opt_in_and_respects_global_stop(self):
+        args = {"chat_id": CLIENT, "message": "Salom"}
+        for opt_in, master in [("", "1"), ("0", "1"), ("unexpected", "1"), ("1", "off")]:
+            with patch.dict("os.environ", {CODEX_TEXT_ENV: opt_in, OUTSIDE_TEXT_ENV: master}):
+                result = await self.gw.call_tool("send_message", args, requester="codex")
+                self.assertEqual(result["status"], "pending_approval")
+        self.assertFalse(self.up.calls)
+
+    @patch.dict("os.environ", {CODEX_TEXT_ENV: "1", OUTSIDE_TEXT_ENV: "1"})
+    async def test_codex_opt_in_does_not_extend_other_permissions(self):
+        args = {"chat_id": CLIENT, "message": "Salom"}
+        for who in ("chatgpt", "mcp-http", "claude", "antigravity", "portable-telegram:abc"):
+            self.assertFalse(owner_outside_text("send_message", args, who))
+        for message_id in (False, 0, -3, "7", None):
+            reply = {"chat_id": CLIENT, "message_id": message_id, "text": "Salom"}
+            self.assertFalse(owner_outside_text("reply_to_message", reply, "codex"))
+        for extra in ({"account": "other"}, {"parse_mode": "html"}, {"message": "  /start"},
+                      {"message": ""}, {"message": "x" * 4097}, {"chat_id": []},
+                      {"schedule_date": "later"}, {"file_path": "a.pdf"}, {"requester": OWNER}):
+            self.assertFalse(owner_outside_text("send_message", args | extra, "codex"))
+        for name, payload in [
+            ("send_file", {"chat_id": CLIENT, "file_path": "tg:me/1"}),
+            ("send_voice", {"chat_id": CLIENT, "file_path": "tg:me/2"}),
+            ("forward_message", {"from_chat_id": 1, "to_chat_id": CLIENT, "message_id": 1}),
+            ("edit_message", {"chat_id": CLIENT, "message_id": 7, "new_text": "x"}),
+            ("delete_message", {"chat_id": CLIENT, "message_id": 7}),
+            ("block_user", {"user_id": 1}),
+            ("set_privacy_settings", {"key": "phone"}),
+        ]:
+            result = await self.gw.call_tool(name, payload, requester="codex")
+            self.assertEqual(result["status"], "pending_approval", name)
+        forced = await self.gw.call_tool("send_message", args, requester="codex", force_approval=True)
+        self.assertEqual(forced["status"], "pending_approval")
+        self.assertFalse(self.up.calls)
+        self.assertFalse(self.notifier.notices)
 
     async def test_client_text_runs_with_notice(self):
         result = await self.gw.call_tool("send_message", {"chat_id": CLIENT, "message": "Salom"}, requester=OWNER)
