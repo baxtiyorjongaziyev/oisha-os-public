@@ -17,6 +17,7 @@ from src.private_identity import real_text
 from src.settings import settings
 from src.time_utils import get_local_timezone
 from src.services.core.crm.task_notifier.formatter import DEFAULT_SUBDOMAIN, STATUS_MAP
+from src.services.core.crm.quiet_tag import is_quiet_lead
 
 logger = logging.getLogger("AmoCRMTaskNotifier")
 
@@ -192,7 +193,7 @@ def format_task_digest(
 
 # --------------------------------------------------------------------------- data
 
-async def fetch_leads(amocrm: Any, lead_ids: Iterable[int]) -> Dict[int, Dict[str, Any]]:
+async def fetch_leads(amocrm: Any, lead_ids: Iterable[int], *, with_contacts: bool = False) -> Dict[int, Dict[str, Any]]:
     """Bitimlarni olish: avval batch (get_leads filter[id]), qolganini cheklangan parallel get_lead."""
     ids = sorted({int(i) for i in lead_ids if i})
     found: Dict[int, Dict[str, Any]] = {}
@@ -203,7 +204,7 @@ async def fetch_leads(amocrm: Any, lead_ids: Iterable[int]) -> Dict[int, Dict[st
         for start in range(0, len(ids), 250):
             chunk = ids[start:start + 250]
             try:
-                batch = await amocrm.get_leads(limit=250, **{"filter[id][]": chunk})
+                batch = await amocrm.get_leads(limit=250, with_contacts=with_contacts, **{"filter[id][]": chunk})
             except Exception as e:
                 logger.debug(f"[TASK_DIGEST] batch get_leads failed: {e}")
                 batch = None
@@ -220,7 +221,7 @@ async def fetch_leads(amocrm: Any, lead_ids: Iterable[int]) -> Dict[int, Dict[st
                         found[lid] = lead
 
     missing = [i for i in ids if i not in found]
-    if missing and hasattr(amocrm, "get_lead"):
+    if missing and not with_contacts and hasattr(amocrm, "get_lead"):
         sem = asyncio.Semaphore(LEAD_FETCH_CONCURRENCY)
 
         async def _one(lead_id: int) -> None:
@@ -245,11 +246,10 @@ async def _is_non_client(amocrm: Any, lead_id: int, lead: Optional[Dict[str, Any
     try:
         from src.services.core.crm import non_client_filter as ncf
 
-        if ncf.is_private_contact(lead_id=lead_id):
+        if ncf.is_private_contact(lead_id=lead_id) or (lead and is_quiet_lead(lead)):
             return True
-        cached = ncf._check_cache(f"lead_{lead_id}")
-        if cached is not None:
-            return bool(cached[0])
+        if (cached := ncf._check_cache(f"lead_{lead_id}")) and cached[0]:
+            return True
         if not lead:
             return False
         texts = [lead.get("name") or ""]
@@ -262,7 +262,7 @@ async def _is_non_client(amocrm: Any, lead_id: int, lead: Optional[Dict[str, Any
         return any(ncf.is_text_marked_as_non_client(t or "")[0] for t in texts)
     except Exception as e:
         logger.debug(f"[TASK_DIGEST] non-client check failed for {lead_id}: {e}")
-        return False
+        return True
 
 
 async def build_digest(amocrm: Any, tasks: List[Dict[str, Any]], now_local: datetime, subdomain: str) -> Tuple[Optional[str], Dict[str, int]]:
@@ -390,7 +390,7 @@ async def collect_digest_tasks(
             stats["skipped"] += 1
             continue
         _etype, eid = _entity(task)
-        pair = (task, leads.get(eid) if eid else None)
+        pair = (task, leads.get(eid) if _etype == "leads" and eid else None)
         (overdue if float(task["complete_till"]) < now_ts else today).append(pair)
 
     # Muddati oʻtgan: eng yangisi birinchi (eski "qarz" yangi kechikkanlarni yashirmasin); bugun: vaqt boʻyicha.
