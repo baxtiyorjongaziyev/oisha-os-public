@@ -99,9 +99,10 @@ def _done_text(request: Dict[str, Any], result: Dict[str, Any], account: str, wh
         return f"{summary(request)}\n\n✅ Bu kirim Airtableʼda allaqachon bor, qayta yozilmadi.\n👤 {who}, {stamp}"
     text = (f"{summary(request)}\n🏦 Hisob: {ACCOUNTS[account][0]}\n\n"
             f"✅ Tasdiqlandi va Airtableʼga kiritildi.\n👤 {who}, {stamp}")
-    gaps = [label for key, label in (("project", "loyiha"), ("seller", "sotuvchi")) if not result[key]]
-    if gaps:
-        text += f"\n⚠️ Airtableʼda {' va '.join(gaps)} topilmadi, qoʻlda bogʻlang."
+    if not result["project"]:
+        text += "\n⚠️ Aniq loyiha topilmadi. Moliya guruhida aniqlashtiraman."
+    if not result["seller"]:
+        text += "\n⚠️ Sotuvchi topilmadi, qoʻlda bogʻlang."
     return text
 
 

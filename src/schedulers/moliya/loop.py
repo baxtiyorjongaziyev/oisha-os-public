@@ -66,6 +66,18 @@ async def _run_group_reports(now: datetime, day: str) -> None:
         await run_once_per_day("moliya_balans_eslatma", day, run_balans_eslatmasi)
 
 
+async def _review_finance(now: datetime) -> None:
+    from src.services.core.finance.income_projects import tick
+
+    await tick(now)
+    slot = reconcile_slot(now)
+    if slot is not None and slot != _last_reconcile_slot[0]:
+        from src.services.core.finance.balance_reconcile import run_balance_reconcile
+
+        _last_reconcile_slot[0] = slot
+        await run_balance_reconcile(now)
+
+
 async def moliya_hisobotlari_loop() -> None:
     from src.time_utils import get_local_now
 
@@ -111,13 +123,7 @@ async def moliya_hisobotlari_loop() -> None:
                     "airtable_group_digest", day, lambda: run_daily_group_digest(now)
                 )
 
-            # Kunlik qoldiq rekonsiliatsiyasi — har 30 daqiqada (quiet-hours ichida jim)
-            slot = reconcile_slot(now)
-            if slot is not None and slot != _last_reconcile_slot[0]:
-                from src.services.core.finance.balance_reconcile import run_balance_reconcile
-
-                _last_reconcile_slot[0] = slot
-                await run_balance_reconcile(now)
+            await _review_finance(now)
 
             if hisobchi_active():
                 await _run_group_reports(now, day)

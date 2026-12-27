@@ -151,9 +151,9 @@ def plan_actions(tx: Dict[str, Any], lead: Dict[str, Any], prev_paid: int = 0) -
     }
 
 
-# --- Airtable -----------------------------------------------------------------------------
-
-async def _airtable_list(table: str, params: List[Tuple[str, Any]], max_pages: int = MAX_PAGES) -> List[Dict[str, Any]]:
+async def _airtable_list(
+    table: str, params: List[Tuple[str, Any]], max_pages: int = MAX_PAGES, *, by_name: bool = False,
+) -> List[Dict[str, Any]]:
     import requests
 
     from src import config
@@ -164,7 +164,7 @@ async def _airtable_list(table: str, params: List[Tuple[str, Any]], max_pages: i
     out: List[Dict[str, Any]] = []
     offset: Optional[str] = None
     for _ in range(max_pages):
-        page = [("returnFieldsByFieldId", "true"), ("pageSize", 100), *params]
+        page = [("returnFieldsByFieldId", "false" if by_name else "true"), ("pageSize", 100), *params]
         if offset:
             page.append(("offset", offset))
         resp = await asyncio.to_thread(
