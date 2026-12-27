@@ -30,7 +30,7 @@ async def submit_checked(writer, candidate, attempts=1, *, log, send):
     phone = normalize_phone(candidate.phone)
     if candidate.source == "meta_lead_ads" and candidate.external_id:
         prior = await prior_result(writer, candidate)
-        if prior and (prior.ok or (attempts == 1 and prior.state != "review")):
+        if prior and (prior.ok or prior.replayed or (attempts == 1 and prior.state != "review")):
             return prior
         if attempts > 1:
             prior = None
@@ -70,12 +70,48 @@ async def existing_target(writer, candidate, phone, keys, is_dm):
     return current, None
 
 
+async def _removed_brand(writer, candidate, row, stored):
+    """Recognize one removed brand mapping while preserving corrected answers."""
+    from ..instagram.leadgen_custom_fields import (
+        FIELD_BRAND_NAME,
+        extract_lead_custom_fields,
+    )
+
+    mid = candidate.external_id[8:]
+    if (candidate.source != "meta_lead_ads" or not mid.isascii() or not mid.isdigit()
+            or not row["phone"] or not (candidate.note or "").strip() or not isinstance(stored, list)):
+        return None
+    expected = extract_lead_custom_fields({}, mid)
+    if candidate.custom_fields != expected or stored[:-1] != expected:
+        return None
+    last = stored[-1]
+    if not isinstance(last, dict) or last.get("field_id") != FIELD_BRAND_NAME:
+        return None
+    values = last.get("values")
+    if not isinstance(values, list) or len(values) != 1 or not isinstance(values[0], dict):
+        return None
+    brand = values[0].get("value")
+    if (not isinstance(brand, str) or not brand.strip()
+            or last != {"field_id": FIELD_BRAND_NAME, "values": [{"value": brand}]}):
+        return None
+
+    # A second Meta event for the same deal must not start another revenue/CAPI chain.
+    history = await writer._sql(
+        """SELECT id FROM hunter_candidates WHERE source=? AND state IN ('sent','duplicate')
+           AND (external_id=? OR lead_id=?) LIMIT 2""",
+        [candidate.source, candidate.external_id, row["lead_id"]],
+    )
+    if row["state"] != SENT or len(history) != 1 or history[0]["id"] != row["id"]:
+        return WriteResult(False, "review", error="event_seen", replayed=True)
+    return WriteResult(True, SENT, row["lead_id"], replayed=True)
+
+
 async def prior_result(writer, candidate):
     if (candidate.username or candidate.require_sender_match
             or not candidate.external_id.startswith("leadgen:") or not candidate.external_id[8:].strip()):
         return None
     rows = await writer._sql(
-        """SELECT state,error,lead_id,kind,name,phone,note,custom_fields,attempts
+        """SELECT id,state,error,lead_id,kind,name,phone,note,custom_fields,attempts
            FROM hunter_candidates WHERE source=? AND external_id=?
              AND state NOT IN ('busy','limited')
            ORDER BY id DESC LIMIT 1""",
@@ -93,8 +129,12 @@ async def prior_result(writer, candidate):
     # A corrected submission must remain eligible even after a previous failure.
     if (row["kind"] != candidate.kind or row["phone"] != normalize_phone(candidate.phone)
             or row["name"] != ((candidate.name or "").strip() or "Nomsiz")
-            or row["note"] != candidate.note
-            or json.loads(row["custom_fields"] or "null") != (candidate.custom_fields or None)):
+            or row["note"] != candidate.note):
+        return None
+    stored = json.loads(row["custom_fields"] or "null")
+    if stored != (candidate.custom_fields or None):
+        if confirmed:
+            return await _removed_brand(writer, candidate, row, stored)
         return None
     if exhausted:
         from ..crm.parallel.intake import unresolved
