@@ -58,7 +58,9 @@ def build_admin_aiogram_dispatcher(
 
     dp = Dispatcher()
     from src.handlers.delegation import register as register_delegation
+    from src.services.core.dispatcher.handlers_codex import register_codex_handlers
 
+    register_codex_handlers(dp, owner_id)
     register_delegation(dp, lambda uid: uid == owner_id or is_admin(uid))
     from src.handlers.oisha_mood import register_oisha_mood_handlers
 
