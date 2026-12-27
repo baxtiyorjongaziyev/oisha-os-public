@@ -46,7 +46,8 @@ def _client(monkeypatch, resp):
     return c
 
 
-def test_get_ad_campaign_parses_and_fails_soft(monkeypatch):
+def test_get_ad_campaign_parses_and_fails_soft(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "_DB_PATH", tmp_path / "attr.db")
     c = _client(monkeypatch, _Resp(200, {"campaign_id": "C1", "campaign": {"id": "C1", "name": "Brend"}}))
     assert c.get_ad_campaign("A1") == ("C1", "Brend")
     c = _client(monkeypatch, _Resp(400, {"error": {"code": 100}}))
