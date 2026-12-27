@@ -41,8 +41,8 @@ class State:
 @pytest.fixture
 def env(monkeypatch):
     monkeypatch.setattr(ip.settings, "HISOBCHI_FINANCE_GROUP_ID", GROUP)
-    fields = {pr.TX_TYPE: "Kirim", pr.TX_NAME: "Kirim - Namuna & Co", pr.TX_CURRENCY: "USD",
-              pr.TX_AMOUNT: 55, pr.TX_DATE: "2026-12-17", pr.TX_NOTE: "Mijoz: Namuna"}
+    fields = {"Turi": "Kirim", "Tranzaksiya": "Kirim - Namuna & Co", "Valyuta": "USD",
+              "Summa": 55, "Sana": "2026-12-17", "Izoh": "Mijoz: Namuna"}
     row = {"id": TX, "fields": fields}
     db = State()
     send = AsyncMock(return_value=321)
@@ -51,10 +51,11 @@ def env(monkeypatch):
     monkeypatch.setattr(ip, "read_income", AsyncMock(return_value=row))
     monkeypatch.setattr(ip, "open_incomes", AsyncMock(return_value=[row]))
     monkeypatch.setattr(ip, "projects", AsyncMock(return_value=[PROJECT]))
-    patch = AsyncMock(side_effect=lambda tx, project: fields.update({pr.TX_PROJECT: [project]}))
+    patch = AsyncMock(side_effect=lambda tx, project: fields.update({"Loyiha": [project]}))
     monkeypatch.setattr(ip, "link_only", patch)
+    prompt = SimpleNamespace(message_id=321, from_user=SimpleNamespace(id=42), text=ip._question(row, ACCOUNTANT))
     msg = SimpleNamespace(chat=SimpleNamespace(id=GROUP), from_user=SimpleNamespace(id=ACCOUNTANT),
-                          reply_to_message=SimpleNamespace(message_id=321), text="PRJ-125", reply=AsyncMock())
+                          bot=SimpleNamespace(id=42), reply_to_message=prompt, text="PRJ-125", reply=AsyncMock())
     return SimpleNamespace(db=db, fields=fields, row=row, send=send, patch=patch, msg=msg)
 
 
@@ -89,16 +90,22 @@ async def test_ask_once_in_finance_only_then_read_back(env):
 @pytest.mark.asyncio
 async def test_only_authorized_direct_replies(env):
     await ip.scan(NOW, env.db)
-    for actor, chat, prompt in [(1, GROUP, 321), (ACCOUNTANT, -1, 321), (ACCOUNTANT, GROUP, 322)]:
-        env.msg.from_user.id, env.msg.chat.id, env.msg.reply_to_message.message_id = actor, chat, prompt
+    for actor, chat, bot in [(1, GROUP, 42), (ACCOUNTANT, -1, 42), (ACCOUNTANT, GROUP, 99)]:
+        env.msg.from_user.id, env.msg.chat.id, env.msg.reply_to_message.from_user.id = actor, chat, bot
         assert not await ip.is_answer(env.msg, env.db)
         await ip.answer(env.msg, env.db)
+    env.msg.reply_to_message.from_user.id = 42
+    env.msg.reply_to_message.forward_origin = object()
+    assert not await ip.is_answer(env.msg, env.db)
+    env.msg.reply_to_message.forward_origin = None
+    env.msg.reply_to_message.text = "Other question"
+    assert not await ip.is_answer(env.msg, env.db)
     env.patch.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", [{pr.TX_TYPE: "Chiqim"}, {pr.TX_PROJECT: ["other"]}, {pr.TX_AMOUNT: 123},
-                                     {pr.TX_CURRENCY: "UZS"}, {pr.TX_NOTE: "changed"}])
+@pytest.mark.parametrize("change", [{"Turi": "Chiqim"}, {"Loyiha": ["other"]}, {"Summa": 123},
+                                     {"Valyuta": "UZS"}, {"Izoh": "changed"}, {"Holat": "Bekor qilingan"}])
 async def test_stale_prompt_cannot_update_a_different_payment(env, change):
     await ip.scan(NOW, env.db)
     env.fields.update(change)
@@ -141,6 +148,21 @@ async def test_delivery_failure_retries_and_quiet_hours(env):
 
 
 @pytest.mark.asyncio
+async def test_uncertain_telegram_timeout_does_not_repeat_every_scan(env, monkeypatch):
+    clock = [1000]
+    monkeypatch.setattr(ip, "time", lambda: clock[0])
+    env.send.side_effect = [TimeoutError(), 321]
+    await ip.scan(NOW, env.db)
+    clock[0] += 600
+    await ip.scan(NOW, env.db)
+    env.send.assert_awaited_once()
+    assert await ip.is_answer(env.msg, env.db)
+    clock[0] += 3600
+    await ip.scan(NOW, env.db)
+    assert env.send.await_count == 2
+
+
+@pytest.mark.asyncio
 async def test_transient_state_failure_does_not_send_twice(env):
     save = env.db.set_state
     attempts = []
@@ -153,8 +175,28 @@ async def test_transient_state_failure_does_not_send_twice(env):
 
     env.db.set_state = fail_once
     await ip.scan(NOW, env.db)
+    env.send.assert_not_awaited()
+    await ip.scan(NOW, env.db)
     assert await ip.is_answer(env.msg, env.db)
     env.send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_reply_state_is_durable_before_delivery(env):
+    save = env.db.set_state
+
+    async def deliver(group, text):
+        env.msg.reply_to_message.text = text
+        env.db.set_state = AsyncMock(side_effect=RuntimeError("offline"))
+        return 321
+
+    env.send.side_effect = deliver
+    await ip.scan(NOW, env.db)
+    env.db.set_state = save
+    await ip.scan(NOW, env.db)
+    env.send.assert_awaited_once()
+    await ip.answer(env.msg, env.db)
+    env.patch.assert_awaited_once_with(TX, PID)
 
 
 def test_only_an_active_finance_officer_can_be_selected(monkeypatch):
@@ -186,9 +228,19 @@ async def test_only_patch_the_project(monkeypatch):
 @pytest.mark.asyncio
 async def test_scan_skips_already_linked_and_non_income(env):
     ip.open_incomes.return_value = [
-        {"id": TX, "fields": {**env.fields, pr.TX_PROJECT: [PID]}},
-        {"id": TX, "fields": {**env.fields, pr.TX_TYPE: "Transfer"}},
-        {"id": TX, "fields": {**env.fields, pr.TX_TYPE: "Chiqim"}},
+        {"id": TX, "fields": {**env.fields, "Loyiha": [PID]}},
+        {"id": TX, "fields": {**env.fields, "Turi": "Transfer"}},
+        {"id": TX, "fields": {**env.fields, "Turi": "Chiqim"}},
+        {"id": TX, "fields": {**env.fields, "Holat": {"name": "Bekor qilingan"}}},
     ]
     await ip.scan(NOW, env.db)
     env.send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_scan_requests_named_fields_including_optional_status(monkeypatch):
+    read = AsyncMock(return_value=[])
+    monkeypatch.setattr(pr, "_airtable_list", read)
+    await ip.open_incomes(NOW)
+    assert read.await_args.kwargs["by_name"]
+    assert [k for k, _ in read.await_args.args[1]] == ["filterByFormula"]

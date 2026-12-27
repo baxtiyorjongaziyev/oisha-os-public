@@ -71,6 +71,17 @@ def test_do_not_split_an_unknown_product_as_a_client_or_brand():
     assert choose({"client": "Namuna", "service": "Logo"}, [project("Namuna — Matolar", "Logo")]) is None
 
 
+@pytest.mark.parametrize("service", ["click", "Logo", ""])
+@pytest.mark.parametrize("title", ["Namuna - Logo + Patent", "Namuna Logo + Patent", "Namuna–Patent + Logo"])
+def test_unrecognized_bundle_for_same_client_blocks_auto_link(service, title):
+    single = project("Namuna - Logo", "Logo")
+    bundle = project(title, "Logo", "Patent", key="b")
+    request = {"client": "Namuna", "service": service}
+    assert choose(request, [single, bundle]) is None
+    assert choose(request, [bundle]) is None
+    assert choose(request, [single, project("Namunachi Logo + Patent", key="c")]) == "a"
+
+
 def test_correction_cannot_revive_a_stale_service():
     request = {"client": "Namuna", "service": "click", "caption": "Xizmat: Logo"}
     rows = [project("Namuna - Logo", "Logo")]

@@ -74,7 +74,10 @@ def choose(request: dict, projects: list[dict]) -> str | None:
         fields = row.get("fields") or {}
         title = fields.get(NAME) or ""
         stem, suffix = _title_parts(title)
-        if stem not in names and normalize(title) not in names:
+        full = normalize(title)
+        if stem not in names and full not in names:
+            if any(full.startswith(name + " ") for name in names):
+                return None  # Use a partial name only to veto, never to select a project.
             continue
         services = {_service(value) for value in fields.get(SERVICES) or []}
         if services and suffix and suffix not in services:

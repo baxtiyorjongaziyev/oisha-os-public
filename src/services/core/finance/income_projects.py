@@ -9,10 +9,12 @@ import logging
 import os
 import re
 from datetime import datetime, timedelta
+from time import time
 from typing import Any
 
 import httpx
 
+from src.schedulers.moliya.helpers import select_name
 from src.services.core.airtable_config import airtable_request_headers
 from src.services.core.crm.team_roster import get_active_staff
 from src.services.core.finance import payment_record as pr
@@ -22,8 +24,7 @@ from src.time_utils import is_quiet_hours
 
 logger = logging.getLogger(__name__)
 CODE = "fld0Z8aLz3XsDiRee"
-_FIELDS = (pr.TX_TYPE, pr.TX_NAME, pr.TX_NOTE, pr.TX_AMOUNT, pr.TX_CURRENCY, pr.TX_DATE,
-           pr.TX_ACCOUNT, pr.TX_CATEGORY, pr.TX_SELLER)
+_FIELDS = ("Turi", "Tranzaksiya", "Izoh", "Summa", "Valyuta", "Sana", "Hisob", "Kategoriya", "Sotuvchi", "Holat")
 _LOCK = asyncio.Lock()
 _last_scan: datetime | None = None
 
@@ -50,7 +51,8 @@ def _signature(row: dict) -> str:
 
 def _unlinked(row: dict) -> bool:
     f = row.get("fields") or {}
-    return bool(_valid_id(row.get("id")) and f.get(pr.TX_TYPE) == "Kirim" and not f.get(pr.TX_PROJECT))
+    return bool(_valid_id(row.get("id")) and select_name(f.get("Turi")) == "Kirim"
+                and not f.get("Loyiha") and select_name(f.get("Holat")) != "Bekor qilingan")
 
 
 async def open_incomes(now: datetime) -> list[dict]:
@@ -58,9 +60,8 @@ async def open_incomes(now: datetime) -> list[dict]:
     start = (now.date() - timedelta(days=3)).isoformat()
     formula = ("AND({Turi}='Kirim',NOT({Loyiha}),"
                f"OR({{Sana}}>=DATETIME_PARSE('{start}'),CREATED_TIME()>=DATETIME_PARSE('{start}')))")
-    return await pr._airtable_list(pr.TX_TABLE, [
-        ("filterByFormula", formula), *[("fields[]", f) for f in (*_FIELDS, pr.TX_PROJECT)],
-    ])
+    # Holat is optional. Projecting it explicitly breaks bases without that column.
+    return await pr._airtable_list(pr.TX_TABLE, [("filterByFormula", formula)], by_name=True)
 
 
 async def projects() -> list[dict]:
@@ -75,8 +76,7 @@ def _url(record_id: str) -> str:
 
 async def read_income(record_id: str) -> dict:
     async with httpx.AsyncClient(timeout=15) as client:
-        response = await client.get(_url(record_id), headers=airtable_request_headers(),
-                                    params={"returnFieldsByFieldId": "true"})
+        response = await client.get(_url(record_id), headers=airtable_request_headers())
         response.raise_for_status()
         return response.json()
 
@@ -90,18 +90,22 @@ async def link_only(record_id: str, project_id: str) -> None:
         result.raise_for_status()
 
 
+def _reference(signature: str, officer: int) -> str:
+    return hashlib.sha256(f"{signature}:{officer}".encode()).hexdigest()[:16]
+
+
 def _question(row: dict, officer: int) -> str:
     fields = row["fields"]
-    title = html.escape(str(fields.get(pr.TX_NAME) or "Kirim")[:140])
-    date = html.escape(str(fields.get(pr.TX_DATE) or "sana nomaʼlum"))
-    amount = html.escape(str(fields.get(pr.TX_AMOUNT, "?")))
-    currency = html.escape(str(fields.get(pr.TX_CURRENCY) or "?"))
+    title = html.escape(str(fields.get("Tranzaksiya") or "Kirim")[:140])
+    date = html.escape(str(fields.get("Sana") or "sana nomaʼlum"))
+    amount = html.escape(str(fields.get("Summa", "?")))
+    currency = html.escape(select_name(fields.get("Valyuta")) or "?")
     url = f"https://airtable.com/{settings.AIRTABLE_BASE_ID}/{pr.TX_TABLE}/{row['id']}"
     return (f'<a href="tg://user?id={officer}">Moliyachi</a>, bu kirim qaysi loyihaga tegishli?\n'
             f'<a href="{url}">{title}</a> · {date} · <b>{amount} {currency}</b>\n'
             "Chekni tekshirib, shu xabarga javoban Airtable’dagi loyiha kodini (PRJ-…) "
             "yoki toʻliq nomini yozing. Loyiha hali ochilmagan boʻlsa, ochilgach kodini yuboring. "
-            "Kirimni qayta kiritmang.")
+            f"Kirimni qayta kiritmang.\n#Kirim_{_reference(_signature(row), officer)}")
 
 
 async def send_question(group: int, text: str) -> int:
@@ -118,35 +122,39 @@ async def send_question(group: int, text: str) -> int:
     return sent.message_id
 
 
-def _reply_key(chat: int, prompt: int) -> str:
-    return f"income_project_reply:{chat}:{prompt}"
+def _reply_key(chat: int, reference: str) -> str:
+    return f"income_project_reply:{chat}:{reference}"
 
 
 async def _ask(db: Any, row: dict, group: int, officer: int) -> None:
+    from aiogram.exceptions import TelegramNetworkError
+
     from src.services.core.finance.airtable_gap_filler import DigestItem, alert_key
 
     signature = _signature(row)
+    # Persist the reference before claiming delivery. A database outage after sending
+    # must not orphan an already delivered question or require a duplicate send.
+    key = _reply_key(group, _reference(signature, officer))
+    if (await db.get_state(f"{key}:retry") or 0) > time():
+        return
+    state = {"id": row["id"], "signature": signature, "officer": officer}
+    if await db.get_state(key) != state:
+        await db.set_state(key, state)
+        if await db.get_state(key) != state:
+            raise RuntimeError("Missing income clarification state")
     job = f"income_project:{group}:{officer}:{row['id']}:{signature}"
     if not await db.claim_job_run(job, "once"):
         return
     try:
         prompt = await send_question(group, _question(row, officer))
-    except Exception:
-        await db.release_job_run(job, "once")
-        raise
-    key = _reply_key(group, prompt)
-    state = {"id": row["id"], "signature": signature, "officer": officer}
-    for attempt in range(3):
+    except Exception as exc:
         try:
-            await db.set_state(key, state)
-            if await db.get_state(key) == state:
-                break
-        except Exception as exc:
-            logger.warning("[INCOME-PROJECT] state retry: %s", type(exc).__name__)
-        await asyncio.sleep(0.2 * (attempt + 1))
-    else:
-        logger.error("[INCOME-PROJECT] could not persist reply, message=%s", prompt)
-        return
+            if isinstance(exc, (TelegramNetworkError, TimeoutError)):
+                # Delivery is uncertain. Keep the existing reference valid and delay retries.
+                await db.set_state(f"{key}:retry", time() + 3600)
+        finally:
+            await db.release_job_run(job, "once")
+        raise
     logger.info("[INCOME-PROJECT] clarification sent, message=%s", prompt)
     # The finance officer already got a direct prompt. Suppress only this gap in the general digest.
     await db.claim_job_run(alert_key(DigestItem(row["id"], "", "", "Loyiha", "gap")), "once")
@@ -188,11 +196,17 @@ async def _pending(message: Any, db: Any) -> tuple[str, dict] | None:
         return None
     if message.chat.id != getattr(settings, "HISOBCHI_FINANCE_GROUP_ID", None):
         return None
+    bot_id = getattr(getattr(message, "bot", None), "id", None)
+    if not bot_id or getattr(getattr(reply, "from_user", None), "id", None) != bot_id:
+        return None
+    ref = re.search(r"\n#Kirim_([a-f0-9]{16})\Z", getattr(reply, "text", None) or "")
+    if not ref or getattr(reply, "forward_origin", None):
+        return None
     group, officer = await asyncio.to_thread(destination)
     actor = getattr(getattr(message, "from_user", None), "id", None)
     if group >= 0 or officer <= 0 or message.chat.id != group or actor != officer or getattr(message, "forward_origin", None):
         return None
-    key = _reply_key(group, reply.message_id)
+    key = _reply_key(group, ref.group(1))
     state = await db.get_state(key)
     if isinstance(state, dict) and state.get("officer") == officer and _valid_id(state.get("id")):
         return key, state
@@ -225,7 +239,7 @@ async def _resolve(text: str, state: dict) -> tuple[bool, str]:
         return True, "Kirim oʻzgargan yoki bogʻlangan. Hech narsa oʻzgartirmadim."
     await link_only(tx, pid)
     check = await read_income(tx)
-    if _signature(check) != state["signature"] or check["fields"].get(pr.TX_PROJECT) != [pid]:
+    if _signature(check) != state["signature"] or check["fields"].get("Loyiha") != [pid]:
         return False, "Bogʻlanish tasdiqlanmadi. Airtable’ni tekshirib, dastlabki savolga javob bering."
     name = project["fields"].get(pm.NAME) or project["fields"].get(CODE)
     return True, f"✅ Kirim «{name}» loyihasiga bogʻlandi."
