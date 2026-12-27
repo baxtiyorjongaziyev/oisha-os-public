@@ -6,11 +6,13 @@ token, identifikator, xabar matni va ism chiqarilmaydi.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sqlite3
 import subprocess  # nosec B404
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -184,12 +186,22 @@ def _get(path: str, token: str) -> tuple[int, dict]:
 
 
 def _fetch(url: str, token: str) -> tuple[int, dict]:
+    # HTTPX logs the entire request URL, including debug_token's input_token.
+    http_log = logging.getLogger("httpx")
+    caller = threading.get_ident()
+
+    def other_thread(_record: logging.LogRecord) -> bool:
+        return threading.get_ident() != caller
+
+    http_log.addFilter(other_thread)
     try:
         res = httpx.get(url, timeout=20, headers={"Authorization": f"Bearer {token}"})
         body = res.json() if res.content else {}
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
         print(f"request failed: {type(exc).__name__}")
         return 0, {}
+    finally:
+        http_log.removeFilter(other_thread)
     return res.status_code, body if isinstance(body, dict) else {}
 
 
