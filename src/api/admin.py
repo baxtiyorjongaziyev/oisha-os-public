@@ -101,7 +101,7 @@ def _coerce_text(value: Any) -> Optional[str]:
     if value in (None, ""):
         return None
     if isinstance(value, list):
-        return ", ".join(str(v) for v in value if v) or None
+        return ", ".join(str(v) for v in value if v not in (None, "", [], {})) or None
     return str(value)
 
 
