@@ -40,7 +40,11 @@ _SAFE_TAG_RE = re.compile(
 
 
 def _strip_heading_hashes(match: re.Match) -> str:
-    return match.group(1).rstrip("# \t")
+    heading = match.group(1).rstrip(" \t")
+    prefix = heading.rstrip("#")
+    if not prefix or prefix.endswith((" ", "\t")):
+        return prefix.rstrip(" \t")
+    return heading
 
 
 def _tidy(text: str) -> str:
