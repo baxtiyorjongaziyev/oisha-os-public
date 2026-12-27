@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from src.api.crm import menu as crm_menu
+from src.api.crm.delivery import asset_cache, packed_json, versioned
 from src.api.crm.lead_create import NewLead, create_lead, normalize_lead_phone
 from src.api.crm.navigation import same_origin
 from src.api.crm.routes import (
@@ -117,7 +118,7 @@ def _page(principal, view):
         page = page.replace("<title>Oisha CRM</title>", "<title>Oisha CRM — Tekshiruvlar</title>")
     if view == "tasks":
         page = parallel_my_tasks.dress(page)
-    return HTMLResponse(page, headers={**HEADERS, "Content-Security-Policy":
+    return HTMLResponse(versioned(page), headers={**HEADERS, "Content-Security-Policy":
                         "default-src 'self'; script-src 'self'; style-src 'self'; "
                         "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
 
@@ -138,7 +139,7 @@ async def tasks_page(principal: Principal = read_access):
 
 
 @router.get("/assets/{asset}", dependencies=[read_access])
-async def asset(asset: str):
+async def asset(asset: str, v: str | None = None):
     if asset not in {"parallel_crm.css", "parallel_callbacks.css", "parallel_callbacks.js",
                      "parallel_board.css", "parallel_board.js", "parallel_card.js", "parallel_calls.js", "parallel_drag.js",
                      "parallel_motion.css", "parallel_motion.js", "parallel_phone.css", "parallel_touch.js", "parallel_list.js",
@@ -149,7 +150,7 @@ async def asset(asset: str):
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),
                     media_type="text/css" if asset.endswith(".css") else "text/javascript",
-                    headers=HEADERS)
+                    headers={**HEADERS, **asset_cache(asset, v)})
 
 
 async def _manager_review(store, active, *, leads_fresh):
@@ -187,7 +188,7 @@ def _search_text(request: Request, body: Search | None = None):
 
 @router.get("/snapshot")
 @router.post("/snapshot")
-async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge=0),
+async def snapshot(request: Request, principal: Principal = read_access, offset: int = Query(0, ge=0),
                    q: str = Depends(_search_text), sales_gaps: bool = False,
                    sales_access: bool = False, followup: task_review.Filter = "all",
                    journal_offset: int = Query(0, ge=0, le=2**63-1), tracked: UUID | None = None,
@@ -223,7 +224,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     review = await _manager_review(store, active, leads_fresh=fresh) if manager else {}
     if sales_access:
         review["followup"] = deadlines
-    return JSONResponse({
+    return packed_json(request, {
         **review,
         "mode": "parallel", "enabled": runtime.enabled(), "writeback": runtime.writable(),
         "can_write": has_permission(principal, Permission.LEAD_WRITE),
@@ -249,7 +250,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         **await history.board(store, principal, write_scope.journal(principal, scope), leads,
                               offset=journal_offset, focus_id=focus_id, tracked=tracked),
         "seller_view": scope is not None,
-    }, headers=HEADERS)
+    }, HEADERS)
 
 
 def _sales_owner(principal):

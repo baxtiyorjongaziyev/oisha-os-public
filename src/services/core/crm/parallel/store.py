@@ -267,15 +267,18 @@ class Store:
                 raise ValueError("invalid_pipeline_scope")
             where += " AND json_extract(payload,'$.status_id') NOT IN (142,143)"
         # ``where`` is built only from fixed SQL fragments; every value is a bound parameter.
-        total = await self.sql(
-            "SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE " + where,  # nosec B608
-            params,
-        )
         rows = await self.sql(
             "SELECT payload FROM parallel_crm_entities WHERE " + where  # nosec B608
             + " ORDER BY id DESC LIMIT ? OFFSET ?", params + [limit, offset],
         )
-        return [json.loads(row["payload"]) for row in rows], total[0]["n"]
+        found = [json.loads(row["payload"]) for row in rows]
+        if offset == 0 and len(found) < limit:
+            return found, len(found)
+        total = await self.sql(
+            "SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE " + where,  # nosec B608
+            params,
+        )
+        return found, total[0]["n"]
 
     def _operation_scope(self, field_enum, actor, actor_scope):
         # Transferring a lead does not transfer the previous seller's journal.
