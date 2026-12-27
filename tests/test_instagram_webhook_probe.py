@@ -144,15 +144,33 @@ def test_crm_key_is_only_read_never_renewed(monkeypatch, tmp_path):
 
 def test_a_failed_request_does_not_stop_the_check(capsys, monkeypatch):
     """Bitta manzil ishlamasa ham keyingi sanoqlar chiqishi kerak, manzil esa jurnalga tushmaydi."""
+    original_filters = list(logging.getLogger("httpx").filters)
     for error in (httpx.InvalidURL("maxfiy"), httpx.ConnectError("maxfiy"), ValueError("maxfiy")):
         def broken(*_args, _error=error, **_kwargs):
             raise _error
 
         monkeypatch.setattr(probe.httpx, "get", broken)
         assert probe._fetch("https://maxfiy.example", "kalit") == (0, {})
+        assert logging.getLogger("httpx").filters == original_filters
     out = capsys.readouterr().out
     assert out.count("request failed") == 3
     assert "maxfiy" not in out and "kalit" not in out
+
+
+def test_httpx_does_not_log_probe_urls(caplog, monkeypatch):
+    def reply(_request):
+        return httpx.Response(400, json={"error": {"code": 100}})
+
+    url = "https://example.invalid/debug_token?input_token=local-probe-marker"
+    with httpx.Client(transport=httpx.MockTransport(reply), trust_env=False) as client:
+        monkeypatch.setattr(probe.httpx, "get", client.get)
+        with caplog.at_level(logging.INFO, logger="httpx"):
+            assert probe._fetch(url, "dummy") == (400, {"error": {"code": 100}})
+            client.get("https://example.invalid/ordinary")
+
+    assert "debug_token" not in caplog.text
+    assert "local-probe-marker" not in caplog.text
+    assert "example.invalid/ordinary" in caplog.text
 
 
 def test_an_empty_answer_keeps_its_status(monkeypatch):
