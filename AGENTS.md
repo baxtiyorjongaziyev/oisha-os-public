@@ -90,16 +90,10 @@
 | **Code Quality** | dead code, naming, type hints | — |
 
 ## Locks
-- Codex: prospect discovery modules, admin command hook, channel scout scheduler hook, focused tests (2026-10-13).
- 
 
+> Faqat **faol** qulflar. Boʻshatilgan qulf oʻchiriladi (tarix → handoff-log).
 
-
-
-
-> Faqat **faol** qulflar. Bo'shatilgan qulf o'chiriladi (tarix → handoff-log).
-
-- Codex Coordinator: client journey, SalesCoach writer, Telegram task creator, dependency contracts.
+(Hozircha faol qulf yoʻq.)
 
 ## Pre-flight Checklist (har bir PR dan oldin)
 

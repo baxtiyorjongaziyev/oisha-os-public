@@ -4,8 +4,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import os
-import re
-from typing import Any, Dict, Iterable, Optional
+from typing import Any, Dict, Optional
 
 import requests
 import structlog
@@ -18,7 +17,7 @@ from src.services.core.crm.amocrm_pipeline_config import (
     TARGET_LEAD_TAG,
 )
 from src.services.core.instagram.graph_client import InstagramGraphClient
-from src.services.core.instagram.leadgen_formatter import (
+from src.services.core.instagram.leadgen_formatter import (  # noqa: F401
     clean_form_key,
     humanize_question,
     humanize_answer,
@@ -30,7 +29,7 @@ from src.services.core.instagram import leadgen_capi
 from src.services.core.instagram.leadgen_dedup import is_leadgen_processed, mark_leadgen_processed
 from src.services.core.instagram.leadgen_sheets import append_lead_to_sheet
 from src.services.core.instagram.leadgen_checkpoints import DeliveryReview, intake_status
-from src.services.core.instagram.leadgen_delivery import (
+from src.services.core.instagram.leadgen_delivery import (  # noqa: F401
     _ROUTING_LOCK,
     save_crm_checkpoint,
     record_delivery_status,
@@ -39,15 +38,28 @@ from src.services.core.instagram.leadgen_delivery import (
     get_next_lead_destination,
     try_claim_leadgen,
 )
+from src.services.core.instagram.leadgen_routing_helpers import (  # noqa: F401
+    DESTINATION_LABELS,
+    PIPELINE_LABELS,
+    _open_without_phone,
+    _secret_text,
+    _unresolved_phone_text,
+    build_lead_tags,
+    build_leadgen_note,
+    build_telegram_alert,
+    build_telegram_message,
+    destination_for_pipeline,
+    resolve_creative_url,
+)
 from src.services.core.marketing.ad_name_resolver import resolve_ad_name
 from src.services.core.marketing.attribution_store import save_attribution
 from src.services.core.marketing.lead_cost_estimator import estimate_cost_per_lead
-from src.services.core.marketing.meta_capi_triggers import lead_card_markup
-from src.time_utils import get_local_now
+from src.services.core.marketing.meta_capi_triggers import lead_card_markup  # noqa: F401
+from src.time_utils import get_local_now  # noqa: F401
 
 logger = structlog.get_logger("MetaLeadgenRouter")
 
-from src.services.core.instagram.leadgen_parser import (  # noqa: F401
+from src.services.core.instagram.leadgen_parser import (  # noqa: F401, E402
     NAME_KEYS,
     PHONE_KEYS,
     EMAIL_KEYS,
@@ -65,49 +77,6 @@ from src.services.core.instagram.leadgen_parser import (  # noqa: F401
     _excluded_leadgen_keys,
     resolve_lead_created_at,
 )
-
-
-
-def build_leadgen_note(
-    leadgen_id: str, payload: Dict[str, Any], fields: Dict[str, str], ad_name: Optional[str] = None,
-) -> str:
-    """Format leadgen note using leadgen_formatter with excluded contact keys."""
-    return _fmt_build_note(leadgen_id, payload, fields, _excluded_leadgen_keys(fields), ad_name=ad_name)
-
-
-def build_telegram_message(
-    leadgen_id: str, lead_id: Optional[int], name: str, phone: str, email: str,
-    fields: Dict[str, str], cost_per_lead: Optional[float] = None, ad_name: Optional[str] = None,
-    pipeline_name: Optional[str] = None, destination_label: Optional[str] = None, repeat: bool = False,
-) -> str:
-    """Format clean Telegram alert using leadgen_formatter."""
-    return _fmt_build_tg(
-        leadgen_id, lead_id, name, phone, email, fields,
-        _excluded_leadgen_keys(fields), cost_per_lead=cost_per_lead, ad_name=ad_name,
-        pipeline_name=pipeline_name, destination_label=destination_label, repeat=repeat,
-    )
-
-
-DESTINATION_LABELS = {"inhouse": "🏠 Inhouse (Jon Branding)", "utc": "🌐 UTC Outsource"}
-PIPELINE_LABELS = {"inhouse": "Sotuv Bo'limi", "utc": "UTC"}
-
-
-def destination_for_pipeline(pipeline_id: Any) -> Optional[str]:
-    """Map an existing AmoCRM pipeline back to its split bucket (None = neither)."""
-    try:
-        pid = int(pipeline_id)
-    except (TypeError, ValueError):
-        return None
-    if pid == int(TARGET_LEADS_INHOUSE_PIPELINE_ID):
-        return "inhouse"
-    if pid == int(UTC_PIPELINE_ID):
-        return "utc"
-    return None
-
-
-def _secret_text(value: Any) -> str:
-    getter = getattr(value, "get_secret_value", None)
-    return str(getter() if callable(getter) else value or "").strip()
 
 
 def _notify_telegram(text: str, reply_markup: Optional[Dict[str, Any]] = None) -> bool:
@@ -162,40 +131,6 @@ def _amocrm_instance() -> Any:
 
     from src.services.core.crm.amocrm.sync import AmoCRMSync
     return AmoCRMSync()
-
-
-def _unresolved_phone_text(field_data) -> str:
-    """Telefon savoliga mijoz yozgan, ammo raqam sifatida oʻqilmagan javoblar (sotuvchi uchun)."""
-    from .leadgen_phone import _shown
-
-    seen = []
-    for item in field_data or []:
-        if not isinstance(item, dict) or not _is_phone_field(str(item.get("name") or "")):
-            continue
-        values = item.get("values") if isinstance(item.get("values"), list) else [item.get("value")]
-        for value in values:
-            if value is not None and str(value).strip():
-                seen.append(_shown(value))
-    if not seen:
-        return "telefon raqami yoʻq"
-    return "; ".join(f"xato yozilgan: {v}" for v in dict.fromkeys(seen))
-
-
-async def _open_without_phone(amocrm, deal_name, note, custom_fields):
-    """Raqami aniqlanmagan lid ham bitim boʻladi: kontaktsiz, Sotuv → Yangi."""
-    try:
-        lead_id = await amocrm.create_standalone_lead(
-            name=deal_name,
-            pipeline_id=TARGET_LEADS_INHOUSE_PIPELINE_ID,
-            status_id=TARGET_LEADS_INHOUSE_NEW_STATUS_ID,
-            custom_fields=custom_fields,
-            tags=["hunter:meta_lead_ads"],
-            note="[Hunter] Manba: meta_lead_ads. Telefon raqami aniqlanmadi, mijoz javobini tekshiring.\n" + note,
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[META LEADGEN] Raqamsiz bitim ochilmadi", error=type(exc).__name__)
-        return None
-    return lead_id if type(lead_id) is int and lead_id > 0 else None
 
 
 async def _prior_delivery(mid):
@@ -267,7 +202,6 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
         merged_payload["campaign_name"] = merged_payload.get("campaign_name") or cname
 
     note = build_leadgen_note(leadgen_id, merged_payload, fields, ad_name=ad_name)
-
     custom_fields = extract_lead_custom_fields(fields, leadgen_id=leadgen_id)
     amocrm = _amocrm_instance()
     deal_name = f"{name} | 🎬 {ad_name}" if ad_name else name
@@ -278,8 +212,8 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
         return prior
 
     # Owner qarori (2026-10-20): Meta Lead Ads lidlari faqat Sotuv → Yangi LEads.
-    # inhouse/UTC 50/50 taqsimoti o'chirildi. Yozuv Hunter yagona yozuvchisi orqali:
-    # dedup (telefon + leadgen_id), aktiv bitim bo'lsa faqat izoh.
+    # inhouse/UTC 50/50 taqsimoti oʻchirildi. Yozuv Hunter yagona yozuvchisi orqali:
+    # dedup (telefon + leadgen_id), aktiv bitim boʻlsa faqat izoh.
     destination, advance_rotation = "inhouse", False
     target_pipeline_id = TARGET_LEADS_INHOUSE_PIPELINE_ID
     target_status_id = TARGET_LEADS_INHOUSE_NEW_STATUS_ID
@@ -341,24 +275,16 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
             target_status_id,
             pipeline_id=target_pipeline_id,
         )
-    tags = [TARGET_LEAD_TAG, "Facebook Lead Ads", "Oisha", f"taqsimot:{dest_tag}", "manba:reklama"]
-    if existing_lead:
-        tags.append("qayta_murojaat")
-    if fields.get(EXTRA_PHONE_KEY):
-        tags.append("telefon_tekshirilsin")
-    if ad_name:
-        tags.append(f"reklama:{ad_name.lower()}")
+    tags = build_lead_tags(
+        dest_tag,
+        existing_lead=bool(existing_lead),
+        has_extra_phone=bool(fields.get(EXTRA_PHONE_KEY)),
+        ad_name=ad_name,
+    )
     for t in tags:
         await amocrm.add_lead_tag(int(lead_id), t)
 
-    from src.services.core.marketing.meta_ads_client import MetaAdsClient, get_creative_url
-    creative_url = None
-    if ad_id:
-        meta_ads = MetaAdsClient()
-        creative_url = await asyncio.to_thread(meta_ads.get_ad_creative_url, str(ad_id))
-    if not creative_url and ad_name:
-        creative_url = get_creative_url(ad_name)
-
+    creative_url = await resolve_creative_url(ad_id, ad_name)
     if email:
         await asyncio.to_thread(amocrm.add_lead_note, int(lead_id), f"Email: {email}")
     if creative_url:
@@ -366,25 +292,12 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
 
     campaign_id = str(merged_payload.get("campaign_id") or "")
     cost_per_lead = await asyncio.to_thread(estimate_cost_per_lead, campaign_id)
-    telegram_text = build_telegram_message(
+    telegram_text, reply_markup = build_telegram_alert(
         leadgen_id, lead_id, name, phone, email, fields,
-        cost_per_lead=cost_per_lead, ad_name=ad_name,
-        pipeline_name=PIPELINE_LABELS[destination], destination_label=dest_label,
-        repeat=bool(existing_lead),
+        cost_per_lead=cost_per_lead, ad_name=ad_name, destination=destination,
+        dest_label=dest_label, existing_lead=bool(existing_lead), replayed=bool(replayed),
+        creative_url=creative_url, settings_obj=settings, build_message_fn=build_telegram_message,
     )
-    buttons = []
-    if creative_url:
-        buttons.append({"text": "🎬 Kreativ", "url": creative_url})
-    if lead_id:
-        buttons.append({"text": "🧾 AmoCRM bitimi", "url": f"https://jonbranding.amocrm.ru/leads/detail/{lead_id}"})
-    reply_markup = lead_card_markup(buttons, leadgen_id)
-    if lead_id and not existing_lead and not replayed and destination == "inhouse":
-        from src.services.core.leads.owner_claim import SALES_GROUP_ID, facebook_button
-        from src.services.core.leads.seller_availability import mentions
-
-        if getattr(settings, "TARGET_LEADS_GROUP_ID", None) == SALES_GROUP_ID:
-            telegram_text += f"\n\n🙋 <b>Kim oladi?</b> {mentions(get_local_now())}"
-            reply_markup["inline_keyboard"].append([facebook_button(lead_id)])
     telegram_ok = await asyncio.to_thread(_notify_telegram, telegram_text, reply_markup=reply_markup)
     if telegram_ok:
         await asyncio.to_thread(mark_channel_delivered, leadgen_id, "telegram")
