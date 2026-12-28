@@ -29,17 +29,23 @@ _HANDLE_RE = re.compile(r"(?:(?<![\w.])@|\bt\.me/)([A-Za-z][A-Za-z0-9_]{4,31})(?
 _RESERVED = {"joinchat", "addstickers", "share", "proxy", "socks", "boost", "addlist"}
 
 _LINK_QUERIES = (
-    "SELECT user_id, username, first_name, last_name FROM users WHERE phone LIKE ? LIMIT 5",
-    "SELECT tg_user_id AS user_id, username FROM tg_amo_chat_links WHERE phone LIKE ? LIMIT 5",
+    "SELECT phone, user_id, username, first_name, last_name FROM users WHERE phone LIKE ? LIMIT 20",
+    "SELECT phone, tg_user_id AS user_id, username FROM tg_amo_chat_links WHERE phone LIKE ? LIMIT 20",
 )
 
 
 def phone_tail(phone: str) -> str:
-    return re.sub(r"\D", "", phone or "")[-9:]
+    return _full_digits(phone)[-9:]
+
+
+def _full_digits(phone: str) -> str:
+    """All digits with the country code; a bare 9-digit number is Uzbek."""
+    digits = re.sub(r"\D", "", phone or "")
+    return "998" + digits if len(digits) == 9 else digits
 
 
 def _phones_in(text: str) -> set[str]:
-    return {phone_tail(m) for m in _PHONE_RE.findall(text or "")}
+    return {_full_digits(m) for m in _PHONE_RE.findall(text or "")}
 
 
 def _handles_in(text: str) -> set[str]:
@@ -49,10 +55,10 @@ def _handles_in(text: str) -> set[str]:
 
 def count_pairs(texts: Iterable[str], phone: str) -> Counter[str]:
     """Count handles in texts that hold exactly this one number and one handle."""
-    tail, pairs = phone_tail(phone), Counter()
+    wanted, pairs = {_full_digits(phone)}, Counter()
     for text in texts:
         handles = _handles_in(text)
-        if len(handles) == 1 and _phones_in(text) == {tail}:
+        if len(handles) == 1 and _phones_in(text) == wanted:
             pairs.update(handles)
     return pairs
 
@@ -68,6 +74,9 @@ async def find_linked_user(db_pool: Any, phone: str) -> dict[str, Any] | None:
             continue
         for raw in rows or []:
             row = dict(raw)
+            # The query matches the last nine digits; another country can share them.
+            if _full_digits(str(row.get("phone") or "")) != _full_digits(phone):
+                continue
             user = {
                 "user_id": int(row.get("user_id") or 0),
                 "username": (row.get("username") or "").lstrip("@") or None,
@@ -139,18 +148,8 @@ async def _is_shared(db_pool: Any, handle: str) -> bool:
     return len(phones) >= SHARED_HANDLE_PHONES
 
 
-async def find_candidates(
-    db_pool: Any, phone: str, *, get_client: Callable[[], Any] | None = None
-) -> list[str]:
-    """Return up to ``MAX_CANDIDATES`` probable usernames, most frequent first."""
-    pairs: Counter[str] = Counter()
-    try:
-        pairs += await _from_stored_messages(db_pool, phone)
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("[PHONE-LOOKUP] stored messages skipped: %s", type(exc).__name__)
-    client = get_client() if get_client else None
-    if not pairs and client is not None:
-        pairs += await _from_telegram(client, phone)
+async def _personal_handles(db_pool: Any, pairs: Counter[str]) -> list[str]:
+    """Drop staff and signature handles, keep the most frequent of the rest."""
     result: list[str] = []
     for handle, _count in pairs.most_common(MAX_CANDIDATES * 3):
         try:
@@ -162,3 +161,23 @@ async def find_candidates(
         if len(result) == MAX_CANDIDATES:
             break
     return result
+
+
+async def find_candidates(
+    db_pool: Any, phone: str, *, get_client: Callable[[], Any] | None = None
+) -> list[str]:
+    """Return up to ``MAX_CANDIDATES`` probable usernames, most frequent first.
+
+    Only Uzbek numbers: the message pattern does not recognise other formats.
+    """
+    if not re.fullmatch(r"998\d{9}", _full_digits(phone)):
+        return []
+    try:
+        stored = await _personal_handles(db_pool, await _from_stored_messages(db_pool, phone))
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("[PHONE-LOOKUP] stored messages skipped: %s", type(exc).__name__)
+        stored = []
+    client = get_client() if get_client else None
+    if stored or client is None:
+        return stored
+    return await _personal_handles(db_pool, await _from_telegram(client, phone))

@@ -77,6 +77,15 @@ def test_link_table_is_used_when_users_has_no_username():
     assert _run(sources.find_linked_user(pool, PHONE))["username"] == "mijoz_ali"
 
 
+def test_same_tail_in_another_country_is_not_the_client():
+    pool = _Pool()
+    pool.conn.execute("INSERT INTO users VALUES (7, 'mijoz_ali', 'Ali', '', ?)", (PHONE,))
+    pool.log(f"{PHONE} @mijoz_ali")
+    foreign = "+7" + "4900001234"
+    assert _run(sources.find_linked_user(pool, foreign)) is None
+    assert _run(sources.find_candidates(pool, foreign)) == []
+
+
 def test_message_pair_is_only_a_candidate():
     pool = _Pool()
     pool.log("Ali, +998 90 000-12-34, @Mijoz_Ali", "900001234 t.me/mijoz_ali")
@@ -129,6 +138,13 @@ def test_public_posts_are_searched_free_of_charge():
     client = _Client(public=["Doʻkon: +998 90 000 12 34 @dokon_uz"])
     assert _run(sources.find_candidates(_Pool(), PHONE, get_client=lambda: client)) == ["dokon_uz"]
     assert client.requests[0].allow_paid_stars is None
+
+
+def test_staff_handle_in_storage_does_not_stop_telegram_search():
+    pool = _Pool()
+    pool.log("+998900001234 @xodim_acc")
+    client = _Client(chat=["+998900001234 @mijoz_ali"])
+    assert _run(sources.find_candidates(pool, PHONE, get_client=lambda: client)) == ["mijoz_ali"]
 
 
 def test_closed_public_search_keeps_chat_results():
@@ -240,3 +256,14 @@ def test_private_answer_covers_every_outcome():
     assert "Taxminiy" in _ask_private(empty, _nobody)[0]
     empty.conn.execute("INSERT INTO users VALUES (7, 'mijoz_ali', 'Ali', '', ?)", (PHONE,))
     assert "@mijoz_ali" in _ask_private(empty, _nobody)[0]
+
+
+def test_private_answer_keeps_confirmed_profile_beside_candidates():
+    pool = _Pool()
+    pool.log("+998900001234 @mijoz_ali")
+
+    async def no_username(phone):
+        return {"user_id": 7, "username": None, "first_name": "Ali", "last_name": ""}
+
+    replies = _ask_private(pool, no_username)
+    assert "Taxminiy" in replies[0] and "Raqam topildi" in replies[1]

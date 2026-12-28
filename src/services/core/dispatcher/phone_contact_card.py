@@ -55,7 +55,8 @@ async def _send_result(message: Any, phone: str, data: Optional[dict]) -> None:
             f"Taxminiy, yozishmada shu raqam yonida turgan:\n{handles}\n"
             "Yozishdan oldin profilini tekshiring."
         )
-        return
+        if not data.get("user_id"):
+            return
     if data.get("status") == "error":
         await message.answer(
             f"⏳ {format_uz_phone(phone)}: Telegram hozir qidirishga ruxsat bermadi. "
