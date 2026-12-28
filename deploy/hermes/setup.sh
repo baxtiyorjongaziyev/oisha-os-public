@@ -80,8 +80,12 @@ enforce_hermes_telegram_guards(pathlib.Path('${HERMES_HOME}/.env'), owner_user='
 "
 
 # 5. Systemd unit oʻrnatish
-install -m 0644 "${REPO_ROOT}/deploy/systemd/hermes-gateway.service" /etc/systemd/system/hermes-gateway.service
+install -d -m 0755 /etc/amina
+install -m 0644 "${SCRIPT_DIR}/guard.nft" /etc/amina/guard.nft
+nft -c -f /etc/amina/guard.nft
+install -m 0644 "${REPO_ROOT}/deploy/systemd/amina-guard.service" "${REPO_ROOT}/deploy/systemd/hermes-gateway.service" /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable hermes-gateway.service
+systemctl enable amina-guard.service hermes-gateway.service
+systemctl restart amina-guard.service
 echo "[OK] hermes-gateway.service oʻrnatildi va yoqildi."
 echo "Ishga tushirish: sudo systemctl restart hermes-gateway.service"

@@ -82,6 +82,16 @@ def test_mrjon_cannot_reach_owner_ports() -> None:
     assert "8765" not in code and "8080" not in code
 
 
+def test_amina_cannot_reach_owner_telegram_ports() -> None:
+    rules = (DEPLOY_DIR / "hermes" / "guard.nft").read_text(encoding="utf-8")
+    assert 'meta skuid "hermes" fib daddr type local tcp dport { 8765, 8766 } reject' in rules
+    unit = (DEPLOY_DIR / "systemd" / "hermes-gateway.service").read_text(encoding="utf-8")
+    assert "Requires=amina-guard.service" in unit
+    assert "ExecStartPre=+/usr/sbin/nft list table inet amina_guard" in unit
+    setup = (DEPLOY_DIR / "hermes" / "setup.sh").read_text(encoding="utf-8")
+    assert "systemctl restart amina-guard.service" in setup
+
+
 def test_mrjon_migration_leaves_shared_keys_behind() -> None:
     script = (DEPLOY_DIR / "openclaw" / "isolate.sh").read_text(encoding="utf-8")
     assert "--exclude='./.env*'" in script

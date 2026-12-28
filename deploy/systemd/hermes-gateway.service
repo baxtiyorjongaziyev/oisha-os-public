@@ -1,7 +1,8 @@
 [Unit]
 Description=Hermes Agent Telegram Gateway (Amina AI)
-After=network-online.target
+After=network-online.target amina-guard.service
 Wants=network-online.target
+Requires=amina-guard.service
 StartLimitIntervalSec=0
 
 [Service]
@@ -16,6 +17,8 @@ Environment=PATH=/home/hermes/hermes-agent/venv/bin:/usr/local/bin:/usr/bin:/bin
 Environment=VIRTUAL_ENV=/home/hermes/hermes-agent/venv
 Environment=HERMES_HOME=/home/hermes/.hermes
 EnvironmentFile=-/home/hermes/.hermes/.env
+# Port qoidasi oʻrnatilmagan boʻlsa, bot ishga tushmaydi.
+ExecStartPre=+/usr/sbin/nft list table inet amina_guard
 ExecStart=/home/hermes/hermes-agent/venv/bin/python -m hermes_cli.main gateway run
 Restart=always
 RestartSec=10

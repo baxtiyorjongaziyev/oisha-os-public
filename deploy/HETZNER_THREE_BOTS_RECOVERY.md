@@ -66,6 +66,7 @@ bash /home/deploy/oisha-os/deploy/openclaw/mrjon-kalit-yangilash.sh
 
 Repodagi fayllar:
 - `deploy/systemd/hermes-gateway.service` — systemd xizmati (`User=hermes`)
+- `deploy/systemd/amina-guard.service` va `deploy/hermes/guard.nft` — `hermes` egasining Telegram portlariga (8765, 8766) ulana olmaydi
 - `deploy/hermes/config.yaml` — Hermes prod konfiguratsiyasi (`claude-sonnet-5` + Gemini/Groq zaxira)
 - `deploy/hermes/.env.example` — `/home/hermes/.hermes/.env` shabloni va mention guardlar
 - `deploy/hermes/SOUL.md` — Amina shaxsiyati
