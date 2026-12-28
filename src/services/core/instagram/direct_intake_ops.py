@@ -15,6 +15,7 @@ from .leadgen_quota import _pages
 
 log = logging.getLogger(__name__)
 _UNSORTED = "/api/v4/leads/unsorted"
+_BATCH = 100
 
 
 async def decline_private_chats(crm, *, is_private_chat_fn):
@@ -62,6 +63,44 @@ def _identities(item):
 def _unique(chats):
     counts = Counter(key for item in chats for key in _identities(item))
     return [item for item in chats if all(counts[k] == 1 for k in _identities(item))]
+
+
+async def saved_numbers(intake, chats, *, retry_after, safe_fn):
+    """Unsorted chats whose own card already holds a phone, for example one typed in by a seller."""
+    from ..crm.team_roster import find_staff
+
+    now = time.monotonic()
+    due = {item.contact: item for item in chats if retry_after.get(("saved", item.uid), 0) <= now}
+    ids = sorted(due)
+    found = {}
+    for start in range(0, len(ids), _BATCH):
+        batch = ids[start:start + _BATCH]
+        data = await intake.crm.get("/api/v4/contacts", {"filter[id][]": batch, "with": "leads", "limit": 250})
+        if len(retry_after) >= 3000:
+            retry_after.clear()
+        retry_after.update({("saved", due[cid].uid): now + 600 for cid in batch})
+        for contact in (data.get("_embedded") or {}).get("contacts") or []:
+            item = due.get(contact.get("id"))
+            # A contact with another deal is a returning client. A person decides about that chat.
+            if not item or contact.get("is_deleted") or source.one_id(contact, "leads") != item.lead:
+                continue
+            phones = [canonical(v["value"]) for v in _values(contact)]
+            if phones and all(n and safe_fn(item, n) and not find_staff(n) for n in phones):
+                found[item.contact] = phones
+    return found
+
+
+async def save_extras(intake, item, extra, *, safe_fn, verify=None):
+    """Append the other numbers of the same message. False means that the message must be retried."""
+    from ..crm.team_roster import find_staff
+
+    complete = True
+    for number in dict.fromkeys(extra):
+        if not safe_fn(item, number) or find_staff(number) or await intake._foreign(item, number):
+            log.warning("IG Direct extra phone skipped lead=%s", item.lead)
+        elif not await intake._save(item, number, verify=verify):
+            complete = False
+    return complete
 
 
 async def accepted_chat_flow(intake, event, *, is_private_chat_fn, safe_fn):
@@ -116,6 +155,8 @@ async def accepted_chat_flow(intake, event, *, is_private_chat_fn, safe_fn):
 
         if not await intake._save(item, event.number, verify=current):
             return False
+        if not await save_extras(intake, item, event.extra, safe_fn=safe_fn, verify=current):
+            return False
         # No new deal, acceptance, merge, or permanent identity binding is needed.
         log.info("IG Direct existing contact phone confirmed")
         return True
@@ -152,10 +193,10 @@ async def profile_phone_probe(intake, item, *, retry_after, is_private_contact_f
     return number
 
 
-async def promote_chat(intake, target, item, number, claim, *, safe_fn):
+async def promote_chat(intake, target, item, number, claim, *, safe_fn, saved=()):
     if not await intake._current(target):
         return False
-    if not await intake._save(item, number, target):
+    if not await intake._save(item, number, target, saved=saved):
         return False
     if not await intake._current(target) or not safe_fn(item, number):
         return False
@@ -198,6 +239,8 @@ async def followup_chat_event(intake, event, lid, *, safe_fn):
         return False
     async with claim:
         if await intake.writer._known_lead(keys) != lid or not await intake._save(item, event.number):
+            return False
+        if not await save_extras(intake, item, event.extra, safe_fn=safe_fn):
             return False
         await claim.arm()
         await claim.bind(lid)

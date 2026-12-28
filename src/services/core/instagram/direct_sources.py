@@ -42,10 +42,11 @@ def _normalize(raw):
     return ""
 
 
-def numbers(text):
+def listed(text):
+    """Distinct numbers in the order the customer wrote them."""
     if not isinstance(text, str) or stopped(text):
-        return set()
-    choices = set()
+        return ()
+    choices = {}
     for line in text.splitlines():
         if _IGNORE.search(line):
             continue
@@ -53,8 +54,12 @@ def numbers(text):
         for match in _DIGITS.finditer(clean):
             number = _normalize(match.group())
             if number:
-                choices.add(number)
-    return choices
+                choices[number] = True
+    return tuple(choices)
+
+
+def numbers(text):
+    return set(listed(text))
 
 
 def phone(text):

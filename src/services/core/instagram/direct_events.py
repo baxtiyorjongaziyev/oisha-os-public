@@ -8,10 +8,11 @@ import time
 from dataclasses import dataclass
 
 from ..chat_manager import store
-from .direct_sources import instagram, numbers, stopped
+from .direct_sources import instagram, listed, stopped
 
 log = logging.getLogger(__name__)
 _RETENTION = 7 * 86400
+MAX_NUMBERS = 3  # a longer list is a price list or an advert, not the customer's own contacts
 _FORM = re.compile(r"(message|outgoing_message)\[add\]\[([0-9]+)\]\[([a-z_]+)\](?:\[([a-z_]+)\])?")
 _TABLE = """CREATE TABLE IF NOT EXISTS ig_direct_callbacks (
     identity TEXT PRIMARY KEY, number TEXT NOT NULL, received INTEGER NOT NULL)"""
@@ -26,15 +27,21 @@ class Event:
     key: str
     number: str
     received: int
+    extra: tuple[str, ...] = ()  # other numbers from the same message
+
+
+def stored(text):
+    """How the numbers of one message are kept: in order, or empty when there are too many to trust."""
+    choices = listed(text)
+    return " ".join(choices) if len(choices) <= MAX_NUMBERS else ""
 
 
 def _record(key, text, when):
     if not isinstance(text, str) or not (time.time() - _RETENTION < when < time.time() + 60):
         return
-    choices = numbers(text)
-    if not choices and not stopped(text):
+    if not listed(text) and not stopped(text):
         return
-    number = choices.pop() if len(choices) == 1 else ""
+    number = stored(text)
     with store._conn() as db:
         db.execute(_TABLE)
         db.execute("""INSERT INTO ig_direct_callbacks VALUES (?,?,?)
@@ -84,13 +91,18 @@ def pending():
     with store._conn() as db:
         db.execute(_TABLE)
         db.execute("DELETE FROM ig_direct_callbacks WHERE received<?", (int(time.time()) - _RETENTION,))
-        return [Event(*row) for row in db.execute("SELECT identity,number,received FROM ig_direct_callbacks")]
+        rows = db.execute("SELECT identity,number,received FROM ig_direct_callbacks").fetchall()
+    found = []
+    for key, value, received in rows:
+        number, *extra = value.split(" ")
+        found.append(Event(key, number, received, tuple(extra)))
+    return found
 
 
 def done(event):
     with store._conn() as db:
         db.execute("DELETE FROM ig_direct_callbacks WHERE identity=? AND number=? AND received=?",
-                   (event.key, event.number, event.received))
+                   (event.key, " ".join((event.number, *event.extra)), event.received))
 
 
 async def capture(sender, text, when=None):
