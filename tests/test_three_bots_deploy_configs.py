@@ -86,6 +86,7 @@ def test_mrjon_migration_leaves_shared_keys_behind() -> None:
     assert "--exclude='./.env*'" in script
     assert "models auth logout anthropic:manual" in script
     assert "rollback; exit 1' ERR" in script
+    assert 'units/." "$UNITS' not in script  # nusxa /etc/systemd/system ruxsatini oʻzgartirgan edi
     for skill in ("oisha-crm", "oisha-web"):
         text = (DEPLOY_DIR / "openclaw" / "workspace" / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
         assert "OISHA_API_SECRET" not in text and "oisha-role" in text

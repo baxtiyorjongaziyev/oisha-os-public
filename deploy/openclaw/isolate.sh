@@ -25,7 +25,8 @@ rollback() {
   [ ! -e "$HOME_DIR" ] || mv "$HOME_DIR" "$from/mrjon-$(date +%s)"
   if [ -d "$from/openclaw" ] && [ ! -e "$OLD" ]; then mv "$from/openclaw" "$OLD"; fi
   rm -r "$UNITS/openclaw-gateway.service.d"
-  cp -a "$from/units/." "$UNITS/"
+  # Papkaning oʻzi emas, ichidagilar: `units/.` nusxasi /etc/systemd/system ruxsatini 0700 qilib qoʻyadi.
+  cp -a "$from/units/openclaw-gateway.service" "$from/units/openclaw-gateway.service.d" "$UNITS/"
   cp -a "$from/bridge.py" "$BRIDGE"
   systemctl daemon-reload
   systemctl restart oisha-roles
