@@ -25,6 +25,10 @@ if ! id -u "$HERMES_USER" >/dev/null 2>&1; then
   useradd -m -s /bin/bash "$HERMES_USER"
   echo "[OK] $HERMES_USER foydalanuvchisi yaratildi."
 fi
+# Amina Oisha papkasini ocha olmasligi kerak: vazifalar koʻprigi unga alohida ACL bilan ochiq.
+if id -nG "$HERMES_USER" | grep -qw deploy; then
+  gpasswd -d "$HERMES_USER" deploy
+fi
 loginctl enable-linger "$HERMES_USER" 2>/dev/null || true
 
 # 2. Kataloglar, Hermes Agent manba kodi va Python 3.12 venv
