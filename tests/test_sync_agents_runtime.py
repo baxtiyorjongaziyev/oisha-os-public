@@ -148,11 +148,26 @@ class TestSyncAgentsRuntime(unittest.TestCase):
         self.assertFalse([c for c in commands if "gateway run" in c or "gateway start" in c or "gateway install" in c])
 
     def test_mrjon_persona_is_written_as_the_bot_user(self) -> None:
-        with patch("subprocess.run", return_value=MagicMock(returncode=0)) as mock_run:
+        home = MagicMock()
+        home.is_dir.return_value = True
+        with (
+            patch("os.name", "posix"),
+            patch.object(sync_agents_runtime, "MRJON_HOME", home),
+            patch("subprocess.run", return_value=MagicMock(returncode=0)) as mock_run,
+        ):
             sync_agents_runtime.sync_mrjon_workspace()
         self.assertTrue(mock_run.call_args_list)
         for call in mock_run.call_args_list:
             self.assertEqual(call.args[0][:4], ["sudo", "-u", "mrjon", "tee"])
+
+    def test_mrjon_persona_is_skipped_without_the_isolated_home(self) -> None:
+        with patch("subprocess.run") as mock_run:
+            for name, exists in (("nt", True), ("posix", False)):
+                home = MagicMock()
+                home.is_dir.return_value = exists
+                with patch("os.name", name), patch.object(sync_agents_runtime, "MRJON_HOME", home):
+                    sync_agents_runtime.sync_mrjon_workspace()
+        mock_run.assert_not_called()
 
     def test_main_orchestration(self) -> None:
         """Test main orchestrator executes all steps by default (including Oisha sync without forced restart)."""

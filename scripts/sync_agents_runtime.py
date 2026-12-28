@@ -35,7 +35,8 @@ OISHA_DEPLOY_DIR = DEPLOY_DIR / "oisha"
 OPENCLAW_DEPLOY_DIR = DEPLOY_DIR / "openclaw"
 HERMES_DEPLOY_DIR = DEPLOY_DIR / "hermes"
 HERMES_HOME = pathlib.Path("/home/hermes/.hermes")
-MRJON_WORKSPACE = pathlib.Path("/var/lib/mrjon/.openclaw/workspace")
+MRJON_HOME = pathlib.Path("/var/lib/mrjon")
+MRJON_WORKSPACE = MRJON_HOME / ".openclaw" / "workspace"
 OISHA_RUNTIME_DIR = pathlib.Path("/home/deploy/oisha-os")
 
 BOT_ALIASES: dict[str, str] = {
@@ -175,6 +176,9 @@ def sync_openclaw_workspace(workspace_dir: pathlib.Path, owner_user: str | None 
 
 def sync_mrjon_workspace() -> None:
     """Write the persona files as `mrjon`: root must not follow links inside the bot's own folder."""
+    if os.name == "nt" or not MRJON_HOME.is_dir():
+        logger.info("[OpenClaw] %s yoʻq, oʻtkazib yuborildi.", MRJON_HOME)
+        return
     for name in ("SOUL.md", "IDENTITY.md"):
         source = OPENCLAW_DEPLOY_DIR / "workspace" / name
         if not source.is_file():

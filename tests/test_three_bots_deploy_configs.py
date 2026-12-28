@@ -67,6 +67,7 @@ def test_openclaw_hetzner_template_and_env_example() -> None:
 
     rot_txt = _assert_no_real_secrets(rot_script)
     assert "oisha-watchdog.service" in rot_txt
+    assert 'as_bot python3 - "$OC_JSON"' in rot_txt and 'as_bot cp -a "$OC_JSON"' in rot_txt
     assert "trap restore_stopped_services EXIT INT TERM" in rot_txt
     assert 'UPSERT_VAL="$val"' in rot_txt
     assert "openclaw models auth paste-token --provider anthropic" in rot_txt

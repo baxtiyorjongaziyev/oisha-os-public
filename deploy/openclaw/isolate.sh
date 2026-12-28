@@ -24,9 +24,9 @@ rollback() {
   # Yangi papka oʻchirilmaydi, zaxira yoniga suriladi.
   [ ! -e "$HOME_DIR" ] || mv "$HOME_DIR" "$from/mrjon-$(date +%s)"
   if [ -d "$from/openclaw" ] && [ ! -e "$OLD" ]; then mv "$from/openclaw" "$OLD"; fi
-  rm -r "$UNITS/openclaw-gateway.service.d"
+  [ ! -d "$UNITS/openclaw-gateway.service.d" ] || rm -r "$UNITS/openclaw-gateway.service.d"
   # Papkaning oʻzi emas, ichidagilar: `units/.` nusxasi /etc/systemd/system ruxsatini 0700 qilib qoʻyadi.
-  cp -a "$from/units/openclaw-gateway.service" "$from/units/openclaw-gateway.service.d" "$UNITS/"
+  cp -a "$from"/units/openclaw-gateway.service* "$UNITS/"
   cp -a "$from/bridge.py" "$BRIDGE"
   systemctl daemon-reload
   systemctl restart oisha-roles
@@ -49,7 +49,7 @@ STAMP="$BACKUPS/$(date -u +%Y%m%dT%H%M%SZ)"
 if [ -d "$OLD" ]; then
   [ ! -e "$HOME_DIR/.openclaw" ] || { echo "[XATO] Ikkala papka ham bor: $OLD va $HOME_DIR" >&2; exit 1; }
   install -d -m 0700 "$BACKUPS" "$STAMP" "$STAMP/units"
-  cp -a "$UNITS/openclaw-gateway.service" "$UNITS/openclaw-gateway.service.d" "$STAMP/units/"
+  cp -a "$UNITS"/openclaw-gateway.service* "$STAMP/units/"
   cp -a "$BRIDGE" "$STAMP/bridge.py"
   ln -sfn "$STAMP" "$BACKUPS/latest"
   install -d -m 0700 "$HOME_DIR" "$HOME_DIR/.openclaw" "$HOME_DIR/.local"
@@ -64,6 +64,12 @@ if [ -d "$OLD" ]; then
   chown -R --no-dereference --from=deploy:deploy mrjon:mrjon "$HOME_DIR"
   chown mrjon:mrjon "$HOME_DIR" "$HOME_DIR/.openclaw" "$HOME_DIR/.local"
   chmod 0700 "$HOME_DIR" "$HOME_DIR/.openclaw"
+  # Eski skillar Oisha kalitini soʻraydi: bor boʻlsa, `oisha-role` li yangisi bilan almashtiriladi.
+  for skill in workspace/skills/oisha-crm workspace/skills/oisha-web \
+               workspace/oisha/skills/oisha-crm workspace/oisha/skills/oisha-web; do
+    [ ! -d "$HOME_DIR/.openclaw/$skill" ] || runuser -u mrjon -- tee "$HOME_DIR/.openclaw/$skill/SKILL.md" \
+      < "$HERE/workspace/skills/$(basename "$skill")/SKILL.md" >/dev/null
+  done
   mv "$OLD" "$STAMP/openclaw"
   rm -f "$UNITS/openclaw-gateway.service.d/env.conf"
 fi

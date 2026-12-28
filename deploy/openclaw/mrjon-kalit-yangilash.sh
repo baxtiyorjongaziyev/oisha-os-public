@@ -21,6 +21,11 @@ if [ "$(id -u)" != 0 ]; then
     bash "$HERE/$(basename "$0")"
 fi
 
+# Bot papkasiga root emas, faqat `mrjon` yozadi: aks holda bot faylini havolaga almashtirib,
+# root qoʻli bilan boshqa faylni ustidan yozdirishi mumkin.
+as_bot() { runuser -u mrjon -- "$@"; }
+cd /
+
 OC_DIR=/var/lib/mrjon/.openclaw
 OC_JSON="${OC_DIR}/openclaw.json"
 OISHA_ENV="${OISHA_ENV_PATH:-/home/deploy/oisha-os/.env}"
@@ -49,7 +54,7 @@ if [ -z "${NEW_CLAUDE_TOKEN:-}" ] && [ -z "${NEW_MRJON_GEMINI_KEY:-}" ] \
 fi
 
 umask 077
-cp -a "$OC_JSON" "${OC_JSON}.bak-${STAMP}"
+as_bot cp -a "$OC_JSON" "${OC_JSON}.bak-${STAMP}"
 
 # Qiymat argv orqali emas, faqat shu child process muhiti (UPSERT_VAL) orqali uzatiladi
 upsert_env() {
@@ -75,7 +80,7 @@ PY
 }
 
 # 1. JSON ichidagi kalitlarni yangilash (qiymat chiqarilmaydi)
-python3 - "$OC_JSON" <<'PY'
+as_bot python3 - "$OC_JSON" <<'PY'
 import json, os, pathlib, sys
 cfg_path = pathlib.Path(sys.argv[1])
 data = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -98,7 +103,6 @@ if oc_secret:
 
 cfg_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 PY
-chmod 600 "$OC_JSON"
 
 if [ -n "${NEW_MRJON_GEMINI_KEY:-}" ]; then
   echo "[OK] Mr.Jon GEMINI_API_KEY yangilandi."
