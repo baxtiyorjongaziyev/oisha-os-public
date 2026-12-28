@@ -25,8 +25,6 @@ class GapPrompt:
     title: str
     field: str
     question: str
-    quick_value: Optional[str] = None
-    quick_label: Optional[str] = None
 
 
 def target_finance_user_id() -> Optional[int]:
@@ -113,20 +111,6 @@ def find_next_gap(
         rid = str(r.get("id") or "")
         title = str(f.get("Tranzaksiya") or "Nomsiz tranzaksiya")
         sana = str(f.get("Sana") or "")[:10]
-        if not f.get("Hisobot oyi") and f"{rid}:Hisobot oyi" not in skip:
-            oy = sana[:7] if len(sana) >= 7 else today_iso[:7]
-            return GapPrompt(
-                table="Tranzaksiyalar",
-                record_id=rid,
-                title=title,
-                field="Hisobot oyi",
-                question=(
-                    f"🧾 <b>Tranzaksiya — {html.escape(title)}</b> ({sana or 'sanasiz'})\n"
-                    f"<b>Hisobot oyi</b> boʻsh. Qaysi oyga tegishli? (<code>YYYY-MM</code>):"
-                ),
-                quick_value=oy,
-                quick_label=f"📅 {oy} (tavsiya)",
-            )
         if not f.get("Loyiha") and select_name(f.get("Turi")) == "Kirim" and f"{rid}:Loyiha" not in skip:
             return GapPrompt(
                 table="Tranzaksiyalar",
@@ -142,17 +126,10 @@ def find_next_gap(
 
 
 def build_prompt_markup(prompt: GapPrompt) -> dict:
-    rows: list[list[dict[str, str]]] = []
-    if prompt.quick_value and prompt.quick_label:
-        rows.append([{
-            "text": prompt.quick_label,
-            "callback_data": f"{CB_PREFIX}quick:{prompt.quick_value}",
-        }])
-    rows.append([
+    return {"inline_keyboard": [[
         {"text": "⏭️ Oʻtkazib yuborish", "callback_data": f"{CB_PREFIX}skip"},
         {"text": "🛑 Toʻxtatish", "callback_data": f"{CB_PREFIX}stop"},
-    ])
-    return {"inline_keyboard": rows}
+    ]]}
 
 
 async def _resolve_project_id(name: str) -> Optional[str]:
@@ -191,10 +168,6 @@ async def apply_answer(
             "Fakt saldo sanasi": today_iso,
             "Fakt saldo manbasi": f"Telegram /toldir ({actor_label})",
         }
-    elif table == "Tranzaksiyalar" and field == "Hisobot oyi":
-        if len(val) != 7 or val[4] != "-" or not (val[:4] + val[5:]).isdigit():
-            return False, "Oy formati <code>YYYY-MM</code> boʻlsin (masalan: <code>2026-11</code>)."
-        fields = {"Hisobot oyi": val}
     elif table == "Tranzaksiyalar" and field == "Loyiha":
         proj_id = await _resolve_project_id(val)
         if not proj_id:
