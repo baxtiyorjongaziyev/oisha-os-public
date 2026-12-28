@@ -12,6 +12,14 @@ from src.settings import settings
 
 logger = logging.getLogger("OishaMsgEvent")
 _PHONE_TASKS: set = set()
+_BACKGROUND_TASKS: set = set()
+
+
+def _spawn_background_task(coro: Any) -> asyncio.Task[Any]:
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    return task
 
 
 async def _broadcast_incoming_message(event: Any) -> tuple[Any, str, str]:
@@ -92,11 +100,11 @@ async def _sync_and_log_crm_channels(
                 channel_id=settings.AMOCRM_CHAT_CHANNEL_ID,
                 channel_secret=chat_secret,
             )
-            asyncio.create_task(chat_client.send_message_to_amocrm(
+            _spawn_background_task(chat_client.send_message_to_amocrm(
                 user_id=sender.id, chat_id=chat_id, text=message_text,
                 sender_name=sender_name, phone=getattr(sender, "phone", None),
             ))
-        asyncio.create_task(run_autonomous_advice(chat_id, sender_name, message_text))
+        _spawn_background_task(run_autonomous_advice(chat_id, sender_name, message_text))
     except Exception as log_ex:
         logger.error(f"[USERBOT] Failed to log incoming message: {log_ex}")
 

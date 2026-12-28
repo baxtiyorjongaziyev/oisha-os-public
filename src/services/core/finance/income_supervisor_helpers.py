@@ -139,7 +139,7 @@ def extract_brand_or_client(text: str) -> List[str]:
     if not text:
         return []
     queries = []
-    brand_match = re.search(r"Brand\s*(?:nomi)?\s*[:\-]\s*([^\n\r,]+)", text, re.IGNORECASE)
+    brand_match = re.search(r"Brand(?:\s+nomi)?\s*[:\-]\s*([^\n\r,]+)", text, re.IGNORECASE)
     if brand_match:
         queries.append(brand_match.group(1).strip())
     client_match = re.search(r"Mijoz\s*[:\-]\s*([^\n\r,]+)", text, re.IGNORECASE)
