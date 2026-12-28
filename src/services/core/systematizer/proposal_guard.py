@@ -100,7 +100,7 @@ def validate_proposal(data: dict) -> dict | None:
     if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= 10_000:
         minutes = None
     return {"task": task.strip()[:160], "automation": automation.strip()[:300],
-            "missing": [str(x).strip()[:120] for x in missing if str(x).strip()][:5],
+            "missing": [str(x).strip()[:120] for x in missing if x is not None and str(x).strip()][:5],
             "weekly_minutes": minutes}
 
 
