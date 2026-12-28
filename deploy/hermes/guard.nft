@@ -1,0 +1,10 @@
+# Amina (`hermes`) egasining Telegramiga olib boradigan ichki portlarga ulana olmaydi:
+# 8765 va 8766 login talab qilmaydi. Boshqa ichki xizmatlar loginni oʻzi soʻraydi.
+table inet amina_guard
+delete table inet amina_guard
+table inet amina_guard {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid "hermes" fib daddr type local tcp dport { 8765, 8766 } reject with tcp reset
+	}
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=Amina foydalanuvchisini egasining Telegram portlaridan toʻsish
+After=network-pre.target
+Before=hermes-gateway.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/amina/guard.nft
+
+[Install]
+WantedBy=multi-user.target
