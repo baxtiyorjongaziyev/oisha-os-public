@@ -28,13 +28,15 @@ logger = logging.getLogger("sync_agents_runtime")
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
-from src.private_identity import copy_real_text  # noqa: E402
+from src.private_identity import copy_real_text, real_text  # noqa: E402
 
 DEPLOY_DIR = REPO_ROOT / "deploy"
 OISHA_DEPLOY_DIR = DEPLOY_DIR / "oisha"
 OPENCLAW_DEPLOY_DIR = DEPLOY_DIR / "openclaw"
 HERMES_DEPLOY_DIR = DEPLOY_DIR / "hermes"
 HERMES_HOME = pathlib.Path("/home/hermes/.hermes")
+MRJON_HOME = pathlib.Path("/var/lib/mrjon")
+MRJON_WORKSPACE = MRJON_HOME / ".openclaw" / "workspace"
 OISHA_RUNTIME_DIR = pathlib.Path("/home/deploy/oisha-os")
 
 BOT_ALIASES: dict[str, str] = {
@@ -170,6 +172,24 @@ def sync_openclaw_workspace(workspace_dir: pathlib.Path, owner_user: str | None 
     except (OSError, json.JSONDecodeError) as exc:
         logger.error("[OpenClaw] Workspace sinxronlashda xatolik (%s): %s", workspace_dir, exc)
         return False
+
+
+def sync_mrjon_workspace() -> None:
+    """Write the persona files as `mrjon`: root must not follow links inside the bot's own folder."""
+    if os.name == "nt" or not MRJON_HOME.is_dir():
+        logger.info("[OpenClaw] %s yoʻq, oʻtkazib yuborildi.", MRJON_HOME)
+        return
+    for name in ("SOUL.md", "IDENTITY.md"):
+        source = OPENCLAW_DEPLOY_DIR / "workspace" / name
+        if not source.is_file():
+            continue
+        result = subprocess.run(  # nosec B603 B607
+            ["sudo", "-u", "mrjon", "tee", str(MRJON_WORKSPACE / name)],
+            input=real_text(source.read_text(encoding="utf-8")), text=True, encoding="utf-8",
+            stdout=subprocess.DEVNULL, check=False,
+        )
+        if result.returncode:
+            logger.error("[OpenClaw] Mr.Jon %s yozilmadi (kod %s)", name, result.returncode)
 
 
 def _discover_possible_homes(base_homes: list[pathlib.Path] | None) -> list[pathlib.Path]:
@@ -310,37 +330,8 @@ def restart_openclaw_gateway() -> None:
                 return
             break
 
-    for user in ("deploy", "ubuntu", "root"):
-        cli_res = subprocess.run(
-            ["sudo", "-iu", user, "bash", "-c",
-             "command -v openclaw >/dev/null 2>&1 && "
-             "(openclaw gateway restart || openclaw gateway start || openclaw gateway install)"],
-            capture_output=True, text=True, check=False,
-        )
-        if cli_res.returncode == 0:
-            logger.info("[OpenClaw] CLI gateway (%s): %s", user, cli_res.stdout.strip())
-            if ensure_openclaw_gateway_active():
-                return
-            break
-
-    time.sleep(1)
-    ps_check = subprocess.run(["pgrep", "-af", "openclaw.*gateway"], capture_output=True, text=True, check=False)
-    if not ps_check.stdout.strip():
-        logger.warning("[OpenClaw] Gateway fon rejimida ishga tushirilmoqda...")
-        subprocess.run(
-            ["sudo", "-iu", "ubuntu", "bash", "-c", "nohup openclaw gateway run > ~/.openclaw/gateway.log 2>&1 &"],
-            check=False,
-        )
-
-    if ensure_openclaw_gateway_active():
-        return
-    status_check = subprocess.run(
-        ["sudo", "-iu", "ubuntu", "bash", "-c",
-         "command -v openclaw >/dev/null 2>&1 && openclaw gateway status 2>&1 || true"],
-        capture_output=True, text=True, check=False,
-    )
-    if status_check.stdout.strip():
-        logger.info("[OpenClaw] Gateway holati:\n%s", status_check.stdout.strip())
+    # Zaxira yoʻl yoʻq: gateway boshqa foydalanuvchi (deploy, root) nomidan hech qachon ishga tushmaydi.
+    logger.error("[OpenClaw] openclaw-gateway.service ishga tushmadi. journalctl -u openclaw-gateway ni tekshiring.")
 
 
 def restart_oisha_service() -> bool:
@@ -389,6 +380,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         sync_oisha_agent(restart=bool(args.restart and do_restart))
     if target in {"mrjon", "all"}:
         sync_all_openclaw_installations()
+        sync_mrjon_workspace()
         if do_restart:
             restart_openclaw_gateway()
     if target in {"amina", "all"}:

@@ -1,0 +1,12 @@
+[Unit]
+Description=Mr.Jon foydalanuvchisini ichki portlardan toʻsish
+After=network-pre.target
+Before=openclaw-gateway.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/mrjon/guard.nft
+
+[Install]
+WantedBy=multi-user.target

@@ -34,10 +34,15 @@ def test_systemd_units_exist_and_hardened() -> None:
     oc_txt = _assert_no_real_secrets(oc_unit)
     hm_txt = _assert_no_real_secrets(hm_unit)
 
-    assert "User=deploy" in oc_txt
+    assert "User=mrjon" in oc_txt and "Group=mrjon" in oc_txt
+    assert "SupplementaryGroups" not in oc_txt
+    for line in ("ProtectHome=tmpfs", "NoNewPrivileges=yes", "ProtectSystem=strict", "MemoryMax=",
+                 "Requires=mrjon-guard.service", "BindPaths=/var/lib/mrjon:/home/deploy",
+                 "UnsetEnvironment=OISHA_API_SECRET CLAUDE_CODE_OAUTH_TOKEN"):
+        assert line in oc_txt
     assert "--port 18789 --bind loopback" in oc_txt
     assert "Restart=always" in oc_txt
-    assert "EnvironmentFile=-/home/deploy/.openclaw/.env" in oc_txt
+    assert "EnvironmentFile" not in oc_txt
 
     assert "User=hermes" in hm_txt
     assert "EnvironmentFile=-/home/hermes/.hermes/.env" in hm_txt
@@ -47,11 +52,9 @@ def test_systemd_units_exist_and_hardened() -> None:
 
 def test_openclaw_hetzner_template_and_env_example() -> None:
     cfg_path = DEPLOY_DIR / "openclaw" / "openclaw.hetzner.json"
-    env_path = DEPLOY_DIR / "openclaw" / ".env.example"
     rot_script = DEPLOY_DIR / "openclaw" / "mrjon-kalit-yangilash.sh"
 
     assert cfg_path.is_file()
-    assert env_path.is_file()
     assert rot_script.is_file()
 
     cfg = json.loads(_assert_no_real_secrets(cfg_path))
@@ -62,15 +65,32 @@ def test_openclaw_hetzner_template_and_env_example() -> None:
     assert cfg["gateway"]["port"] == 18789
     assert cfg["channels"]["telegram"]["accounts"]["jonclaw"]["enabled"] is True
 
-    env_txt = _assert_no_real_secrets(env_path)
-    for key in ("GEMINI_API_KEY=", "OPENCLAW_SECRET=", "CLAUDE_CODE_OAUTH_TOKEN="):
-        assert key in env_txt
-
     rot_txt = _assert_no_real_secrets(rot_script)
     assert "oisha-watchdog.service" in rot_txt
+    assert 'as_bot python3 - "$OC_JSON"' in rot_txt and 'as_bot cp -a "$OC_JSON"' in rot_txt
     assert "trap restore_stopped_services EXIT INT TERM" in rot_txt
     assert 'UPSERT_VAL="$val"' in rot_txt
     assert "openclaw models auth paste-token --provider anthropic" in rot_txt
+
+
+def test_mrjon_cannot_reach_owner_ports() -> None:
+    rules = (DEPLOY_DIR / "openclaw" / "guard.nft").read_text(encoding="utf-8")
+    assert 'meta skuid "mrjon" jump mrjon' in rules
+    assert "tcp dport { 8743, 18789 } accept" in rules
+    assert rules.rstrip().endswith("reject\n\t}\n}")
+    code = "\n".join(line for line in rules.splitlines() if not line.startswith("#"))
+    assert "8765" not in code and "8080" not in code
+
+
+def test_mrjon_migration_leaves_shared_keys_behind() -> None:
+    script = (DEPLOY_DIR / "openclaw" / "isolate.sh").read_text(encoding="utf-8")
+    assert "--exclude='./.env*'" in script
+    assert "models auth logout anthropic:manual" in script
+    assert "rollback; exit 1' ERR" in script
+    assert 'units/." "$UNITS' not in script  # nusxa /etc/systemd/system ruxsatini oʻzgartirgan edi
+    for skill in ("oisha-crm", "oisha-web"):
+        text = (DEPLOY_DIR / "openclaw" / "workspace" / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        assert "OISHA_API_SECRET" not in text and "oisha-role" in text
 
 
 def test_hermes_config_env_example_and_setup() -> None:

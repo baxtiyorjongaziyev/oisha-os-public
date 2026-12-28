@@ -135,23 +135,39 @@ class TestSyncAgentsRuntime(unittest.TestCase):
             sync_agents_runtime.restart_openclaw_gateway()
             self.assertEqual(mock_run.call_count, 3)
 
-    def test_restart_openclaw_gateway_cli_fallback(self) -> None:
-        """Test restarting gateway via CLI and background fallback."""
+    def test_gateway_is_never_started_under_another_user(self) -> None:
+        """A failed unit restart must not bring Mr.Jon back as deploy or root."""
         with (
             patch("os.name", "posix"),
-            patch("subprocess.run") as mock_run,
+            patch("subprocess.run", return_value=MagicMock(stdout="", stderr="", returncode=1)) as mock_run,
             patch("time.sleep"),
         ):
-            mock_run.side_effect = [
-                MagicMock(stdout="", returncode=1),  # unit 1
-                MagicMock(stdout="", returncode=1),  # unit 2
-                MagicMock(stdout="", returncode=1),  # unit 3
-                MagicMock(stdout="restarted", returncode=0),  # cli restart ubuntu
-                MagicMock(stdout="12345\n", returncode=0),  # pgrep check
-                MagicMock(stdout="Gateway active", returncode=0),  # status check
-            ]
             sync_agents_runtime.restart_openclaw_gateway()
-            self.assertGreaterEqual(mock_run.call_count, 5)
+        commands = [str(call.args[0]) for call in mock_run.call_args_list]
+        self.assertTrue(commands)
+        self.assertFalse([c for c in commands if "gateway run" in c or "gateway start" in c or "gateway install" in c])
+
+    def test_mrjon_persona_is_written_as_the_bot_user(self) -> None:
+        home = MagicMock()
+        home.is_dir.return_value = True
+        with (
+            patch("os.name", "posix"),
+            patch.object(sync_agents_runtime, "MRJON_HOME", home),
+            patch("subprocess.run", return_value=MagicMock(returncode=0)) as mock_run,
+        ):
+            sync_agents_runtime.sync_mrjon_workspace()
+        self.assertTrue(mock_run.call_args_list)
+        for call in mock_run.call_args_list:
+            self.assertEqual(call.args[0][:4], ["sudo", "-u", "mrjon", "tee"])
+
+    def test_mrjon_persona_is_skipped_without_the_isolated_home(self) -> None:
+        with patch("subprocess.run") as mock_run:
+            for name, exists in (("nt", True), ("posix", False)):
+                home = MagicMock()
+                home.is_dir.return_value = exists
+                with patch("os.name", name), patch.object(sync_agents_runtime, "MRJON_HOME", home):
+                    sync_agents_runtime.sync_mrjon_workspace()
+        mock_run.assert_not_called()
 
     def test_main_orchestration(self) -> None:
         """Test main orchestrator executes all steps by default (including Oisha sync without forced restart)."""
