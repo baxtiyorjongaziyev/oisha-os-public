@@ -46,7 +46,7 @@ def _extract_income_amount(text: str) -> Dict[str, Any]:
 
 
 def _format_income_amount_for_celebration(amount: Dict[str, Any]) -> str:
-    raw = str(amount.get("raw") or "").strip()
+    raw = str(amount.get("raw") or "").strip().rstrip(" .,")
     if not raw or raw == "noma'lum":
         return "yangi kirim"
 
