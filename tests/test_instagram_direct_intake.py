@@ -48,7 +48,8 @@ def example(**metadata):
 class CRM:
     def __init__(self):
         self.rows = [example()]
-        self.contact = {"id": 41, "name": "Synthetic", "custom_fields_values": None}
+        self.contact = {"id": 41, "name": "Synthetic", "custom_fields_values": None,
+                        "_embedded": {"leads": [{"id": 51}]}}
         self.writes = []
         self.status = 1
         self.amo = Mock()
@@ -57,6 +58,8 @@ class CRM:
     async def get(self, path, params=None):
         if path == "/api/v4/leads/unsorted":
             return {"_embedded": {"unsorted": deepcopy(self.rows)}}
+        if path == "/api/v4/contacts":
+            return {"_embedded": {"contacts": [deepcopy(self.contact)]}}
         if path == "/api/v4/contacts/41":
             return deepcopy(self.contact)
         if path == "/api/v4/leads/51":
@@ -78,6 +81,10 @@ class CRM:
 
     def numbers(self):
         return [v["value"] for f in self.contact["custom_fields_values"] or [] for v in f["values"]]
+
+
+def on_card(*phones):
+    return {"custom_fields_values": [{"field_code": "PHONE", "values": [{"value": p} for p in phones]}]}
 
 
 @pytest.fixture
@@ -174,7 +181,7 @@ async def test_guards(service, reason, monkeypatch):
     if reason == "duplicate":
         intake.exact_contact.return_value = {"id": 100}
     if reason == "existing":
-        service.crm.contact["custom_fields_values"] = [{"field_code": "PHONE", "values": [{"value": SECOND}]}]
+        service.crm.contact.update(on_card(SECOND), _embedded={"leads": [{"id": 51}, {"id": 52}]})
     if reason == "refusal":
         row["metadata"]["last_message_text"] = "Iltimos telefon qilmang"
     if reason == "wrong_profile":
@@ -219,8 +226,84 @@ async def test_contact_im_profile_wa_but_never_display_name(service):
 
 
 @pytest.mark.asyncio
-async def test_ambiguous_message_does_not_fall_back_to_profile(service):
-    service.crm.rows[0] = example(last_message_text=f"{PHONE}, {SECOND}")
+async def test_long_list_of_numbers_does_not_fall_back_to_profile(service):
+    text = f"{PHONE}, {SECOND}, 90 000 12 34, 91 000 12 34"
+    service.crm.rows[0] = example(last_message_text=text)
+    await service.run()
+    events.record_crm(message(text))
+    await service.run()
+    assert not service.crm.writes
+
+
+@pytest.mark.asyncio
+async def test_two_numbers_in_one_message_are_both_saved(service):
+    service.graph.configured = False
+    events.record_crm(message(f"{PHONE} Ali\n{SECOND} Vali"))
+    await service.run()
+    await service.run()
+    assert service.crm.writes == ["phone", "accept", "phone"]
+    assert service.crm.numbers() == [PHONE, SECOND]
+    assert not events.pending()
+
+
+@pytest.mark.asyncio
+async def test_second_number_of_another_client_is_skipped(service):
+    intake.exact_contact.side_effect = lambda amo, n: {"id": 100} if n == SECOND else None
+    events.record_crm(message(f"{PHONE}, {SECOND}"))
+    await service.run()
+    assert service.crm.numbers() == [PHONE] and service.crm.status == SALES_NEW_STATUS_ID
+
+
+@pytest.mark.asyncio
+async def test_extra_number_is_retried_after_an_interruption(service):
+    original = service.crm.write
+    async def flaky(method, path, data):
+        if len(data["custom_fields_values"][0]["values"]) == 2 and not interrupted:
+            interrupted.append(1)
+            raise TimeoutError
+        return await original(method, path, data)
+    interrupted = []
+    service.crm.write = flaky
+    events.record_crm(message(f"{PHONE}, {SECOND}"))
+    await service.run()
+    assert service.crm.numbers() == [PHONE] and events.pending()
+    await service.run()
+    assert service.crm.numbers() == [PHONE, SECOND] and not events.pending()
+
+
+@pytest.mark.asyncio
+async def test_chat_with_a_phone_on_its_card_leaves_unsorted(service):
+    service.crm.contact.update(on_card(SECOND))
+    await service.run()
+    assert service.crm.writes == ["accept"] and service.crm.numbers() == [SECOND]
+    service.graph._get_json.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_new_number_is_added_next_to_the_phone_on_the_card(service):
+    service.crm.contact.update(on_card(SECOND))
+    events.record_crm(message(PHONE))
+    await service.run()
+    assert service.crm.writes == ["accept", "phone"] and service.crm.numbers() == [SECOND, PHONE]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["private", "blocked", "staff", "invalid", "refused", "unavailable"])
+async def test_phone_on_the_card_keeps_the_guards(service, reason, monkeypatch):
+    from src.services.core.crm import team_roster
+
+    service.graph.configured = False
+    service.crm.contact.update(on_card("12" if reason == "invalid" else SECOND))
+    if reason == "private":
+        monkeypatch.setattr(intake, "is_private_contact", lambda **kw: kw.get("phone") == SECOND)
+    if reason == "blocked":
+        monkeypatch.setattr(intake, "is_excluded_phone", lambda p: p == SECOND)
+    if reason == "staff":
+        monkeypatch.setattr(team_roster, "find_staff", lambda p: {"name": "Synthetic"})
+    if reason == "refused":
+        events.record_crm(message("Telefon qilmang"))
+    if reason == "unavailable":
+        monkeypatch.setattr(intake, "saved_numbers", AsyncMock(side_effect=TimeoutError))
     await service.run()
     assert not service.crm.writes
 

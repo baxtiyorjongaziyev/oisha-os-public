@@ -33,6 +33,8 @@ from .direct_intake_ops import (  # noqa: F401
     followup_chat_event,
     profile_phone_probe,
     promote_chat,
+    save_extras,
+    saved_numbers,
 )
 from .leadgen_phone import canonical
 
@@ -112,9 +114,11 @@ class DirectIntake:
                     await self._route(event, chats, by_name, bindings.get(event.key))
                 except Exception as exc:  # noqa: BLE001 - isolate provider failures
                     log.warning("IG Direct callback deferred: %s", type(exc).__name__)
-            for item in _unique(chats):
+            unique = _unique(chats)
+            saved = await self._saved(unique)
+            for item in unique:
                 try:
-                    await self._process(item, pending, by_name)
+                    await self._process(item, pending, by_name, saved.get(item.contact, ()))
                 except Exception as exc:  # noqa: BLE001 - isolate provider failures
                     log.warning("IG Direct intake deferred lead=%s error=%s", item.lead, type(exc).__name__)
             await direct_recovery.replay(self, holds)
@@ -149,7 +153,14 @@ class DirectIntake:
             self, event, is_private_chat_fn=is_private_chat, safe_fn=_safe,
         )
 
-    async def _process(self, item, pending, by_name):
+    async def _saved(self, chats):
+        try:
+            return await saved_numbers(self, chats, retry_after=_retry_after, safe_fn=_safe)
+        except Exception as exc:  # noqa: BLE001 - message phones must still be handled
+            log.warning("IG Direct saved phones deferred: %s", type(exc).__name__)
+            return {}
+
+    async def _process(self, item, pending, by_name, saved=()):
         if not _safe(item):
             return
         target = item
@@ -162,14 +173,19 @@ class DirectIntake:
         numbers = {e.number for e in matched}
         if len(numbers) > 1 or "" in numbers:
             return
-        offered = source.numbers(item.text)
-        if len(offered) > 1:
+        offered = source.listed(item.text)
+        if len(offered) > events.MAX_NUMBERS:
             return
         number = next(iter(offered), "")
         if number and numbers and number not in numbers:
             return
         if not number:
             number = next(iter(numbers), "")
+        extra = [*offered[1:], *(n for e in matched for n in e.extra)]
+        if saved and number not in saved:
+            # The card keeps its own phone as the identity. A new number is added next to it.
+            extra = [number, *extra] if number else extra
+            number = saved[0]
         if not number:
             number = await self._profile(item)
         if not number or not _safe(item, number):
@@ -185,6 +201,7 @@ class DirectIntake:
                 return
             if not await self._promote(target, item, number, claim):
                 return
+            await save_extras(self, item, extra, safe_fn=_safe)
         if item.sender and item.created:
             await self._attach_card(item.sender, number, item.lead, item.created)
         await direct_recovery.forget(self.writer, claim.post)
