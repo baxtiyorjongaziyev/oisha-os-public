@@ -64,8 +64,9 @@ def _decimal(value: Any) -> Decimal:
 
 def _row_value(row: dict[str, Any], *names: str, default: Any = "") -> Any:
     for name in names:
-        if name in row:
-            return row[name]
+        value = row.get(name)
+        if value is not None and value != "":
+            return value
     return default
 
 
