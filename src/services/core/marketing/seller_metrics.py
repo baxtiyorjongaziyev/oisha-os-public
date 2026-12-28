@@ -84,7 +84,7 @@ def aggregate(rows: List[Dict[str, Any]], now: Optional[dt.datetime] = None) -> 
 def _fmt_minutes(m: Optional[float]) -> str:
     if m is None:
         return "—"
-    if m < 60:
+    if round(m) < 60:
         return f"{m:.0f} daq"
     return f"{m / 60:.1f} soat"
 
