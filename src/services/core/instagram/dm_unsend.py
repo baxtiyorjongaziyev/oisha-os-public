@@ -70,7 +70,7 @@ def _lookup(mid: str, sender: str) -> str:
 
 def _erase_chat(sender: str, wanted: str) -> int:
     """Chat Manager tarixi va shu xabardan olingan vaqtinchalik telefon. Oʻchirilganlar soni."""
-    from .direct_sources import numbers
+    from .direct_events import stored
 
     with store._conn() as db:
         dialog = db.execute("SELECT id, last_text FROM dialogs WHERE channel='instagram' AND external_id=?",
@@ -89,7 +89,7 @@ def _erase_chat(sender: str, wanted: str) -> int:
             db.execute("UPDATE dialogs SET last_text=? WHERE id=?",
                        (last["text"][:300] if last else "", dialog["id"]))
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='ig_direct_callbacks'").fetchone():
-            for number in numbers(row["text"]):
+            if number := stored(row["text"]):
                 db.execute("DELETE FROM ig_direct_callbacks WHERE identity=? AND number=?",
                            (f"direct:ig:{sender}", number))
     return 1

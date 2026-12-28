@@ -91,12 +91,16 @@ async def saved_numbers(intake, chats, *, retry_after, safe_fn):
 
 
 async def save_extras(intake, item, extra, *, safe_fn, verify=None):
-    """Append the other numbers of the same message. Each one passes the checks of the first."""
+    """Append the other numbers of the same message. False means that the message must be retried."""
     from ..crm.team_roster import find_staff
 
+    complete = True
     for number in dict.fromkeys(extra):
-        if not safe_fn(item, number) or find_staff(number) or not await intake._save(item, number, verify=verify):
+        if not safe_fn(item, number) or find_staff(number) or await intake._foreign(item, number):
             log.warning("IG Direct extra phone skipped lead=%s", item.lead)
+        elif not await intake._save(item, number, verify=verify):
+            complete = False
+    return complete
 
 
 async def accepted_chat_flow(intake, event, *, is_private_chat_fn, safe_fn):
@@ -151,7 +155,8 @@ async def accepted_chat_flow(intake, event, *, is_private_chat_fn, safe_fn):
 
         if not await intake._save(item, event.number, verify=current):
             return False
-        await save_extras(intake, item, event.extra, safe_fn=safe_fn, verify=current)
+        if not await save_extras(intake, item, event.extra, safe_fn=safe_fn, verify=current):
+            return False
         # No new deal, acceptance, merge, or permanent identity binding is needed.
         log.info("IG Direct existing contact phone confirmed")
         return True
@@ -188,10 +193,10 @@ async def profile_phone_probe(intake, item, *, retry_after, is_private_contact_f
     return number
 
 
-async def promote_chat(intake, target, item, number, claim, *, safe_fn):
+async def promote_chat(intake, target, item, number, claim, *, safe_fn, saved=()):
     if not await intake._current(target):
         return False
-    if not await intake._save(item, number, target):
+    if not await intake._save(item, number, target, saved=saved):
         return False
     if not await intake._current(target) or not safe_fn(item, number):
         return False
@@ -235,7 +240,8 @@ async def followup_chat_event(intake, event, lid, *, safe_fn):
     async with claim:
         if await intake.writer._known_lead(keys) != lid or not await intake._save(item, event.number):
             return False
-        await save_extras(intake, item, event.extra, safe_fn=safe_fn)
+        if not await save_extras(intake, item, event.extra, safe_fn=safe_fn):
+            return False
         await claim.arm()
         await claim.bind(lid)
         return True

@@ -30,13 +30,18 @@ class Event:
     extra: tuple[str, ...] = ()  # other numbers from the same message
 
 
+def stored(text):
+    """How the numbers of one message are kept: in order, or empty when there are too many to trust."""
+    choices = listed(text)
+    return " ".join(choices) if len(choices) <= MAX_NUMBERS else ""
+
+
 def _record(key, text, when):
     if not isinstance(text, str) or not (time.time() - _RETENTION < when < time.time() + 60):
         return
-    choices = listed(text)
-    if not choices and not stopped(text):
+    if not listed(text) and not stopped(text):
         return
-    number = " ".join(choices) if len(choices) <= MAX_NUMBERS else ""
+    number = stored(text)
     with store._conn() as db:
         db.execute(_TABLE)
         db.execute("""INSERT INTO ig_direct_callbacks VALUES (?,?,?)
@@ -88,8 +93,8 @@ def pending():
         db.execute("DELETE FROM ig_direct_callbacks WHERE received<?", (int(time.time()) - _RETENTION,))
         rows = db.execute("SELECT identity,number,received FROM ig_direct_callbacks").fetchall()
     found = []
-    for key, stored, received in rows:
-        number, *extra = stored.split(" ")
+    for key, value, received in rows:
+        number, *extra = value.split(" ")
         found.append(Event(key, number, received, tuple(extra)))
     return found
 

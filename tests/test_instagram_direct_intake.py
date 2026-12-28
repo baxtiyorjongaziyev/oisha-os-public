@@ -284,7 +284,37 @@ async def test_new_number_is_added_next_to_the_phone_on_the_card(service):
     service.crm.contact.update(on_card(SECOND))
     events.record_crm(message(PHONE))
     await service.run()
-    assert service.crm.writes == ["accept", "phone"] and service.crm.numbers() == [SECOND, PHONE]
+    assert service.crm.writes == ["phone", "accept"] and service.crm.numbers() == [SECOND, PHONE]
+    assert await service.writer._known_lead(["phone:" + PHONE]) == 51  # the DM card looks the deal up by this phone
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_extra_number_keeps_the_message(service):
+    original = service.crm.write
+    async def lost(method, path, data):
+        if len(data["custom_fields_values"][0]["values"]) == 1 or done:
+            return await original(method, path, data)
+        done.append(1)
+        return {"id": 41}
+    done = []
+    service.crm.write = lost
+    events.record_crm(message(f"{PHONE}, {SECOND}"))
+    await service.run()
+    assert service.crm.numbers() == [PHONE] and events.pending()
+    await service.run()
+    assert service.crm.numbers() == [PHONE, SECOND] and not events.pending()
+
+
+def test_unsent_message_with_two_numbers_leaves_no_phone(service):
+    from src.services.core.chat_manager import store
+    from src.services.core.instagram import dm_unsend
+
+    text = f"{PHONE}, {SECOND}"
+    store.record_message("instagram", "1234", text)
+    events.record_meta("1234", text)
+    assert events.pending()
+    assert dm_unsend._erase_chat("1234", dm_unsend.digest(text)) == 1
+    assert not events.pending()
 
 
 @pytest.mark.asyncio

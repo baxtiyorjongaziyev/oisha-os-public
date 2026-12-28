@@ -174,18 +174,15 @@ class DirectIntake:
         if len(numbers) > 1 or "" in numbers:
             return
         offered = source.listed(item.text)
-        if len(offered) > events.MAX_NUMBERS:
-            return
+        if len(offered) > 1 and offered[0] not in numbers:
+            return  # only a stored webhook message can be retried until every number is on the card
         number = next(iter(offered), "")
         if number and numbers and number not in numbers:
             return
         if not number:
             number = next(iter(numbers), "")
-        extra = [*offered[1:], *(n for e in matched for n in e.extra)]
-        if saved and number not in saved:
-            # The card keeps its own phone as the identity. A new number is added next to it.
-            extra = [number, *extra] if number else extra
-            number = saved[0]
+        if not number:
+            number = next(iter(saved), "")
         if not number:
             number = await self._profile(item)
         if not number or not _safe(item, number):
@@ -199,13 +196,14 @@ class DirectIntake:
         async with claim:
             if await self.writer._known_lead(keys) not in (None, item.lead):
                 return
-            if not await self._promote(target, item, number, claim):
+            if not await self._promote(target, item, number, claim, saved):
                 return
-            await save_extras(self, item, extra, safe_fn=_safe)
+            extra = [n for e in matched for n in e.extra]
+            complete = await save_extras(self, item, extra, safe_fn=_safe)
         if item.sender and item.created:
             await self._attach_card(item.sender, number, item.lead, item.created)
         await direct_recovery.forget(self.writer, claim.post)
-        for event in matched:
+        for event in matched if complete else ():
             await asyncio.to_thread(events.done, event)
         log.info("IG Direct accepted lead=%s", item.lead)
 
@@ -230,8 +228,12 @@ class DirectIntake:
     async def _lead(self, lid):
         return await self.crm.get(f"/api/v4/leads/{lid}", {"with": "contacts"})
 
-    async def _promote(self, target, item, number, claim):
-        return await promote_chat(self, target, item, number, claim, safe_fn=_safe)
+    async def _promote(self, target, item, number, claim, saved=()):
+        return await promote_chat(self, target, item, number, claim, safe_fn=_safe, saved=saved)
+
+    async def _foreign(self, item, number):
+        owner = await asyncio.to_thread(exact_contact, self.crm.amo, number)
+        return bool(owner and owner["id"] != item.contact)
 
     async def _contact(self, cid):
         contact = await self.crm.get(f"/api/v4/contacts/{cid}")
@@ -240,14 +242,13 @@ class DirectIntake:
             raise ValueError("Unsafe contact")
         return _values(contact)
 
-    async def _save(self, item, number, target=None, verify=None):
+    async def _save(self, item, number, target=None, verify=None, saved=()):
         lead = await self._lead(item.lead)
         if not _matches(lead, item.lead, item.contact):
             return False
         if (await is_lead_marked_as_non_client(self.crm.amo, item.lead, lead))[0]:
             return False
-        owner = await asyncio.to_thread(exact_contact, self.crm.amo, number)
-        if owner and owner["id"] != item.contact:
+        if await self._foreign(item, number):
             return False
         values = await self._contact(item.contact)
         known = {canonical(v["value"]) for v in values}
@@ -255,7 +256,7 @@ class DirectIntake:
             return False
         if number in known:
             return True
-        if target and (known or not await self._current(target)):
+        if target and (known - set(saved) or not await self._current(target)):
             return False
         if not _matches(await self._lead(item.lead), item.lead, item.contact):
             return False
