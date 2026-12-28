@@ -58,8 +58,6 @@ def collect_gaps(tx_records: list[dict]) -> list[DigestItem]:
             continue
         title = str(f.get("Tranzaksiya") or "Nomsiz tranzaksiya")
         sana = str(f.get("Sana") or "")[:10]
-        if not f.get("Hisobot oyi"):
-            out.append(DigestItem(rid, title, sana, "Hisobot oyi", "gap"))
         if not f.get("Loyiha") and select_name(f.get("Turi")) == "Kirim":
             out.append(DigestItem(rid, title, sana, "Loyiha", "gap"))
     return out

@@ -32,12 +32,18 @@ def test_find_next_gap_prioritizes_stale_hisob_then_transactions():
     assert p1 is not None and p1.table == "Hisoblar" and p1.field == "Fakt saldo"
 
     p2 = gf.find_next_gap(txs, hisoblar, "2026-11-23", skipped={"recH1:Fakt saldo"}, ask_fakt_saldo=True)
-    assert p2 is not None and p2.table == "Tranzaksiyalar" and p2.field == "Hisobot oyi"
-    assert p2.quick_value == "2026-11"
+    assert p2 is not None and p2.table == "Tranzaksiyalar" and p2.field == "Loyiha"
+    assert gf.find_next_gap(txs, hisoblar, "2026-11-23", skipped={"recT1:Loyiha"}) is None
 
-    txs[0]["fields"]["Hisobot oyi"] = "2026-11"
-    p3 = gf.find_next_gap(txs, hisoblar, "2026-11-23", skipped={"recH1:Fakt saldo"})
-    assert p3 is not None and p3.table == "Tranzaksiyalar" and p3.field == "Loyiha"
+
+def test_missing_report_month_column_is_never_reported():
+    """Jadvalda "Hisobot oyi" ustuni yoʻq: oyni Airtable avtomatikasi oʻzi bogʻlaydi."""
+    txs = [
+        {"id": "recC1", "fields": {"Tranzaksiya": "Taksi", "Sana": "2026-11-20", "Turi": "Chiqim"}},
+        {"id": "recK1", "fields": {"Tranzaksiya": "Logo", "Sana": "2026-11-20", "Turi": "Kirim", "Loyiha": ["recP"]}},
+    ]
+    assert gf.collect_gaps(txs) == []
+    assert gf.find_next_gap(txs, [], "2026-11-23") is None
 
 
 @pytest.mark.asyncio
@@ -145,8 +151,7 @@ async def test_group_digest_sends_once_and_skips_hisoblar(monkeypatch):
 
     txs = [
         {"id": "recT1", "fields": {"Tranzaksiya": "Sharq", "Sana": "2026-11-20", "Turi": "Kirim"}},
-        {"id": "recT2", "fields": {"Tranzaksiya": "Done", "Sana": "2026-11-20", "Turi": "Chiqim",
-                                   "Hisobot oyi": "2026-11"}},
+        {"id": "recT2", "fields": {"Tranzaksiya": "Done", "Sana": "2026-11-20", "Turi": "Chiqim"}},
     ]
     claimed: set = set()
     sent: list = []
@@ -171,7 +176,7 @@ async def test_group_digest_sends_once_and_skips_hisoblar(monkeypatch):
     kw = dict(read_records=read, send_group=send_group, claim=claim, release=release)
     assert await gf.run_daily_group_digest(now, **kw) is True
     assert len(sent) == 1
-    assert "Toʻldirilishi kerak" in sent[0] and "Hisobot oyi" in sent[0] and "Loyiha" in sent[0]
+    assert "Toʻldirilishi kerak" in sent[0] and "Loyiha" in sent[0]
     import re
     from urllib.parse import urlparse
 
@@ -193,7 +198,7 @@ async def test_group_digest_releases_claims_on_send_failure():
     claimed: set = set()
 
     async def read():
-        return [{"id": "recT1", "fields": {"Tranzaksiya": "X", "Sana": "2026-11-20"}}], True
+        return [{"id": "recT1", "fields": {"Tranzaksiya": "X", "Sana": "2026-11-20", "Turi": "Kirim"}}], True
 
     async def send_group(text):
         return False

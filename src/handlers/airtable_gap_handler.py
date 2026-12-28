@@ -78,15 +78,6 @@ async def handle_gap_callback(callback: Any, *, db: Any) -> None:
         await callback.message.edit_text(f"⏭️ <b>{session['title']}</b> ({session['field']}) oʻtkazib yuborildi.", parse_mode="HTML")
         await callback.answer()
         await _send_next_prompt(callback.message, db, user.id)
-        return
-    if data.startswith(f"{CB_PREFIX}quick:"):
-        val = data.split(":", 2)[2]
-        actor = f"@{user.username}" if getattr(user, "username", None) else str(user.id)
-        ok, msg = await apply_answer(session, val, actor_label=actor, today_iso=today_iso)
-        await callback.message.edit_text(msg, parse_mode="HTML")
-        await callback.answer()
-        if ok:
-            await _send_next_prompt(callback.message, db, user.id)
 
 
 async def handle_gap_text_reply(message: Any, *, db: Any) -> None:
