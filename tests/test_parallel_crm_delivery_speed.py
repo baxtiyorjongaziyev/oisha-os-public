@@ -7,7 +7,7 @@ import pytest
 from src.api.crm import delivery
 from src.api.rbac import Principal, Role
 from tests.test_parallel_crm import lead, store as store
-from tests.test_parallel_crm_write_scope import ROOT, case as case
+from tests.test_parallel_crm_write_scope import HEADERS, ROOT, case as case
 
 
 @pytest.fixture
@@ -50,6 +50,30 @@ def test_compressed_board_is_the_same_board(client):
     assert packed.headers["cache-control"] == plain.headers["cache-control"] == "no-store"
     assert packed.json()["leads"] == plain.json()["leads"] != []
     assert int(packed.headers["content-length"]) < len(plain.content)
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+@pytest.mark.parametrize("encoding,compressed", [
+    ("gzip;q=0, identity", False),
+    ("gzip;q=0.000, *;q=1", False),
+    ("gzip;q=0.5", True),
+    ("*;q=0.5", True),
+])
+def test_snapshot_respects_encoding_quality(client, method, encoding, compressed):
+    plain = client.request(method, ROOT + "/snapshot", headers={**HEADERS, "Accept-Encoding": "identity"})
+    response = client.request(method, ROOT + "/snapshot", headers={**HEADERS, "Accept-Encoding": encoding})
+    assert response.status_code == plain.status_code == 200
+    assert response.headers.get("content-encoding") == ("gzip" if compressed else None)
+    assert response.headers["cache-control"] == plain.headers["cache-control"] == "no-store"
+    assert response.headers["vary"] == plain.headers["vary"] == "Accept-Encoding"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["content-type"] == "application/json"
+    # TestClient decompresses HTTP responses automatically; raw bytes are tested separately.
+    assert response.json()["leads"] == plain.json()["leads"] != []
+    if compressed:
+        assert int(response.headers["content-length"]) < len(response.content)
+    else:
+        assert int(response.headers["content-length"]) == len(response.content)
 
 
 def test_total_is_exact_with_and_without_the_count_query(store):
