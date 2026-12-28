@@ -153,6 +153,18 @@ async def test_history_filters_untrusted_messages_and_bounds_by_time():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reply", ["No", "Нет", "Yoʻq", "Notoʻgʻri", "❌", None])
+async def test_rejection_reply_vetoes_declaration_during_collection(reply):
+    client = History()
+    client.chats[-3] = [message(8, reply, author=2, reply_to_msg_id=7), message(7)]
+    messages = await pe._history(client, -3, AUTHORS, SINCE)
+    assert select(*messages) is None
+    client.chats[-3][0].reply_to_msg_id = 6
+    unrelated = await pe._history(client, -3, AUTHORS, SINCE)
+    assert select(*unrelated)[:2] == (550, "USD")
+
+
+@pytest.mark.asyncio
 async def test_history_does_not_mistake_a_partial_window_for_complete_evidence(monkeypatch):
     client = History()
     monkeypatch.setattr(pe, "_LIMIT", 2)

@@ -94,7 +94,9 @@ async def _history(client: Any, chat: int, authors: dict, since: datetime, proje
             continue
         text = msg.raw_text or ""
         reply = getattr(msg, "reply_to_msg_id", None)
-        if text and (split_declaration(text) or _REVISION.search(text) or (reply and re.search(r"\d", text))):
+        # An unlabelled rejection (including a plain "no") is evidence about
+        # its parent. Keep replies even when they contain no amount or text.
+        if reply or (text and (split_declaration(text) or _REVISION.search(text))):
             records.append(Evidence(chat, msg.id, msg.sender_id, _utc(msg.date), text, project, reply))
     return records
 

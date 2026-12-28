@@ -20,6 +20,7 @@ from src.time_utils import is_quiet_hours
 
 logger = logging.getLogger(__name__)
 _LOCK = asyncio.Lock()
+_UNVERIFIED = "project_price_unverified"
 _last_scan: datetime | None = None
 _MARKER = re.compile(r"\n#Narx_([a-f0-9]{20})\Z")
 
@@ -71,11 +72,48 @@ async def _ask(db: Any, row: dict, state: dict) -> None:
     logger.info("[PROJECT-PRICE] asked %s message=%s", state["code"], message_id)
 
 
+async def _set_attempts(db: Any, attempts: dict) -> None:
+    await db.set_state(_UNVERIFIED, attempts)
+    if await db.get_state(_UNVERIFIED) != attempts:
+        raise RuntimeError("Missing pending project price")
+
+
+async def _reconciled_catalogue(db: Any) -> list[dict]:
+    # A successful PATCH followed by a timeout removes the row from the blank
+    # list. Verify the original proof against the full catalogue before filtering.
+    async with _LOCK:
+        catalogue = await store.catalogue()
+        pending = await db.get_state(_UNVERIFIED) or {}
+        if not pending:
+            return catalogue
+        by_id = {row["id"]: row for row in catalogue}
+        for rid, proof in pending.items():
+            fields = by_id.get(rid, {}).get("fields", {})
+            if fields.get(store.PRICE) is None:
+                continue  # A still-blank card follows the ordinary rescan/confirmation path.
+            matches = (fields.get(store.CODE) == proof["code"] and fields[store.PRICE] == proof["amount"]
+                       and fields.get(store.CURRENCY) == proof["currency"] and fields.get(store.RATE) == proof["rate"])
+            status = "saved" if matches else "conflict"
+            await _remember(db, dict(proof, status=status, verified_at=int(time())))
+            logger.info("[PROJECT-PRICE] reconciled %s %s", proof["code"], status)
+        await _set_attempts(db, {})
+        return catalogue
+
+
 async def _write(db: Any, state: dict) -> str:
     # Save only the source reference, never raw messages or other clients' data.
-    result = await store.apply_price(state["id"], state["signature"], state["amount"], state["currency"])
+    pending = dict(await db.get_state(_UNVERIFIED) or {})
+
+    async def prepare(rate: float) -> None:
+        pending[state["id"]] = dict(state, rate=rate)
+        await _set_attempts(db, dict(pending))
+
+    result = await store.apply_price(state["id"], state["signature"], state["amount"], state["currency"],
+                                     before_patch=prepare)
     if result == "saved":
         await _remember(db, dict(state, status="saved", verified_at=int(time())))
+    if result != "retry" and pending.pop(state["id"], None):
+        await _set_attempts(db, pending)
     logger.info("[PROJECT-PRICE] %s %s source=%s/%s", state["code"], result,
                 state["source_chat"], state["source_message"])
     return result
@@ -120,7 +158,7 @@ async def scan(now: datetime, db: Any) -> None:
     if group >= 0 or officer <= 0:
         logger.warning("[PROJECT-PRICE] no verified finance destination")
         return
-    catalogue = await store.catalogue()
+    catalogue = await _reconciled_catalogue(db)
     quiet = is_quiet_hours(now)
     rows = [r for r in catalogue if store.eligible(r)]
     pending = []

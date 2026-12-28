@@ -67,7 +67,8 @@ async def test_exact_declaration_auto_writes_only_once_and_records_source(env):
     await pp.scan(NOW, env.db)
     await pp.scan(NOW, env.db)
     env.send.assert_not_awaited()
-    env.patch.assert_awaited_once_with(ROW, store.snapshot(env.row), 730, "USD")
+    env.patch.assert_awaited_once()
+    assert env.patch.await_args.args == (ROW, store.snapshot(env.row), 730, "USD")
     state = next(iter(env.db.states.values()))
     assert (state["source_chat"], state["source_message"], state["status"]) == (CHAT, 14, "saved")
 
@@ -100,7 +101,8 @@ async def test_transfer_is_not_a_price_ask_once_then_accept_only_officer_reply(e
     await pp.answer(env.message, env.db)
     assert "✅" in env.message.reply.await_args.args[0]
     await pp.answer(env.message, env.db)
-    env.patch.assert_awaited_once_with(ROW, store.snapshot(env.row), 1200000, "UZS")
+    env.patch.assert_awaited_once()
+    assert env.patch.await_args.args == (ROW, store.snapshot(env.row), 1200000, "UZS")
 
 
 @pytest.mark.asyncio
@@ -172,7 +174,8 @@ async def test_history_failure_never_uses_partial_records(env):
     env.search.side_effect = None
     env.search.return_value = ({USER: ""}, [declaration("PRJ-120\nKelishilgan narx: 630 USD")])
     await pp.scan(NOW, env.db)
-    env.patch.assert_awaited_once_with(ROW, store.snapshot(env.row), 630, "USD")
+    env.patch.assert_awaited_once()
+    assert env.patch.await_args.args == (ROW, store.snapshot(env.row), 630, "USD")
     env.send.assert_awaited_once()
     assert not await pp.is_answer(env.message, env.db)
 
@@ -197,3 +200,27 @@ async def test_reply_to_a_wrong_total_vetoes_it_even_without_a_code(env):
     await pp.scan(NOW, env.db)
     env.patch.assert_not_awaited()
     env.send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("auto", [False, True])
+@pytest.mark.parametrize("changed", [{}, {store.PRICE: 999}, {store.RATE: 9876}, {store.CURRENCY: "UZS"}])
+async def test_reconcile_applied_patch_after_readback_timeout(env, auto, changed):
+    async def applied(rid, signature, amount, currency, *, before_patch):
+        await before_patch(12345)
+        env.row["fields"].update({store.PRICE: amount, store.CURRENCY: currency, store.RATE: 12345})
+        return "retry"
+
+    env.patch.side_effect = applied
+    if auto:
+        env.search.return_value = ({USER: ""}, [declaration("PRJ-120\nKelishilgan narx: 400 USD")])
+    await pp.scan(NOW, env.db)
+    if not auto:
+        await pp.answer(env.message, env.db)
+        assert "✅" not in env.message.reply.await_args.args[0]
+    proof = env.db.states[pp._UNVERIFIED][ROW]
+    env.row["fields"].update(changed)
+    await pp.scan(NOW, env.db)
+    assert env.db.states[pp._key(proof["ref"])]["status"] == ("conflict" if changed else "saved")
+    assert not env.db.states[pp._UNVERIFIED]
+    env.patch.assert_awaited_once()

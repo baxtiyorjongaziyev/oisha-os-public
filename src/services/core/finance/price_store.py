@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 
 import httpx
@@ -114,7 +115,11 @@ def _unchanged(row: dict, rid: str, expected: str) -> bool:
     return row.get("id") == rid and eligible(row) and snapshot(row) == expected
 
 
-async def _save(client: httpx.AsyncClient, rid: str, expected: str, amount: int, currency: str) -> str:
+BeforePatch = Callable[[float], Awaitable[None]]
+
+
+async def _save(client: httpx.AsyncClient, rid: str, expected: str, amount: int, currency: str,
+                before_patch: BeforePatch | None) -> str:
     url = f"https://api.airtable.com/v0/{settings.AIRTABLE_BASE_ID}/{pr.PROJ_TABLE}/{rid}"
     row = await _read(client, url)
     if not _unchanged(row, rid, expected):
@@ -131,14 +136,17 @@ async def _save(client: httpx.AsyncClient, rid: str, expected: str, amount: int,
         if not _positive(rate):
             return "retry"
         patch[RATE] = rate
+    elif not _positive(rate):
+        return "conflict"
+    if before_patch:
+        await before_patch(rate)
+    if before_patch or RATE in patch:
         # A human may have edited the project during the ledger or CBU requests.
         fresh = await _read(client, url)
         if not _unchanged(fresh, rid, expected):
             return "stale"
         if fresh["fields"].get(TXS) != fields.get(TXS):
             return "retry"
-    elif not _positive(rate):
-        return "conflict"
     response = await client.patch(url, json={"fields": patch})
     response.raise_for_status()
     check = await _read(client, url)
@@ -150,7 +158,8 @@ async def _save(client: httpx.AsyncClient, rid: str, expected: str, amount: int,
     return "saved"
 
 
-async def apply_price(record_id: str, expected: str, amount: int, currency: str) -> str:
+async def apply_price(record_id: str, expected: str, amount: int, currency: str,
+                      *, before_patch: BeforePatch | None = None) -> str:
     """Return saved only after read-back. Subsequent attempts always re-read first."""
     if not _valid_id(record_id) or type(amount) is not int or not 0 < amount < 2 ** 53:
         return "conflict"
@@ -158,7 +167,7 @@ async def apply_price(record_id: str, expected: str, amount: int, currency: str)
         return "conflict"
     try:
         async with _WRITE_LOCK, httpx.AsyncClient(timeout=15, headers=airtable_request_headers()) as client:
-            return await _save(client, record_id, expected, amount, currency)
+            return await _save(client, record_id, expected, amount, currency, before_patch)
     except (httpx.HTTPError, OSError, RuntimeError, KeyError, ValueError, TypeError) as exc:
         logger.warning("[PROJECT-PRICE] store failed: %s", type(exc).__name__)
         return "retry"
