@@ -1,4 +1,4 @@
-"""Ask the designated finance officer about unmatched income, then link only that row."""
+"""Resolve approved income from Telegram or ask the designated finance officer."""
 from __future__ import annotations
 
 import asyncio
@@ -17,8 +17,10 @@ import httpx
 from src.schedulers.moliya.helpers import select_name
 from src.services.core.airtable_config import airtable_request_headers
 from src.services.core.crm.team_roster import get_active_staff
+from src.services.core.finance import income_source, project_creation_store
 from src.services.core.finance import payment_record as pr
 from src.services.core.finance import project_match as pm
+from src.services.core.finance.project_intake import Draft
 from src.settings import settings
 from src.time_utils import is_quiet_hours
 
@@ -27,6 +29,7 @@ CODE = "fld0Z8aLz3XsDiRee"
 _FIELDS = ("Turi", "Tranzaksiya", "Izoh", "Summa", "Valyuta", "Sana", "Hisob", "Kategoriya", "Sotuvchi", "Holat")
 _LOCK = asyncio.Lock()
 _last_scan: datetime | None = None
+_NEW = "Yangi | loyiha nomi | xizmat turi | sotuvchi"
 
 
 def destination() -> tuple[int, int]:
@@ -46,6 +49,9 @@ def _valid_id(value: str) -> bool:
 
 def _signature(row: dict) -> str:
     data = [row["id"], *(row["fields"].get(k) for k in _FIELDS)]
+    for key in ("AI belgisi", "Bizniki emas (boj / reklama)"):
+        if row["fields"].get(key):
+            data.append((key, row["fields"][key]))
     return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -103,8 +109,9 @@ def _question(row: dict, officer: int) -> str:
     url = f"https://airtable.com/{settings.AIRTABLE_BASE_ID}/{pr.TX_TABLE}/{row['id']}"
     return (f'<a href="tg://user?id={officer}">Moliyachi</a>, bu kirim qaysi loyihaga tegishli?\n'
             f'<a href="{url}">{title}</a> · {date} · <b>{amount} {currency}</b>\n'
-            "Chekni tekshirib, shu xabarga javoban Airtable’dagi loyiha kodini (PRJ-…) "
-            "yoki toʻliq nomini yozing. Loyiha hali ochilmagan boʻlsa, ochilgach kodini yuboring. "
+            "Chekni tekshirib, shu xabarga javoban loyiha kodini (PRJ-…) yoki toʻliq nomini yozing.\n"
+            f"Yangi boʻlsa, shu tartibda yozing\n<code>{_NEW}</code>\n"
+            "Loyihani oʻzim ochib, kirimni bogʻlayman. "
             f"Kirimni qayta kiritmang.\n#Kirim_{_reference(_signature(row), officer)}")
 
 
@@ -160,6 +167,27 @@ async def _ask(db: Any, row: dict, group: int, officer: int) -> None:
     await db.claim_job_run(alert_key(DigestItem(row["id"], "", "", "Loyiha", "gap")), "once")
 
 
+def _same_open(row: dict, state: dict) -> bool:
+    return _unlinked(row) and row["id"] == state["id"] and _signature(row) == state["signature"]
+
+
+async def _process(db: Any, row: dict, group: int, officer: int, quiet: bool) -> None:
+    signature = _signature(row)
+    key = _reply_key(group, _reference(signature, officer))
+    draft = await income_source.approved(row, db, group)
+    if draft:
+        state = {"id": row["id"], "signature": signature}
+        closed, _ = await _apply(draft, state, db)
+        if closed:
+            if await db.get_state(key):
+                await db.set_state(key, None)
+            return
+        if not _same_open(await read_income(row["id"]), state):
+            return
+    if not quiet:
+        await _ask(db, row, group, officer)
+
+
 async def scan(now: datetime, db: Any) -> None:
     group, officer = await asyncio.to_thread(destination)
     if group >= 0 or officer <= 0:
@@ -168,13 +196,12 @@ async def scan(now: datetime, db: Any) -> None:
     rows = [row for row in await open_incomes(now) if _unlinked(row)]
     quiet = is_quiet_hours(now)
     logger.info("[INCOME-PROJECT] open=%d quiet=%s", len(rows), quiet)
-    if quiet:
-        return
     for row in rows:
         try:
-            await _ask(db, row, group, officer)
-        except Exception as exc:
-            logger.warning("[INCOME-PROJECT] clarification failed: %s", type(exc).__name__)
+            async with _LOCK:
+                await _process(db, row, group, officer, quiet)
+        except Exception as exc:  # noqa: BLE001 - isolate one ledger row from the rest
+            logger.warning("[INCOME-PROJECT] processing failed: %s", type(exc).__name__)
 
 
 async def tick(now: datetime) -> None:
@@ -186,7 +213,7 @@ async def tick(now: datetime) -> None:
     _last_scan = now
     try:
         await scan(now, get_db())
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - keep the finance scheduler alive
         logger.warning("[INCOME-PROJECT] scan failed: %s", type(exc).__name__)
 
 
@@ -229,20 +256,52 @@ def _selection(text: str, rows: list[dict]) -> dict | None:
     return matches[0] if value and len(matches) == 1 else None
 
 
-async def _resolve(text: str, state: dict) -> tuple[bool, str]:
-    project = _selection(text, await projects())
-    if not project:
-        return False, "Bitta aniq loyiha topilmadi. Dastlabki savolga loyiha kodi bilan javob bering."
+_STALE = "Kirim oʻzgargan yoki bogʻlangan. Airtable’dagi joriy holatini tekshiring."
+_UNCLEAR = "Bogʻlanish tasdiqlanmadi. Airtable’ni tekshirib, dastlabki savolga javob bering."
+
+
+async def _link(project: dict, state: dict) -> tuple[bool, str]:
     tx, pid = state["id"], project["id"]
     row = await read_income(tx)
-    if not _unlinked(row) or _signature(row) != state["signature"]:
-        return True, "Kirim oʻzgargan yoki bogʻlangan. Hech narsa oʻzgartirmadim."
-    await link_only(tx, pid)
-    check = await read_income(tx)
-    if _signature(check) != state["signature"] or check["fields"].get("Loyiha") != [pid]:
-        return False, "Bogʻlanish tasdiqlanmadi. Airtable’ni tekshirib, dastlabki savolga javob bering."
+    if _same_open(row, state):
+        await link_only(tx, pid)
+        row = await read_income(tx)
+    if row.get("id") != tx or _signature(row) != state["signature"]:
+        return True, _STALE
+    if row["fields"].get("Loyiha") != [pid]:
+        return False, _UNCLEAR
     name = project["fields"].get(pm.NAME) or project["fields"].get(CODE)
+    logger.info("[INCOME-PROJECT] link verified")
     return True, f"✅ Kirim «{name}» loyihasiga bogʻlandi."
+
+
+async def _apply(draft: Draft, state: dict, db: Any) -> tuple[bool, str]:
+    async def still_open() -> bool:
+        return _same_open(await read_income(state["id"]), state)
+
+    project = await project_creation_store.ensure_project(draft, state["id"], db, still_open)
+    if project is None:
+        if not await still_open():
+            return True, _STALE
+        return False, ("Loyihani aniq ajrata olmadim. Mavjud boʻlsa, dastlabki savolga PRJ kodini "
+                       "yuboring. Yangi boʻlsa, nomi, xizmati va sotuvchisini tekshirib yozing.")
+    return await _link(project, state)
+
+
+async def _resolve(text: str, state: dict, db: Any) -> tuple[bool, str]:
+    row = await read_income(state["id"])
+    if not _same_open(row, state):
+        return True, _STALE
+    if text.partition("|")[0].strip().casefold() == "yangi":
+        draft = await income_source.clarification(text, row["fields"])
+        if not draft:
+            return False, ("Nom, xizmat yoki sotuvchi noaniq. Chek bilan solishtirib, dastlabki savolga "
+                           f"shu tartibda javob bering\n{_NEW}")
+        return await _apply(draft, state, db)
+    project = _selection(text, await projects())
+    if not project:
+        return False, f"Bitta aniq loyiha topilmadi. PRJ kodini yuboring yoki yangi boʻlsa, yozing\n{_NEW}"
+    return await _link(project, state)
 
 
 async def answer(message: Any, db: Any) -> None:
@@ -252,10 +311,10 @@ async def answer(message: Any, db: Any) -> None:
             return
         key, state = pending
         try:
-            closed, response = await _resolve(message.text, state)
+            closed, response = await _resolve(message.text, state, db)
             if closed:
                 await db.set_state(key, None)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - keep the original reference open on failure
             logger.warning("[INCOME-PROJECT] reply failed: %s", type(exc).__name__)
             response = "Natijani tekshira olmadim. Dastlabki savolga qayta javob bering."
     await message.reply(response, parse_mode=None)

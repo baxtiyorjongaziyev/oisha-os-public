@@ -155,7 +155,6 @@ async def _airtable_list(
     table: str, params: List[Tuple[str, Any]], max_pages: int = MAX_PAGES, *, by_name: bool = False,
 ) -> List[Dict[str, Any]]:
     import requests
-
     from src import config
 
     key, base = config.AIRTABLE_API_KEY, config.AIRTABLE_BASE_ID
@@ -174,7 +173,9 @@ async def _airtable_list(
         if getattr(resp, "status_code", 0) != 200:
             raise RuntimeError(f"Airtable {table} {getattr(resp, 'status_code', '?')}: {getattr(resp, 'text', '')[:200]}")
         data = resp.json()
-        out.extend(data.get("records") or [])
+        if not isinstance(data.get("records"), list):
+            raise RuntimeError("Incomplete Airtable page")
+        out.extend(data["records"])
         offset = data.get("offset")
         if not offset:
             return out
