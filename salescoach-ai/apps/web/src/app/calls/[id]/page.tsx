@@ -63,7 +63,7 @@ function formatTime(sec: number) {
 }
 
 function formatDuration(sec: number | null) {
-  if (!sec) return '—';
+  if (sec == null) return '—';
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}m ${s}s`;
