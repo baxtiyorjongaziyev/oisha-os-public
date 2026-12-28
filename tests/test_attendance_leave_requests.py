@@ -1,25 +1,13 @@
 """Ruxsat soʻrovlari: tanish, egasining javobi va oylik hisob (sintetik maʼlumot)."""
-import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
 from src.services.core.attendance import leave_requests as lr, presence_chat as pc
+from tests.test_attendance_owner_notice import Db
 
 NOW = datetime(2026, 12, 22, 10, tzinfo=timezone(timedelta(hours=5)))
-
-
-class Db:
-    def __init__(self):
-        self.conn = sqlite3.connect(":memory:")
-        self.conn.row_factory = sqlite3.Row
-
-    async def execute(self, query, args=()):
-        return self.conn.execute(query, args).fetchall()
-
-    async def commit(self):
-        self.conn.commit()
 
 
 @pytest.fixture
@@ -50,6 +38,8 @@ def test_requests_are_recognised(text, kind):
 @pytest.mark.parametrize("text", [
     "", "Rahmat", "Mijoz bugun ofisga kelolmayman dedi", "Mijoz kech kelaman dedi", "Soat 17:00 da taqdimot qilamiz",
     "Yakuniy darsimiz", "Taqdimotga qoʻshilasizmi", "Hozir telefon qilaman", "Uydagilar yaxshimi",
+    "Bugun 9 da boraman", "Bugun 10 da ishga boraman", "Indinga ishga bormayman", "Dushanba kuni ishga bormayman",
+    "Kecha ishga borolmadim", "5-yanvar ishga bormayman",
     "Bugun ofisga keladigan mijozlar bor", "https://example.com bugun ishga bormayman"])
 def test_other_messages_are_ignored(text):
     assert lr.classify(text) is None
@@ -58,7 +48,9 @@ def test_other_messages_are_ignored(text):
 @pytest.mark.parametrize("text, decision", [
     ("Boʻladi", lr.APPROVED), ("aha ok", lr.APPROVED), ("Aha hop Alloh shifo bersin", lr.APPROVED),
     ("yo'q", lr.DENIED), ("Bo'lmaydi", lr.DENIED), ("Tinchlikmi?", None), ("Alloh shifo bersin", None),
-    ("Va alaykum assalom", None), ("Hali", None)])
+    ("Va alaykum assalom", None), ("Hali", None),
+    ("Ruxsat bermayman", lr.DENIED), ("Ruxsat", lr.APPROVED), ("Ruxsat beraman", lr.APPROVED),
+    ("Ruxsat masalasini keyin gaplashamiz", None)])
 def test_owner_answer(text, decision):
     assert lr.decision_of(text) == decision
 
@@ -73,6 +65,14 @@ async def test_approval_links_to_last_request_and_stops_bot_question(db):
     assert await lr.decide(db, telegram_id=111, text="Boʻladi", sent_at=NOW + timedelta(hours=1)) == lr.APPROVED
     assert (await pc.get(db, "2026-12-22", 111))["status"] == pc.REMOTE
     assert await lr.decide(db, telegram_id=111, text="yoʻq", sent_at=NOW + timedelta(hours=2)) is None
+
+
+async def test_reply_goes_to_the_quoted_request(db):
+    for mid, text in ((1, "Bugun ishga bormayman"), (2, "Ertaga uydan ishlasam boʻladimi")):
+        await lr.record(db, telegram_id=111, text=text, message_id=mid, sent_at=NOW)
+    await lr.decide(db, telegram_id=111, text="Boʻladi", sent_at=NOW, reply_to=1)
+    rows = {r["message_id"]: r["decision"] for r in await db.execute("SELECT * FROM attendance_leave_requests")}
+    assert rows == {1: lr.APPROVED, 2: lr.PENDING}
 
 
 async def test_late_answer_and_denial(db):

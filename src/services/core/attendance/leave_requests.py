@@ -42,19 +42,22 @@ _RULES = (
     (REMOTE, rf"\b(?:uydan|masofadan|onlayn)\s+(?:turib\s+)?ishla(?:yman|sam|sak|b\s+tur\w*).*|\buydan\b.*\bishla\w*.*{_MAY}"),
     (EARLY, rf"\b(?:ketsam|ketaversam|ketversam|ketvursam|ketvorsam|ketaqolsam)\b.*{_MAY}|\bertaroq ketaman\b"),
     (LATE, rf"\bkech(?:roq)?\s+(?:{_COMING})|\b(?:dars\w*|oʻqish\w*|imtihon\w*|obed\w*|tushlik\w*|abed\w*)\b.{{0,40}}\b{_COMING}"
-           rf"|\b\d{{1,2}}(?:[:.]\d\d)?\s*(?:larda|lada|da|ga)\s+(?:ishga\s+)?{_COMING}"),
+           rf"|\b1[1-9](?:[:.]\d\d)?\s*(?:larda|lada|da|ga)\s+(?:ishga\s+)?{_COMING}"),
     (OFF, rf"\b(?:bugun|ertaga|ishga|ofisga)\b.{{0,40}}\b{_NOT_COMING}|\b(?:dam ol|v[iy]xodnoy)\w*.{{0,40}}(?:{_MAY}|m[oa]?[qk]ch|om[oa][qk]ch)"),
 )
 _ABOUT_OTHERS = re.compile(r"\b(?:mijoz|klient|uchrashuv|buyurtmachi|dedi|dedilar|dila|didila|dizayner)\w*")
-_NO = re.compile(r"\b(?:boʻlmaydi|bolmaydi|yoʻq|mumkin emas|ruxsat yoʻq|kelishingiz kerak|keling)\b")
+# Bugun va ertadan boshqa kun aniqlanmaydi: notoʻgʻri kunga yozgandan koʻra yozmagan yaxshi.
+_OTHER_DAY = re.compile(r"\b(?:indin|kecha\b|keyingi|kelasi|dushanba|seshanba|chorshanba|payshanba|juma|shanba|yakshanba"
+                        r"|\d{1,2}\s*-?\s*(?:yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|oktabr|noyabr|dekabr))")
+_NO = re.compile(r"\b(?:bermay\w*|berolmay\w*|bera olmay\w*|boʻlmaydi|bolmaydi|yoʻq|mumkin emas|ruxsat yoʻq|kelishingiz kerak|keling)\b")
 _YES = re.compile(r"^(?:(?:v?a?\s*alaykum\s+assalom|alloh shifo bersin)\W*)?"
-                  r"(?:ha+|aha+|ok|okey|xoʻp|hop|xop|boʻladi|boladi|mayli|roziman|ruxsat)\b")
+                  r"(?:ha+|aha+|ok|okey|xoʻp|hop|xop|boʻladi|boladi|mayli|roziman|ruxsat(?=\W*$|\s+ber(?:aman|dim|ildi)\b))\b")
 
 
 def classify(text: str) -> str | None:
     """Xodimning gapi ruxsat soʻrovimi va qanday (mijoz yoki boshqa odam haqidagi gap emas)."""
     clean = re.sub(r"\s+", " ", pc._plain(text))
-    if not clean or len(clean) > MAX_REQUEST or "http" in clean or _ABOUT_OTHERS.search(clean):
+    if not clean or len(clean) > MAX_REQUEST or "http" in clean or _ABOUT_OTHERS.search(clean) or _OTHER_DAY.search(clean):
         return None
     return next((kind for kind, rule in _RULES if re.search(rule, clean)), None)
 
@@ -87,17 +90,19 @@ async def record(db: Any, *, telegram_id: int, text: str, message_id: int, sent_
     return kind
 
 
-async def decide(db: Any, *, telegram_id: int, text: str, sent_at: datetime) -> str | None:
-    """Egasining javobini shu xodimning oxirgi ochiq soʻroviga bogʻlaydi."""
+async def decide(db: Any, *, telegram_id: int, text: str, sent_at: datetime,
+                 reply_to: int | None = None) -> str | None:
+    """Egasining javobini xodimning soʻroviga bogʻlaydi: reply qilingan boʻlsa oʻshanga, boʻlmasa oxirgisiga."""
     decision = decision_of(text)
     if decision is None:
         return None
     await init_table(db)
     now = int(sent_at.timestamp())
     rows = await db.execute(
-        "SELECT day, kind FROM attendance_leave_requests WHERE telegram_id = ? AND decision = 'pending'"
-        " AND asked_at BETWEEN ? AND ? ORDER BY asked_at DESC LIMIT 1",
+        "SELECT day, kind, message_id FROM attendance_leave_requests WHERE telegram_id = ? AND decision = 'pending'"
+        " AND asked_at BETWEEN ? AND ? ORDER BY asked_at DESC",
         [telegram_id, now - int(DECIDE_WITHIN.total_seconds()), now])
+    rows = [r for r in rows if r["message_id"] == reply_to] or rows
     if not rows:
         return None
     day, kind = str(rows[0]["day"]), str(rows[0]["kind"])
@@ -150,7 +155,8 @@ async def on_private_message(event: Any) -> None:
         text = event.message.message or ""
         sent_at = event.message.date.astimezone(get_local_now().tzinfo)
         if event.out:
-            await decide(db_pool, telegram_id=chat_id, text=text, sent_at=sent_at)
+            await decide(db_pool, telegram_id=chat_id, text=text, sent_at=sent_at,
+                         reply_to=getattr(event.message, "reply_to_msg_id", None))
         else:
             await record(db_pool, telegram_id=chat_id, text=text, message_id=int(event.message.id), sent_at=sent_at)
     except Exception:
