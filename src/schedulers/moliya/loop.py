@@ -67,9 +67,11 @@ async def _run_group_reports(now: datetime, day: str) -> None:
 
 
 async def _review_finance(now: datetime) -> None:
+    from src.services.core.finance import project_prices
     from src.services.core.finance.income_projects import tick
 
     await tick(now)
+    await project_prices.tick(now)
     slot = reconcile_slot(now)
     if slot is not None and slot != _last_reconcile_slot[0]:
         from src.services.core.finance.balance_reconcile import run_balance_reconcile
