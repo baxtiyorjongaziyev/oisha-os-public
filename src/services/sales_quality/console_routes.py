@@ -41,7 +41,7 @@ _MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
 
 def _clamp_days(days: Optional[int]) -> int:
-    return max(1, min(int(days or 30), 365))
+    return max(1, min(int(30 if days is None else days), 365))
 
 
 async def _load_window_rows(
