@@ -100,7 +100,7 @@ def _done_text(request: Dict[str, Any], result: Dict[str, Any], account: str, wh
     text = (f"{summary(request)}\n🏦 Hisob: {ACCOUNTS[account][0]}\n\n"
             f"✅ Tasdiqlandi va Airtableʼga kiritildi.\n👤 {who}, {stamp}")
     if not result["project"]:
-        text += "\n⚠️ Aniq loyiha topilmadi. Moliya guruhida aniqlashtiraman."
+        text += "\nAniq loyiha topilmadi. Kartani tekshiraman. Maʼlumot yetsa, loyihani ochib kirimni bogʻlayman."
     if not result["seller"]:
         text += "\n⚠️ Sotuvchi topilmadi, qoʻlda bogʻlang."
     return text
