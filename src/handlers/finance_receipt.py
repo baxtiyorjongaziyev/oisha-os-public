@@ -98,7 +98,13 @@ def register_finance_receipt_handlers(dispatcher: Any, *, db: Any) -> None:
     if not hasattr(dispatcher, "message") or not hasattr(dispatcher, "callback_query"):
         return
     from aiogram import F
-    from src.services.core.finance import income_projects
+    from src.services.core.finance import income_projects, project_prices
+
+    async def _is_price_answer(message: Any) -> bool:
+        return await project_prices.is_answer(message, db)
+
+    async def _price_answer(message: Any) -> None:
+        await project_prices.answer(message, db)
 
     async def _is_project_answer(message: Any) -> bool:
         return await income_projects.is_answer(message, db)
@@ -119,6 +125,7 @@ def register_finance_receipt_handlers(dispatcher: Any, *, db: Any) -> None:
     async def _callback(callback: Any) -> None:
         await flow.handle_callback(callback, db=db, chat_id=group_id())
 
+    dispatcher.message.register(_price_answer, _is_price_answer)
     dispatcher.message.register(_receipt, is_receipt_candidate)
     dispatcher.message.register(_project_answer, _is_project_answer)
     dispatcher.message.register(_correction, _is_correction)
