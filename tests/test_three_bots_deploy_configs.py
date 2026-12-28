@@ -134,4 +134,5 @@ def test_hermes_config_env_example_and_setup() -> None:
     assert "anthropic==0.125.0" in setup_txt
     assert "pydantic==2.14.1" in setup_txt
     assert "hermes-gateway.service" in setup_txt
+    assert 'gpasswd -d "$HERMES_USER" deploy' in setup_txt
     _assert_no_real_secrets(recovery_doc)
