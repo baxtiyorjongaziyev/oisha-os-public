@@ -17,6 +17,15 @@ logger = logging.getLogger(__name__)
 TEMP_CONTACT_NAME = "Oisha Lookup"
 
 
+class TelegramLookupLimited(RuntimeError):
+    """Telegram refused the lookup for now. It does not mean "no such user"."""
+
+
+def is_flood_error(exc: BaseException) -> bool:
+    text = f"{type(exc).__name__} {exc}".lower()
+    return isinstance(exc, TelegramLookupLimited) or "flood" in text or "wait of" in text
+
+
 async def _find_saved_contact(client: Any, phone: str) -> Any:
     """Return the saved contact with this phone, or None."""
     from telethon.tl import functions
@@ -44,8 +53,7 @@ async def import_temp_contact(client: Any, phone: str) -> tuple[Any, bool]:
         if existing is not None:
             return existing, False
     except Exception as exc:
-        text = str(exc).lower()
-        if "flood" in text or "wait of" in text:
+        if is_flood_error(exc):
             raise
 
     # get_entity can miss a saved contact (empty entity cache after restart).
@@ -53,6 +61,8 @@ async def import_temp_contact(client: Any, phone: str) -> tuple[Any, bool]:
     try:
         saved = await _find_saved_contact(client, phone)
     except Exception as exc:
+        if is_flood_error(exc):
+            raise
         logger.warning("[TEMP_CONTACT] Address book check failed: %s", exc)
         return None, False
     if saved is not None:
@@ -67,6 +77,8 @@ async def import_temp_contact(client: Any, phone: str) -> tuple[Any, bool]:
     result = await client(functions.contacts.ImportContactsRequest(contacts=[contact]))
     users = list(getattr(result, "users", None) or [])
     if not users:
+        if getattr(result, "retry_contacts", None):
+            raise TelegramLookupLimited("contact import limit reached")
         return None, False
     imported = getattr(result, "imported", None)
     # Older mocks/clients may not expose ``imported``; treat that as new.

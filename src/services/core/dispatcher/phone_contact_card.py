@@ -47,13 +47,30 @@ def _profile_button(data: dict) -> Any:
 
 
 async def _send_result(message: Any, phone: str, data: Optional[dict]) -> None:
-    if not data:
+    data = data or {}
+    if data.get("candidates") and not data.get("username"):
+        handles = "\n".join(f"@{h}" for h in data["candidates"])
+        await message.answer(
+            f"❓ {format_uz_phone(phone)}\n"
+            f"Taxminiy, yozishmada shu raqam yonida turgan:\n{handles}\n"
+            "Yozishdan oldin profilini tekshiring."
+        )
+        return
+    if data.get("status") == "error":
+        await message.answer(
+            f"⏳ {format_uz_phone(phone)}: Telegram hozir qidirishga ruxsat bermadi. "
+            "Keyinroq qayta yozing."
+        )
+        return
+    if not data.get("user_id") and not data.get("username"):
         await message.answer(
             f"❌ {format_uz_phone(phone)} Telegramda topilmadi "
             "yoki raqami yashirilgan."
         )
         return
     body = f"✅ Raqam topildi\n📞 {format_uz_phone(phone)}"
+    if data.get("username"):
+        body += f"\n👤 @{data['username']}"
     markup = _profile_button(data)
     if markup is not None:
         try:
