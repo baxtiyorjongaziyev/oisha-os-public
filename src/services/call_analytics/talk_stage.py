@@ -40,6 +40,7 @@ WINDOW_DAYS = 14
 MIN_TALK_SEC = 120
 NO_ANALYSIS_SEC = 180
 ANALYSIS_WAIT = 24 * 3600
+CREATED_GAP = 3600
 MAX_MOVES = 20  # bir ishda; qolgani keyingi soatda
 NOTE_PREFIX = "Oisha: suhbat bosqichi"
 AGREED = frozenset({OUTCOME_MATERIALS, OUTCOME_MEETING, OUTCOME_PROPOSAL, OUTCOME_PAYMENT})
@@ -64,21 +65,14 @@ def talk_stage_mode() -> str:
 
 # --- Sof hisob ------------------------------------------------------------------------------
 
-def _outcome(call: Dict[str, Any], analyses: Iterable[Dict[str, Any]]) -> Optional[str]:
-    """Shu qoʻngʻiroq tahlilining natijasi: davomiylik boʻyicha mos keladi (jadvalda vaqt yoʻq)."""
-    seconds = _int(call.get("duration"))
-    for a in analyses:
-        if abs(_int(a.get("duration_seconds")) - seconds) <= 2:
-            return str(a.get("outcome") or "")
-    return None
+def find_talk(calls: Iterable[Dict[str, Any]], outcomes: Dict[str, str], now: int) -> Optional[Tuple[Dict[str, Any], bool]]:
+    """Bitimni oʻtkazishga asos boʻladigan suhbat va u tahlil qilinganmi; asos yoʻq boʻlsa ``None``.
 
-
-def find_talk(calls: Iterable[Dict[str, Any]], analyses: Iterable[Dict[str, Any]], now: int) -> Optional[Tuple[Dict[str, Any], bool]]:
-    """Bitimni oʻtkazishga asos boʻladigan suhbat va u tahlil qilinganmi; asos yoʻq boʻlsa ``None``."""
-    rows = list(analyses)
+    ``outcomes``: ``{Moizvonki db_call_id: tahlil natijasi}``.
+    """
     talks = [c for c in calls if _answered(c) and _int(c.get("duration")) > 0]
     for call in sorted(talks, key=lambda c: _int(c.get("start_time")), reverse=True):
-        seconds, outcome = _int(call.get("duration")), _outcome(call, rows)
+        seconds, outcome = _int(call.get("duration")), outcomes.get(str(call.get("db_call_id")))
         if outcome == OUTCOME_REFUSED:
             return None
         if outcome in AGREED or (outcome in TALKED and seconds >= MIN_TALK_SEC):
@@ -105,11 +99,21 @@ def returned_by_hand(events: Iterable[Dict[str, Any]], lead_id: int, since: int)
 
 # --- amoCRM va baza -------------------------------------------------------------------------
 
-async def load_analyses() -> List[Dict[str, Any]]:
+async def load_outcomes() -> Dict[str, str]:
+    """Qoʻngʻiroq ID -> natija; bir qoʻngʻiroq qayta tahlil qilingan boʻlsa, oxirgisi."""
     from src.database_pool import db_pool
 
-    rows = await db_pool.execute("SELECT caller_phone, duration_seconds, outcome FROM call_analyses ORDER BY id DESC")
-    return [dict(r) for r in rows]
+    rows = await db_pool.execute("SELECT call_id, outcome FROM call_analyses WHERE call_id IS NOT NULL ORDER BY id")
+    return {str(r["call_id"]): str(r["outcome"] or "") for r in rows}
+
+
+def _blocked(contact: Optional[Dict[str, Any]]) -> bool:
+    """Maxfiy yoki mijoz boʻlmagan kontakt; oʻqilmagan kontakt ham oʻtkazilmaydi."""
+    if contact is None or contact_blocked(contact):
+        return True
+    raw = [str(v.get("value") or "") for f in contact.get("custom_fields_values") or []
+           if str(f.get("field_code") or "").upper() == "PHONE" for v in f.get("values") or []]
+    return any(is_private_contact(phone=p) or is_private_contact(phone=norm_phone(p)) for p in raw)
 
 
 def _contacts(session: Any, base: str, leads: List[Dict[str, Any]]) -> Dict[int, Dict[str, Any]]:
@@ -123,25 +127,25 @@ def _contacts(session: Any, base: str, leads: List[Dict[str, Any]]) -> Dict[int,
     return out
 
 
-def _candidates(session: Any, base: str, calls: Iterable[Dict[str, Any]], analyses: Iterable[Dict[str, Any]], now: int) -> List[TalkMove]:
+def _candidates(session: Any, base: str, calls: Iterable[Dict[str, Any]], outcomes: Dict[str, str], now: int) -> List[TalkMove]:
     leads = [ld for ld in _get_paged(session, base, "/api/v4/leads", [
         ("limit", 250), ("with", "contacts"), ("filter[statuses][0][pipeline_id]", PIPELINE_ID),
         ("filter[statuses][0][status_id]", STATUS_ALOQA),
     ], "leads", max_pages=10) if is_real_lead(ld) and not is_quiet_lead(ld)]
     contacts = _contacts(session, base, leads)
-    by_phone, by_analysis = defaultdict(list), defaultdict(list)
+    by_phone = defaultdict(list)
     for c in calls:
         by_phone[norm_phone(c.get("client_number"))].append(c)
-    for a in analyses:
-        by_analysis[norm_phone(a.get("caller_phone"))].append(a)
     out = []
     for ld in leads:
         lid = _int(ld.get("id"))
         cards = [contacts.get(_int(c.get("id"))) for c in (ld.get("_embedded") or {}).get("contacts") or []]
-        if is_private_contact(lead_id=lid) or any(c is None or contact_blocked(c) for c in cards):
+        if is_private_contact(lead_id=lid) or any(_blocked(c) for c in cards):
             continue
         phones = {p for c in cards for p in _phones(c) if len(p) >= 9}
-        found = find_talk([c for p in phones for c in by_phone[p]], [a for p in phones for a in by_analysis[p]], now)
+        # Bitim ochilishidan oldingi suhbat boshqa bitimniki. Qoʻngʻiroqdan ochilgan lid biroz kech yaratiladi.
+        since = _int(ld.get("created_at")) - CREATED_GAP
+        found = find_talk([c for p in phones for c in by_phone[p] if _int(c.get("start_time")) >= since], outcomes, now)
         if found:
             call, analyzed = found
             out.append(TalkMove(lid, str(ld.get("name") or f"#{lid}"), _int(call.get("start_time")),
@@ -178,7 +182,7 @@ def _apply(session: Any, base: str, item: TalkMove) -> bool:
 
 def run_talk_stage(
     calls: Iterable[Dict[str, Any]],
-    analyses: Iterable[Dict[str, Any]],
+    outcomes: Dict[str, str],
     now: int,
     token: Optional[str] = None,
     session: Any = None,
@@ -199,7 +203,7 @@ def run_talk_stage(
         session = session or requests.Session()
         session.headers.update({"Authorization": f"Bearer {token}"})
         base = base or _base_url()
-        items = _candidates(session, base, calls, analyses, now)
+        items = _candidates(session, base, calls, outcomes, now)
         if items:
             events = _status_events(session, base, [i.lead_id for i in items], min(i.talk_ts for i in items))
             items = [i for i in items if not returned_by_hand(events, i.lead_id, i.talk_ts)][:MAX_MOVES]

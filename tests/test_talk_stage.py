@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sqlite3
 
 from src.services.call_analytics import talk_stage as ts
@@ -9,15 +10,17 @@ HOUR = 3600
 
 
 def talk(seconds, ago=2 * DAY, answered=1, phone=PHONE):
-    return {"client_number": phone, "answered": answered, "start_time": T - ago, "duration": seconds}
+    return {"client_number": phone, "answered": answered, "start_time": T - ago, "duration": seconds,
+            "db_call_id": seconds}
 
 
-def analysis(seconds, outcome, phone=PHONE):
-    return {"caller_phone": f"+{phone}", "duration_seconds": seconds, "outcome": outcome}
+def analysis(call_id, outcome):
+    """Testda qoʻngʻiroq ID si uning davomiyligiga teng."""
+    return str(call_id), outcome
 
 
 def found(calls, analyses=()):
-    hit = ts.find_talk(calls, analyses, T)
+    hit = ts.find_talk(calls, dict(analyses), T)
     return hit and (hit[0]["duration"], hit[1])
 
 
@@ -70,7 +73,7 @@ class Amo:
 
 
 def run(amo, mode="live"):
-    return ts.run_talk_stage([talk(200)], [analysis(200, "qayta_qongiroq")], T, token="tok", session=amo,
+    return ts.run_talk_stage([talk(200)], dict([analysis(200, "qayta_qongiroq")]), T, token="tok", session=amo,
                              base="https://x", mode=mode)
 
 
@@ -124,20 +127,42 @@ def test_report_lines():
     move = ts.TalkMove(1, "A <B>", T, 200, False, applied=True)
     text = "\n".join(talk_lines([move]))
     assert "A &lt;B&gt;" in text and "tahlil yoʻq" in text and "✅" in text
+    pending = "\n".join(talk_lines([ts.TalkMove(1, "A", T, 200, True), ts.TalkMove(2, "B", T, 200, True, failed=True)]))
+    assert "oʻtkazilmadi" in pending and "boʻlmadi" in pending and "Oʻtkazildi" not in pending and "oʻtdi" not in pending
     assert talk_lines([]) == [] and "tekshirilmagan" in talk_lines(None)[1]
 
 
-def test_load_analyses_reads_real_sqlite(tmp_path, monkeypatch):
+def test_load_outcomes_reads_real_sqlite(tmp_path, monkeypatch):
     from src.database_pool import db_pool
 
     path = tmp_path / "main.sqlite"
     con = sqlite3.connect(path)
-    con.execute("CREATE TABLE call_analyses (id INTEGER PRIMARY KEY, caller_phone TEXT, duration_seconds INTEGER, outcome TEXT)")
-    con.execute("INSERT INTO call_analyses VALUES (1, '+998901112233', 200, 'rad_etdi')")
+    con.execute("CREATE TABLE call_analyses (id INTEGER PRIMARY KEY, call_id TEXT, outcome TEXT)")
+    con.executemany("INSERT INTO call_analyses VALUES (?, ?, ?)", [
+        (1, "77", "qayta_qongiroq"), (2, "77", "rad_etdi"), (3, "78", None), (4, None, "rad_etdi")])
     con.commit()
     con.close()
     monkeypatch.setattr(db_pool, "local_path", path)
-    assert asyncio.run(ts.load_analyses()) == [{"caller_phone": "+998901112233", "duration_seconds": 200, "outcome": "rad_etdi"}]
+    assert asyncio.run(ts.load_outcomes()) == {"77": "rad_etdi", "78": ""}
+
+
+def test_similar_duration_does_not_borrow_other_calls_analysis():
+    refused, agreed = talk(200, ago=DAY), talk(201, ago=5 * DAY)
+    assert found([refused, agreed], [analysis(200, "rad_etdi"), analysis(201, "material_yuborish")]) is None
+    assert found([talk(200, ago=HOUR)], [analysis(201, "material_yuborish")]) is None
+
+
+def test_talk_before_deal_was_created_is_ignored():
+    assert run(Amo([lead(1, status=STATUS_ALOQA, created=T - HOUR)])) == []
+    assert len(run(Amo([lead(1, status=STATUS_ALOQA, created=T - 2 * DAY + 600)]))) == 1
+
+
+def test_phone_only_privacy_exclusion_blocks_move(tmp_path, monkeypatch):
+    policy = tmp_path / "privacy.json"
+    policy.write_text(json.dumps({"phones": [f"+{PHONE}"]}), encoding="utf-8")
+    monkeypatch.setenv("CRM_PRIVACY_EXCLUSIONS_PATH", str(policy))
+    amo = Amo([stuck()])
+    assert run(amo) == [] and amo.patches == []
 
 
 def test_talk_moves_reads_two_weeks_in_chunks_and_survives_errors(monkeypatch):
@@ -147,18 +172,29 @@ def test_talk_moves_reads_two_weeks_in_chunks_and_survives_errors(monkeypatch):
     from tests.test_seller_ownership import END
 
     async def rows():
-        return []
+        return {}
 
     spans = []
-    monkeypatch.setattr(hs, "load_analyses", rows)
+    monkeypatch.setattr(hs, "load_outcomes", rows)
     monkeypatch.setattr(hs, "fetch", lambda a, b: spans.append((a, b)) or [])
-    monkeypatch.setattr(hs, "run_talk_stage", lambda calls, analyses, now, mode: [])
+    monkeypatch.setattr(hs, "run_talk_stage", lambda calls, outcomes, now, mode: [])
     assert hs.talk_moves(END, "live") == []
     week = int(timedelta(days=7).total_seconds())
     assert spans == [(T - 2 * week, T - week), (T - week, T)]
 
+    tries = []
+
+    def flaky(a, b):
+        tries.append(a)
+        if len(tries) == 1:
+            raise hs.requests.ReadTimeout
+        return []
+
+    monkeypatch.setattr(hs, "fetch", flaky)
+    assert hs.talk_moves(END, "live") == [] and len(tries) == 3
+
     def broken(a, b):
-        raise TimeoutError
+        raise hs.requests.ReadTimeout
 
     monkeypatch.setattr(hs, "fetch", broken)
     assert hs.talk_moves(END, "live") is None and hs.talk_moves(END, "off") == []

@@ -22,7 +22,7 @@ from src.services.call_analytics.sales_control import (
 from src.services.call_analytics.seller_ownership import OWNERSHIP_DAYS, ownership_mode, run_ownership
 from src.services.call_analytics.stale_leads import run_stale
 from src.services.call_analytics.talk_stage import (
-    WINDOW_DAYS, load_analyses, run_talk_stage, talk_stage_mode,
+    WINDOW_DAYS, load_outcomes, run_talk_stage, talk_stage_mode,
 )
 import requests
 
@@ -256,27 +256,30 @@ def talk_moves(end, mode):
     if mode == 'off':
         return []
     try:
-        analyses = asyncio.run(load_analyses())
+        outcomes = asyncio.run(load_outcomes())
         calls = []
         for back in range(WINDOW_DAYS, 0, -7):  # haftalik boʻlak: 14 kun bittada soʻralsa Moizvonki javob bermadi
             since = end - timedelta(days=back)
-            calls += fetch(int(since.timestamp()), int((since + timedelta(days=7)).timestamp()))
+            span = int(since.timestamp()), int((since + timedelta(days=7)).timestamp())
+            try:
+                calls += fetch(*span)
+            except requests.RequestException:  # Moizvonki baʼzan javob bermaydi: bir marta qayta soʻraladi
+                calls += fetch(*span)
     except Exception as exc:  # noqa: BLE001 - asosiy hisobot baribir ketishi kerak
         print(f"Talk stage unavailable: {type(exc).__name__}", file=sys.stderr)
         return None
-    return run_talk_stage(calls, analyses, int(end.timestamp()), mode=mode)
+    return run_talk_stage(calls, outcomes, int(end.timestamp()), mode=mode)
 
 
 def talk_lines(items):
-    title = '\n<b>Gaplashilgan bitimlar «Mazmunli suhbat»ga oʻtdi</b>'
     if items is None:
         return ['\n<b>Gaplashilgan bitimlar</b>', 'Bosqichlar tekshirilmagan: maʼlumot oʻqilmadi.']
     if not items:
         return []
-    lines = [title]
+    lines = ['\n<b>Gaplashilgan bitimlar: «Mazmunli suhbat» bosqichi</b>']
     for it in items:
         mark = '✅' if it.applied else '❗' if it.failed else '🔎'
-        tail = ' Oʻtkazib boʻlmadi, qoʻlda oʻtkazing.' if it.failed else '' if it.applied else ' Oʻtishi kerak.'
+        tail = ' Oʻtkazib boʻlmadi, qoʻlda oʻtkazing.' if it.failed else ' Oʻtkazildi.' if it.applied else ' Oʻtishi kerak, oʻtkazilmadi.'
         basis = '' if it.analyzed else ', tahlil yoʻq'
         lines.append(f'{mark} {_lead(it.lead_id, it.lead_name)} — {it.seconds / 60:.1f} daq. suhbat{basis}.{tail}')
     return lines
