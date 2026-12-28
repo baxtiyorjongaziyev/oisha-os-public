@@ -109,10 +109,13 @@ def register_event_handlers(
             logger.error("[HISOBCHI] Dedicated handler failed: %s", exc, exc_info=True)
 
     if client:
+        from src.services.core.attendance.leave_requests import on_private_message
         from src.services.core.telegram.inbound_security import build_telethon_guard
         client.add_event_handler(
             build_telethon_guard(settings.OWNER_ID), events.NewMessage(incoming=True),
         )
+        # Xodim soʻragan ruxsat va egasining javobi (HR hisobi); hech kimga yozmaydi.
+        client.add_event_handler(on_private_message, events.NewMessage())
         # Kanal posti: egasiga tarqatish rejasi (yuborish faqat tasdiqdan keyin).
         client.add_event_handler(kanal_post_handler, events.NewMessage(chats=list(KANALLAR)))
         # Registered before the hisobchi handler, which may stop propagation.

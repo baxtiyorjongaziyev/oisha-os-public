@@ -173,6 +173,9 @@ async def today_text(db, day: date | None = None) -> str:
     day = day or datetime.now(_TZ).date()
     lines = await today_lines(db, day) or [
         "Hali hech kim ulanmagan. Xodimlar botga /ulanish Ism Familiya yozsin."]
+    from src.services.core.attendance import leave_requests
+
+    lines += await leave_requests.month_lines(db, day)
     return "\n".join([f"📋 <b>Davomat — {day.isoformat()}</b>", *lines])
 
 
