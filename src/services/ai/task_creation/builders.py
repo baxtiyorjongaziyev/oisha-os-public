@@ -36,7 +36,7 @@ def detect_task_type(text: str) -> int:
 
 def estimate_due_hours(text: str) -> int:
     text_lower = text.lower()
-    if any(word in text_lower for word in ["hozir", "darhol", "tez", "bugun"]):
+    if any(word in text_lower for word in ["hozir", "darhol", "tez", "bugun", "today"]):
         return 2
     elif any(word in text_lower for word in ["ertaga", "tomorrow", "next day"]):
         return 24
