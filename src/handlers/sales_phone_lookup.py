@@ -30,7 +30,10 @@ _BACKGROUND_TASKS: set[asyncio.Task] = set()
 # (questions, reports, "998... kimning lidi") belongs to other handlers.
 _PHONE_TOKEN_RE = re.compile(r"[+\d()\-]+")
 _MAX_TEXT_LEN = 80
-_STOP_WORDS = {"tel", "telefon", "raqam", "raqami", "mijoz", "ism"}
+_STOP_WORDS = {
+    "tel", "telefon", "raqam", "raqami", "mijoz", "ism",
+    "username", "usernamesi", "telegram", "telegrami", "top", "topib", "ber", "bering",
+}
 _REJECT_WORDS = {"kimning", "lidi"}
 
 
@@ -76,6 +79,22 @@ def _status_text(result: LookupResult) -> str:
     return "⚠️ Hozir qidirib boʻlmadi. Birozdan keyin qayta yozing."
 
 
+def _username_text(result: LookupResult) -> str:
+    """Second line of the answer: the confirmed username or the probable ones."""
+    username = (result.user or {}).get("username")
+    if username:
+        return f"✅ {result.phone}\n@{username}"
+    if result.candidates:
+        handles = "\n".join(f"@{h}" for h in result.candidates)
+        return (
+            f"❓ {result.phone}\nTaxminiy, yozishmada shu raqam yonida turgan:\n{handles}\n"
+            "Yozishdan oldin profilini tekshiring."
+        )
+    if result.status == STATUS_FOUND:
+        return f"ℹ️ {result.phone}: Telegrami bor, username qoʻymagan."
+    return _status_text(result)
+
+
 async def _note_on_lead(get_amocrm_client: Callable[[], Any], result: LookupResult) -> None:
     amocrm = get_amocrm_client() if get_amocrm_client else None
     user = result.user or {}
@@ -106,7 +125,7 @@ async def answer_phone_lookup(
     chat_id = message.chat.id
     if result.status != STATUS_FOUND:
         await bot.send_message(
-            chat_id, _status_text(result), message_thread_id=thread_id,
+            chat_id, _username_text(result), message_thread_id=thread_id,
             reply_to_message_id=message.message_id,
         )
         return result
@@ -115,6 +134,7 @@ async def answer_phone_lookup(
         chat_id, phone_number=result.phone, first_name=first, last_name=last or None,
         message_thread_id=thread_id, reply_to_message_id=message.message_id,
     )
+    await bot.send_message(chat_id, _username_text(result), message_thread_id=thread_id)
     if not result.cached and get_amocrm_client is not None:
         task = asyncio.create_task(_note_on_lead(get_amocrm_client, result))
         _BACKGROUND_TASKS.add(task)

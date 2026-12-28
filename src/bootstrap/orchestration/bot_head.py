@@ -111,6 +111,15 @@ async def init_aiogram_bot_head(
             return None
         return await fn(phone)
 
+    from src.database_pool import db_pool as _lookup_db_pool
+    from src.services.core.telegram.phone_lookup import PhoneLookupService
+
+    phone_lookup_service = PhoneLookupService(
+        _lookup_db_pool,
+        prod_lookup=_perform_global_lookup,
+        get_search_client=lambda: getattr(admin_bot, "user_client", None),
+    )
+
     dispatcher = maybe_build_admin_aiogram_dispatcher(
         enabled=True,
         owner_id=access_manager.owner_id,
@@ -125,7 +134,7 @@ async def init_aiogram_bot_head(
         get_team_capacity=_get_team_capacity,
         get_command_center=_get_command_center,
         get_amocrm_client=_get_amocrm_client,
-        perform_global_lookup=_perform_global_lookup,
+        perform_global_lookup=phone_lookup_service.lookup_card,
         db=db,
     )
     if dispatcher is None:
@@ -189,15 +198,13 @@ async def init_aiogram_bot_head(
         is_admin=access_manager.is_admin,
         db=db,
     )
-    from src.database_pool import db_pool as _lookup_db_pool
     from src.handlers.sales_phone_lookup import register_sales_phone_lookup_handlers
-    from src.services.core.telegram.phone_lookup import PhoneLookupService
 
     # Sotuv guruhida yalangʻoch raqam -> Telegram kontakt kartasi (GetLid oʻrnida).
     # Replyʼlar missing-phone handleriga qoladi; bu faqat mustaqil raqam xabari.
     register_sales_phone_lookup_handlers(
         dispatcher,
-        service=PhoneLookupService(_lookup_db_pool, prod_lookup=_perform_global_lookup),
+        service=phone_lookup_service,
         is_admin=access_manager.is_admin,
         get_amocrm_client=_get_amocrm_client,
     )

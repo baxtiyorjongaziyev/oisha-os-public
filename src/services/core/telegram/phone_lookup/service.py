@@ -11,10 +11,10 @@ import logging
 import os
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
-from src.services.core.telegram.phone_lookup import store
+from src.services.core.telegram.phone_lookup import sources, store
 
 logger = logging.getLogger("OishaPhoneLookup")
 
@@ -36,6 +36,8 @@ class LookupResult:
     phone: str = ""
     user: dict[str, Any] | None = None
     cached: bool = False
+    # Usernames seen next to the number in messages: probable, not confirmed.
+    candidates: list[str] = field(default_factory=list)
 
 
 def normalize_phone(raw: str) -> str:
@@ -90,11 +92,13 @@ class ScoutClient:
             return self._client
 
     async def lookup(self, phone: str) -> dict[str, Any] | None:
+        from telethon.errors import PhoneNotOccupiedError
         from telethon.tl.functions.contacts import ResolvePhoneRequest
 
         from src.services.core.telegram.temp_contacts import (
             delete_temp_contact,
             import_temp_contact,
+            is_flood_error,
         )
 
         client = await self._get()
@@ -103,8 +107,10 @@ class ScoutClient:
             if getattr(result, "users", None):
                 return _user_dict(result.users[0])
             return None
+        except PhoneNotOccupiedError:
+            return None
         except Exception as exc:
-            if "flood" in str(exc).lower():
+            if is_flood_error(exc):
                 raise
             logger.info("[PHONE-LOOKUP] resolvePhone failed (%s), import fallback", type(exc).__name__)
         user, newly_imported = await import_temp_contact(client, phone)
@@ -123,8 +129,10 @@ class PhoneLookupService:
         prod_lookup: Lookup | None = None,
         scout_lookup: Lookup | None = None,
         daily_limit: int | None = None,
+        get_search_client: Callable[[], Any] | None = None,
     ):
         self.db_pool = db_pool
+        self._get_search_client = get_search_client
         if scout_lookup is None:
             session = os.getenv("SCOUT_SESSION_STRING", "").strip()
             if session:
@@ -143,17 +151,31 @@ class PhoneLookupService:
     def available(self) -> bool:
         return self._lookup is not None
 
-    async def lookup(self, raw_phone: str) -> LookupResult:
+    async def lookup(self, raw_phone: str, *, use_quota: bool = True) -> LookupResult:
+        """Resolve a phone: own links, then Telegram, then usernames seen beside it."""
         phone = normalize_phone(raw_phone)
         if not phone:
             return LookupResult(STATUS_INVALID)
+        linked = await sources.find_linked_user(self.db_pool, phone)
+        if linked and linked["username"]:
+            return LookupResult(STATUS_FOUND, phone, linked, cached=True)
+        result = await self._resolve(phone, use_quota=use_quota)
+        if linked and result.status != STATUS_FOUND:
+            result = LookupResult(STATUS_FOUND, phone, linked, cached=True)
+        if not (result.user or {}).get("username"):
+            result.candidates = await sources.find_candidates(
+                self.db_pool, phone, get_client=self._get_search_client
+            )
+        return result
+
+    async def _resolve(self, phone: str, *, use_quota: bool) -> LookupResult:
         cached = await store.get_cached(self.db_pool, phone)
         if cached is not None:
             status = STATUS_FOUND if cached["found"] else STATUS_NOT_FOUND
             return LookupResult(status, phone, cached["user"], cached=True)
         if self._lookup is None:
             return LookupResult(STATUS_ERROR, phone)
-        if not await store.try_take_quota(self.db_pool, self.daily_limit):
+        if use_quota and not await store.try_take_quota(self.db_pool, self.daily_limit):
             return LookupResult(STATUS_LIMIT, phone)
         try:
             user = await self._lookup(phone)
@@ -162,3 +184,8 @@ class PhoneLookupService:
             return LookupResult(STATUS_ERROR, phone)
         await store.put_cached(self.db_pool, phone, user)
         return LookupResult(STATUS_FOUND if user else STATUS_NOT_FOUND, phone, user)
+
+    async def lookup_card(self, raw_phone: str) -> dict[str, Any]:
+        """Admin private chat: the same lookup as a plain dict, without the seller quota."""
+        result = await self.lookup(raw_phone, use_quota=False)
+        return {**(result.user or {}), "status": result.status, "candidates": result.candidates}
