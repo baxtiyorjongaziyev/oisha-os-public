@@ -1,4 +1,5 @@
 """Ruxsatga Oishaning qarori: chegara, kasallik, yetmagan xabar, egasining oʻzgartirishi."""
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -66,6 +67,25 @@ async def test_owner_reply_overrides_but_plain_talk_does_not(desk):
     assert await stored(desk) == [lr.APPROVED]
     assert await lr.decide(desk, telegram_id=111, text="yoʻq", sent_at=NOW, reply_to=5) == lr.DENIED
     assert await stored(desk) == [lr.DENIED] and await pc.get(desk, "2026-12-22", 111) is None
+
+
+async def test_two_requests_at_once_share_one_allowance(desk):
+    got = await asyncio.gather(ask(desk, "Bugun ishga bormayman"), ask(desk, "Ertaga ishga bormayman", mid=2))
+    assert sorted(got) == [lr.APPROVED, lr.DENIED]
+    assert "22.12 kuni" in desk.staff[0] and "23.12 kuni" in desk.staff[1]
+
+
+async def test_owner_answer_during_send_is_kept(desk):
+    request = await lr.record(desk, telegram_id=111, text="Bugun ishga bormayman", message_id=1, sent_at=NOW)
+    loop = asyncio.get_running_loop()
+
+    def slow_send(_tg, _text):
+        asyncio.run_coroutine_threadsafe(
+            lr.decide(desk, telegram_id=111, text="yoʻq", sent_at=NOW, reply_to=1), loop).result(5)
+        return True
+
+    got = await policy.answer(desk, RAYXON, request, "", NOW, to_employee=slow_send, to_owner=lambda _t: True)
+    assert got == lr.DENIED and await stored(desk) == [lr.DENIED]
 
 
 async def test_limit_and_switch_from_env(desk, monkeypatch):

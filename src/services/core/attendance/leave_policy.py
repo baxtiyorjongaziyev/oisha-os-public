@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 LIMITS = {lr.OFF: lr.OFF_DAYS_PER_MONTH, lr.REMOTE: 2, lr.LATE: 4, lr.EARLY: 2}
 FRESH = timedelta(hours=2)
+# Ikki soʻrov bir vaqtda kelsa ham oylik chegara bitta-bitta hisoblanadi.
+_one_at_a_time = asyncio.Lock()
 _ILL = re.compile(r"kasal|betob|mazam|mazza|shamol|isitma|temperatura|shifoxona|doktor|otravlen|zaharlan")
 _ACTION = {lr.OFF: "ishga kelmaslikka", lr.REMOTE: "uydan ishlashga", lr.LATE: "kech kelishga", lr.EARLY: "erta ketishga"}
 _ORDER = {lr.OFF: "Ishga keling.", lr.REMOTE: "Ofisga keling.", lr.LATE: "Ishga vaqtida keling.",
@@ -69,16 +71,22 @@ def _to_owner(text: str) -> bool:
     return _send(text)
 
 
-async def answer(db: Any, person: pc.Person, request: lr.Request, text: str, now: datetime, *,
+async def answer(db: Any, person: pc.Person, request: lr.Request, text: str, now: datetime, **send: Any) -> str:
+    """Yangi soʻrovga qaror beradi (soʻrovlar navbat bilan)."""
+    async with _one_at_a_time:
+        return await _answer_one(db, person, request, text, now, **send)
+
+
+async def _answer_one(db: Any, person: pc.Person, request: lr.Request, text: str, now: datetime, *,
                  to_employee: Callable[[int, str], bool] = _to_employee,
                  to_owner: Callable[[str], bool] = _to_owner) -> str:
-    """Yangi soʻrovga qaror beradi. Xodimga xabar yetmasa, soʻrov ochiq qoladi va egasiga aytiladi."""
+    """Xodimga xabar yetmasa, soʻrov ochiq qoladi va egasiga aytiladi."""
     if not enabled() or now - request.sent_at > FRESH:
         return lr.PENDING
     kind, day, name = request.kind, request.day, html.escape(person.name)
     used = await _used(db, person.telegram_id, day, kind)
     decision = lr.APPROVED if used < limit(kind) else lr.DENIED
-    when = "bugun" if day == request.sent_at.date().isoformat() else "ertaga"
+    when = f"{day[8:]}.{day[5:7]} kuni"
     if decision == lr.DENIED and _ILL.search(pc._plain(text)):
         await asyncio.to_thread(to_owner, f"🗓️ {name} {when} {_ACTION[kind]} ruxsat soʻradi. Oylik chegara tugagan, "
                                           "lekin sogʻligi sabab. Qarorni siz bering: xabariga javob yozing.")
@@ -88,6 +96,10 @@ async def answer(db: Any, person: pc.Person, request: lr.Request, text: str, now
         await asyncio.to_thread(to_owner, f"🗓️ {name} {when} {_ACTION[kind]} ruxsat soʻradi, bot unga yoza olmadi. "
                                           "Javobni oʻzingiz yozing.")
         return lr.PENDING
+    current = await db.execute("SELECT decision FROM attendance_leave_requests WHERE telegram_id = ? AND day = ?"
+                               " AND kind = ?", [person.telegram_id, day, kind])
+    if str(current[0]["decision"]) != lr.PENDING:
+        return str(current[0]["decision"])  # egasi shu orada oʻzi javob berdi: uning qarori qoladi
     await lr.save(db, person.telegram_id, day, kind, decision)
     verdict = "ruxsat berdim" if decision == lr.APPROVED else "ruxsat bermadim"
     count = used + (decision == lr.APPROVED)
