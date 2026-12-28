@@ -1,146 +1,46 @@
 """Dialoglar, xabarlar, zayavkalar va agent sozlamalari — lokal SQLite.
 
 `web_auth_store` kabi alohida fayl (`data/chat_manager.db`): Turso uzilsa ham
-kiruvchi xabarlar yo'qolmaydi. Funksiyalar sinxron; async koddan
-`asyncio.to_thread` orqali chaqiriladi. Yo'l `OISHA_CHAT_DB_PATH` bilan
+kiruvchi xabarlar yoʻqolmaydi. Funksiyalar sinxron; async koddan
+`asyncio.to_thread` orqali chaqiriladi. Yoʻl `OISHA_CHAT_DB_PATH` bilan
 almashtiriladi (testlar uchun).
 """
 from __future__ import annotations
 
 import hashlib
-import json
-import os
-import pathlib
 import re
-import sqlite3
 import time
 import unicodedata
 from typing import Any, Dict, List, Optional
 
-CHANNELS = ("telegram", "instagram")
-MODES = ("ai", "operator")
-REQUEST_CATEGORIES = {
-    "lead": "Zayavka",
-    "interested": "Qiziqqan mijoz",
-    "complaint": "E'tiroz va shikoyat",
-    "suggestion": "Taklif",
-}
-REQUEST_STATUSES = ("open", "taken", "done")
-
-# docs/reveo-clone-spec.md 3.5 — panel "Sozlamalar → Agent" maydonlari.
-DEFAULT_SETTINGS: Dict[str, Any] = {
-    "auto_reply": False,
-    "messages_per_reply": 1,
-    "pause_before_reply_sec": 3,
-    "pause_between_messages_sec": 0.7,
-    "video_analysis": False,
-    "follow_ups": False,
-    "language": "uz",
-    "agent_type": "balanced",
-    "informativeness": 3,
-    "reply_length": 3,
-    "sales_goal": (
-        "Lidni malakalash, savollarga javob berish va qiziqqan mijozni keyingi "
-        "foydali qadamga olib borish."
-    ),
-    "offer_rules": (
-        "Narx, kafolat, chegirma, muddat yoki to'lov shartini o'ylab topma. "
-        "Javob joriy biznes ma'lumotiga bog'liq bo'lsa, menejerdan tasdiq so'ra."
-    ),
-    "qualification": (
-        "Bir vaqtda bitta savol ber: ehtiyoj, muddat, byudjet, joylashuv yoki kontakt."
-    ),
-    "handoff": (
-        "Mijoz odam, to'lov, shartnoma so'rasa yoki ma'lum faktlardan tashqari "
-        "savol bersa — menejerga ber."
-    ),
-    "tone": "Do'stona, qisqa, hurmat bilan (siz).",
-}
-_SETTING_LIMITS = {
-    "messages_per_reply": (1, 3),
-    "pause_before_reply_sec": (0, 60),
-    "pause_between_messages_sec": (0, 10),
-    "informativeness": (1, 5),
-    "reply_length": (1, 5),
-}
-
-
-def _db_path() -> pathlib.Path:
-    return pathlib.Path(os.getenv("OISHA_CHAT_DB_PATH", "data/chat_manager.db"))
-
-
-def _conn() -> sqlite3.Connection:
-    path = _db_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=10.0)
-    conn.row_factory = sqlite3.Row
-    conn.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS dialogs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            channel TEXT NOT NULL,
-            external_id TEXT NOT NULL,
-            name TEXT NOT NULL DEFAULT '',
-            phone TEXT NOT NULL DEFAULT '',
-            mode TEXT NOT NULL DEFAULT 'ai',
-            starred INTEGER NOT NULL DEFAULT 0,
-            unread INTEGER NOT NULL DEFAULT 0,
-            last_text TEXT NOT NULL DEFAULT '',
-            last_direction TEXT NOT NULL DEFAULT 'in',
-            last_at REAL NOT NULL,
-            extracted_at REAL NOT NULL DEFAULT 0,
-            UNIQUE(channel, external_id)
-        );
-        CREATE TABLE IF NOT EXISTS dialog_messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            dialog_id INTEGER NOT NULL,
-            direction TEXT NOT NULL,
-            author TEXT NOT NULL,
-            text TEXT NOT NULL,
-            created_at REAL NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS ix_dialog_messages_dialog
-            ON dialog_messages(dialog_id, created_at);
-        CREATE TABLE IF NOT EXISTS instagram_reply_guards (
-            external_id TEXT NOT NULL,
-            fingerprint TEXT NOT NULL,
-            expires_at REAL NOT NULL,
-            PRIMARY KEY(external_id, fingerprint)
-        );
-        CREATE INDEX IF NOT EXISTS ix_instagram_reply_guards_expiry
-            ON instagram_reply_guards(expires_at);
-        CREATE TABLE IF NOT EXISTS chat_requests (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            dialog_id INTEGER NOT NULL,
-            category TEXT NOT NULL,
-            summary TEXT NOT NULL,
-            phone TEXT NOT NULL DEFAULT '',
-            status TEXT NOT NULL DEFAULT 'open',
-            amocrm_lead_id INTEGER,
-            created_at REAL NOT NULL,
-            UNIQUE(dialog_id, category)
-        );
-        CREATE TABLE IF NOT EXISTS agent_settings (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            data TEXT NOT NULL,
-            updated_at REAL NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS knowledge (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            body TEXT NOT NULL,
-            updated_at REAL NOT NULL
-        );
-        """
-    )
-    # 1-bosqich bazalarida bu ustun yo'q — bir martalik migratsiya.
-    try:
-        conn.execute("ALTER TABLE dialogs ADD COLUMN followups_sent INTEGER NOT NULL DEFAULT 0")
-    except sqlite3.OperationalError as exc:
-        if "duplicate column" not in str(exc).lower():
-            raise
-    return conn
-
+from src.services.core.chat_manager.store_db import (
+    CHANNELS,
+    DEFAULT_SETTINGS,
+    KNOWLEDGE_LIMIT,
+    MAX_FOLLOWUPS,
+    MODES,
+    REQUEST_CATEGORIES,
+    REQUEST_STATUSES,
+    _KNOWLEDGE_BODY_MAX,
+    _SETTING_LIMITS,
+    _conn,
+    _db_path,
+    _row,
+)
+from src.services.core.chat_manager.store_extras import (
+    _clean_knowledge,
+    add_knowledge,
+    delete_knowledge,
+    get_settings,
+    list_knowledge,
+    list_requests,
+    request_counts,
+    set_request_lead,
+    set_request_status,
+    update_knowledge,
+    update_settings,
+    upsert_request,
+)
 
 _IG_REPLY_WINDOW = 24 * 3600
 _IG_SEND_RESERVATION = 120
@@ -193,10 +93,6 @@ def confirm_instagram_reply(sender_id: str, claim: tuple[str, float], *, now: fl
         return bool(changed.rowcount)
 
 
-def _row(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
-    return dict(row) if row is not None else None
-
-
 def record_message(
     channel: str,
     external_id: str,
@@ -208,7 +104,7 @@ def record_message(
     phone: str = "",
     now: Optional[float] = None,
 ) -> int:
-    """Xabarni saqlaydi va dialog id'sini qaytaradi.
+    """Xabarni saqlaydi va dialog idʼsini qaytaradi.
 
     direction: "in" (mijoz) yoki "out" (AI qoralama / operator).
     author: "client", "ai_draft", "operator".
@@ -220,7 +116,7 @@ def record_message(
         raise ValueError("empty message")
     ts = now if now is not None else time.time()
     unread_inc = 1 if direction == "in" else 0
-    # AI qoralamasi mijozga ketmaydi — dialog hali "javob kutmoqda" bo'lib qoladi.
+    # AI qoralamasi mijozga ketmaydi — dialog hali "javob kutmoqda" boʻlib qoladi.
     state_direction = "in" if author == "ai_draft" else direction
     with _conn() as c:
         c.execute(
@@ -352,199 +248,6 @@ def mark_extracted(dialog_id: int, now: Optional[float] = None) -> None:
         )
 
 
-def upsert_request(dialog_id: int, category: str, summary: str, phone: str = "",
-                   now: Optional[float] = None) -> tuple[int, bool]:
-    """(request_id, yangi_mi). Bir dialogda bir kategoriya — bitta zayavka."""
-    if category not in REQUEST_CATEGORIES:
-        raise ValueError(f"unknown category: {category}")
-    ts = now if now is not None else time.time()
-    with _conn() as c:
-        existing = c.execute(
-            "SELECT id FROM chat_requests WHERE dialog_id = ? AND category = ?",
-            (dialog_id, category),
-        ).fetchone()
-        if existing:
-            c.execute(
-                "UPDATE chat_requests SET summary = ?, "
-                "phone = CASE WHEN ? != '' THEN ? ELSE phone END WHERE id = ?",
-                (summary[:500], phone, phone, existing["id"]),
-            )
-            return int(existing["id"]), False
-        cur = c.execute(
-            "INSERT INTO chat_requests (dialog_id, category, summary, phone, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (dialog_id, category, summary[:500], phone, ts),
-        )
-        return int(cur.lastrowid), True
-
-
-def set_request_lead(request_id: int, lead_id: int) -> None:
-    with _conn() as c:
-        c.execute(
-            "UPDATE chat_requests SET amocrm_lead_id = ? WHERE id = ?", (lead_id, request_id)
-        )
-
-
-def list_requests(
-    dialog_id: Optional[int] = None,
-    *,
-    category: str = "",
-    status: str = "",
-    has_phone: Optional[bool] = None,
-    query: str = "",
-    limit: int = 300,
-) -> List[Dict[str, Any]]:
-    if category and category not in REQUEST_CATEGORIES:
-        raise ValueError(f"unknown category: {category}")
-    if status and status not in REQUEST_STATUSES:
-        raise ValueError(f"unknown status: {status}")
-    where: List[str] = []
-    params: List[Any] = []
-    if dialog_id is not None:
-        where.append("r.dialog_id = ?")
-        params.append(dialog_id)
-    if category:
-        where.append("r.category = ?")
-        params.append(category)
-    if status:
-        where.append("r.status = ?")
-        params.append(status)
-    if has_phone is True:
-        where.append("r.phone != ''")
-    elif has_phone is False:
-        where.append("r.phone = ''")
-    if query.strip():
-        where.append("(d.name LIKE ? OR r.summary LIKE ? OR r.phone LIKE ?)")
-        like = f"%{query.strip()}%"
-        params += [like, like, like]
-    sql = (
-        "SELECT r.*, d.name, d.channel, d.external_id FROM chat_requests r "
-        "JOIN dialogs d ON d.id = r.dialog_id"
-    )
-    if where:
-        sql += " WHERE " + " AND ".join(where)
-    params.append(max(1, min(limit, 1000)))
-    with _conn() as c:
-        rows = c.execute(sql + " ORDER BY r.created_at DESC LIMIT ?", params).fetchall()
-    return [dict(r) for r in rows]
-
-
-def request_counts() -> Dict[str, Dict[str, int]]:
-    """Kategoriya bo'yicha {total, open} — Zayavkalar kartalari uchun."""
-    counts = {key: {"total": 0, "open": 0} for key in REQUEST_CATEGORIES}
-    with _conn() as c:
-        rows = c.execute(
-            "SELECT category, COUNT(*) AS total, "
-            "SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_count "
-            "FROM chat_requests GROUP BY category"
-        ).fetchall()
-    for row in rows:
-        if row["category"] in counts:
-            counts[row["category"]] = {"total": row["total"], "open": row["open_count"] or 0}
-    return counts
-
-
-def set_request_status(request_id: int, status: str) -> bool:
-    if status not in REQUEST_STATUSES:
-        raise ValueError(f"unknown status: {status}")
-    with _conn() as c:
-        cur = c.execute(
-            "UPDATE chat_requests SET status = ? WHERE id = ?", (status, request_id)
-        )
-        return cur.rowcount > 0
-
-
-def get_settings() -> Dict[str, Any]:
-    with _conn() as c:
-        row = c.execute("SELECT data FROM agent_settings WHERE id = 1").fetchone()
-    stored = json.loads(row["data"]) if row else {}
-    return {**DEFAULT_SETTINGS, **{k: v for k, v in stored.items() if k in DEFAULT_SETTINGS}}
-
-
-def update_settings(changes: Dict[str, Any]) -> Dict[str, Any]:
-    unknown = set(changes) - set(DEFAULT_SETTINGS)
-    if unknown:
-        raise ValueError(f"unknown settings: {sorted(unknown)}")
-    merged = get_settings()
-    for key, value in changes.items():
-        default = DEFAULT_SETTINGS[key]
-        if isinstance(default, bool):
-            if not isinstance(value, bool):
-                raise ValueError(f"{key} must be bool")
-        elif isinstance(default, (int, float)):
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ValueError(f"{key} must be a number")
-            low, high = _SETTING_LIMITS[key]
-            if not low <= value <= high:
-                raise ValueError(f"{key} must be between {low} and {high}")
-            value = int(value) if isinstance(default, int) else float(value)
-        else:
-            if not isinstance(value, str) or len(value) > 2000:
-                raise ValueError(f"{key} must be text up to 2000 chars")
-            value = value.strip()
-        merged[key] = value
-    with _conn() as c:
-        c.execute(
-            "INSERT INTO agent_settings (id, data, updated_at) VALUES (1, ?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
-            (json.dumps(merged, ensure_ascii=False), time.time()),
-        )
-    return merged
-
-
-# --- Bilimlar bazasi ---------------------------------------------------------
-
-KNOWLEDGE_LIMIT = 200
-_KNOWLEDGE_BODY_MAX = 4000
-
-
-def _clean_knowledge(title: str, body: str) -> tuple[str, str]:
-    title, body = (title or "").strip(), (body or "").strip()
-    if not title or len(title) > 200:
-        raise ValueError("title must be 1-200 chars")
-    if not body or len(body) > _KNOWLEDGE_BODY_MAX:
-        raise ValueError(f"body must be 1-{_KNOWLEDGE_BODY_MAX} chars")
-    return title, body
-
-
-def list_knowledge() -> List[Dict[str, Any]]:
-    with _conn() as c:
-        rows = c.execute("SELECT * FROM knowledge ORDER BY title COLLATE NOCASE").fetchall()
-    return [dict(r) for r in rows]
-
-
-def add_knowledge(title: str, body: str) -> int:
-    title, body = _clean_knowledge(title, body)
-    with _conn() as c:
-        if c.execute("SELECT COUNT(*) FROM knowledge").fetchone()[0] >= KNOWLEDGE_LIMIT:
-            raise ValueError(f"knowledge base is limited to {KNOWLEDGE_LIMIT} entries")
-        cur = c.execute(
-            "INSERT INTO knowledge (title, body, updated_at) VALUES (?, ?, ?)",
-            (title, body, time.time()),
-        )
-        return int(cur.lastrowid)
-
-
-def update_knowledge(entry_id: int, title: str, body: str) -> bool:
-    title, body = _clean_knowledge(title, body)
-    with _conn() as c:
-        cur = c.execute(
-            "UPDATE knowledge SET title = ?, body = ?, updated_at = ? WHERE id = ?",
-            (title, body, time.time(), entry_id),
-        )
-        return cur.rowcount > 0
-
-
-def delete_knowledge(entry_id: int) -> bool:
-    with _conn() as c:
-        return c.execute("DELETE FROM knowledge WHERE id = ?", (entry_id,)).rowcount > 0
-
-
-# --- Proaktiv eslatmalar (faqat qoralama) ------------------------------------
-
-MAX_FOLLOWUPS = 2
-
-
 def dialogs_needing_followup(idle_sec: float = 86400, now: Optional[float] = None,
                              limit: int = 20) -> List[Dict[str, Any]]:
     """Operator javob bergan, keyin mijoz `idle_sec` jim qolgan AI-rejim dialoglari."""
@@ -563,7 +266,7 @@ def save_followup_draft(dialog_id: int, expected_last_at: float, text: str,
     """Eslatma qoralamasini saqlaydi va kvotani shu tranzaksiyada sarflaydi.
 
     Generatsiya paytida mijoz yozgan, operator olgan yoki boshqa xabar kelgan
-    bo'lsa (`last_at` o'zgargan) — hech narsa yozilmaydi va False qaytadi.
+    boʻlsa (`last_at` oʻzgargan) — hech narsa yozilmaydi va False qaytadi.
     """
     text = (text or "").strip()
     if not text:
@@ -585,3 +288,19 @@ def save_followup_draft(dialog_id: int, expected_last_at: float, text: str,
             (dialog_id, text[:4000], ts),
         )
     return True
+
+
+__all__ = [
+    "CHANNELS", "DEFAULT_SETTINGS", "KNOWLEDGE_LIMIT", "MAX_FOLLOWUPS", "MODES",
+    "REQUEST_CATEGORIES", "REQUEST_STATUSES",
+    "_FILTERS", "_IG_APOSTROPHES", "_IG_REPLY_WINDOW", "_IG_SEND_RESERVATION",
+    "_KNOWLEDGE_BODY_MAX", "_SETTING_LIMITS", "_clean_knowledge", "_conn",
+    "_db_path", "_instagram_fingerprint", "_row",
+    "add_knowledge", "confirm_instagram_reply", "delete_knowledge", "dialog_counts",
+    "dialogs_needing_extraction", "dialogs_needing_followup", "get_dialog",
+    "get_messages", "get_settings", "list_dialogs", "list_knowledge",
+    "list_requests", "mark_extracted", "mark_read", "record_message",
+    "request_counts", "reserve_instagram_reply", "save_followup_draft",
+    "set_mode", "set_request_lead", "set_request_status", "set_starred",
+    "update_knowledge", "update_settings", "upsert_request",
+]
