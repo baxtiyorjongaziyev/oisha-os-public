@@ -105,6 +105,10 @@ async def test_only_staff_private_chat_is_read_and_text_is_not_stored(db, monkey
         message = SimpleNamespace(message="Kasalman, bugun ishga bormayman", id=7, date=NOW, fwd_from=None)
         return SimpleNamespace(**{"is_private": True, "chat_id": 111, "out": False, "message": message, **kw})
 
+    async def no_answer(*_a, **_k):
+        return lr.PENDING
+
+    monkeypatch.setattr("src.services.core.attendance.leave_policy.answer", no_answer)
     await lr.init_table(db)
     for bad in (event(is_private=False), event(chat_id=999)):
         await lr.on_private_message(bad)

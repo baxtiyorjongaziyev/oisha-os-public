@@ -2,13 +2,14 @@
 
 Faqat jamoa roʻyxatidagi xodim bilan egasi orasidagi shaxsiy chat oʻqiladi. Bazaga soʻrov turi,
 kuni va egasining javobi yoziladi: xabar matni ham, sababi (masalan, kasallik) ham saqlanmaydi.
-Hech kimga xabar yuborilmaydi; hisob kechki davomat xabarining oxirida chiqadi.
+Qarorni ``leave_policy`` beradi; hisob kechki davomat xabarining oxirida chiqadi.
 """
 from __future__ import annotations
 
 import html
 import logging
 import re
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -54,6 +55,13 @@ _YES = re.compile(r"^(?:(?:v?a?\s*alaykum\s+assalom|alloh shifo bersin)\W*)?"
                   r"(?:ha+|aha+|ok|okey|xoʻp|hop|xop|boʻladi|boladi|mayli|roziman|ruxsat(?=\W*$|\s+ber(?:aman|dim|ildi)\b))\b")
 
 
+@dataclass(frozen=True)
+class Request:
+    day: str
+    kind: str
+    sent_at: datetime
+
+
 def classify(text: str) -> str | None:
     """Xodimning gapi ruxsat soʻrovimi va qanday (mijoz yoki boshqa odam haqidagi gap emas)."""
     clean = re.sub(r"\s+", " ", pc._plain(text))
@@ -76,47 +84,58 @@ async def init_table(db: Any) -> None:
     await db.commit()
 
 
-async def record(db: Any, *, telegram_id: int, text: str, message_id: int, sent_at: datetime) -> str | None:
-    """Soʻrovni yozadi; ``sent_at`` Toshkent vaqtida boʻlishi kerak."""
+async def record(db: Any, *, telegram_id: int, text: str, message_id: int, sent_at: datetime) -> Request | None:
+    """Yangi soʻrovni yozadi (shu kun va tur uchun takrori None); ``sent_at`` Toshkent vaqtida boʻlishi kerak."""
     kind = classify(text)
     if kind is None:
         return None
     day = sent_at.date() + timedelta(days=1 if re.search(r"\bertaga\b", pc._plain(text)) else 0)
     await init_table(db)
+    if await db.execute("SELECT 1 FROM attendance_leave_requests WHERE telegram_id = ? AND day = ? AND kind = ?",
+                        [telegram_id, day.isoformat(), kind]):
+        return None
     await db.execute(
         "INSERT OR IGNORE INTO attendance_leave_requests (telegram_id, day, kind, message_id, asked_at)"
         " VALUES (?, ?, ?, ?, ?)", [telegram_id, day.isoformat(), kind, message_id, int(sent_at.timestamp())])
     await db.commit()
-    return kind
+    return Request(day.isoformat(), kind, sent_at)
+
+
+async def save(db: Any, telegram_id: int, day: str, kind: str, decision: str) -> None:
+    """Qarorni yozadi va botning "ofisga chiqdingizmi?" savolini unga moslaydi."""
+    await db.execute("UPDATE attendance_leave_requests SET decision = ?"
+                     " WHERE telegram_id = ? AND day = ? AND kind = ?", [decision, telegram_id, day, kind])
+    if kind in (OFF, REMOTE):
+        await pc.init_table(db)
+        status = pc.OFF if kind == OFF else pc.REMOTE
+        if decision == APPROVED:
+            await db.execute(
+                "INSERT INTO attendance_presence_chat (day, telegram_id, status, asks, unclear, last_ask_at)"
+                " VALUES (?, ?, ?, 0, 0, 0) ON CONFLICT (day, telegram_id)"
+                " DO UPDATE SET status = excluded.status, unclear = 0", [day, telegram_id, status])
+        else:
+            await db.execute("DELETE FROM attendance_presence_chat WHERE day = ? AND telegram_id = ? AND status = ?",
+                             [day, telegram_id, status])
+    await db.commit()
 
 
 async def decide(db: Any, *, telegram_id: int, text: str, sent_at: datetime,
                  reply_to: int | None = None) -> str | None:
-    """Egasining javobini xodimning soʻroviga bogʻlaydi: reply qilingan boʻlsa oʻshanga, boʻlmasa oxirgisiga."""
+    """Egasining javobi. Reply Oisha qarorini ham oʻzgartiradi; replysiz gap faqat ochiq soʻrovga tegishli."""
     decision = decision_of(text)
     if decision is None:
         return None
     await init_table(db)
     now = int(sent_at.timestamp())
     rows = await db.execute(
-        "SELECT day, kind, message_id FROM attendance_leave_requests WHERE telegram_id = ? AND decision = 'pending'"
+        "SELECT day, kind, message_id, decision FROM attendance_leave_requests WHERE telegram_id = ?"
         " AND asked_at BETWEEN ? AND ? ORDER BY asked_at DESC",
         [telegram_id, now - int(DECIDE_WITHIN.total_seconds()), now])
-    rows = [r for r in rows if r["message_id"] == reply_to] or rows
+    quoted = [r for r in rows if reply_to and r["message_id"] == reply_to]
+    rows = quoted or [r for r in rows if str(r["decision"]) == PENDING]
     if not rows:
         return None
-    day, kind = str(rows[0]["day"]), str(rows[0]["kind"])
-    await db.execute("UPDATE attendance_leave_requests SET decision = ?"
-                     " WHERE telegram_id = ? AND day = ? AND kind = ?", [decision, telegram_id, day, kind])
-    if decision == APPROVED and kind in (OFF, REMOTE):
-        # Ruxsat berilgan kuni bot "ofisga chiqdingizmi?" deb qayta soʻramaydi.
-        await pc.init_table(db)
-        await db.execute(
-            "INSERT INTO attendance_presence_chat (day, telegram_id, status, asks, unclear, last_ask_at)"
-            " VALUES (?, ?, ?, 0, 0, 0) ON CONFLICT (day, telegram_id)"
-            " DO UPDATE SET status = excluded.status, unclear = 0",
-            [day, telegram_id, pc.OFF if kind == OFF else pc.REMOTE])
-    await db.commit()
+    await save(db, telegram_id, str(rows[0]["day"]), str(rows[0]["kind"]), decision)
     return decision
 
 
@@ -147,7 +166,8 @@ async def on_private_message(event: Any) -> None:
         if not pc.enabled() or not event.is_private or getattr(event.message, "fwd_from", None):
             return
         chat_id = int(event.chat_id or 0)
-        if chat_id not in {p.telegram_id for p in pc.staff()}:
+        person = next((p for p in pc.staff() if p.telegram_id == chat_id), None)
+        if person is None:
             return
         from src.database_pool import db_pool
         from src.time_utils import get_local_now
@@ -158,6 +178,11 @@ async def on_private_message(event: Any) -> None:
             await decide(db_pool, telegram_id=chat_id, text=text, sent_at=sent_at,
                          reply_to=getattr(event.message, "reply_to_msg_id", None))
         else:
-            await record(db_pool, telegram_id=chat_id, text=text, message_id=int(event.message.id), sent_at=sent_at)
+            request = await record(db_pool, telegram_id=chat_id, text=text,
+                                   message_id=int(event.message.id), sent_at=sent_at)
+            if request is not None:
+                from src.services.core.attendance import leave_policy
+
+                await leave_policy.answer(db_pool, person, request, text, get_local_now())
     except Exception:
         logger.warning("[HR] Ruxsat soʻrovini yozib boʻlmadi.", exc_info=True)
