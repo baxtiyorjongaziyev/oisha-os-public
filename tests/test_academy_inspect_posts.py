@@ -158,9 +158,12 @@ def test_normalized_poll_question_and_day_alone_not_proof():
 
 def test_pinned_lesson_links_and_quiz_caption_are_not_files():
     index = Obj(message="Lessons\n04/64 #PS_04\n05/64 #PS_05")
+    preview = Obj(message=index.message, media=Obj(webpage=Obj()),
+                  video=Obj(size=ROW["video_bytes"]))
+    link = Obj(message="04/64 #PS_04", media=Obj(webpage=Obj()))
     quiz = _poll(ROW["quiz"]["question"], caption=ROW["quiz"]["question"])
     for kind in ("video", "pdf"):
-        assert matches([index, quiz], ROW, kind) == []
+        assert matches([index, link, preview, quiz], ROW, kind) == []
 
 
 def test_utc_date_conversion_and_prior_day_recovery():

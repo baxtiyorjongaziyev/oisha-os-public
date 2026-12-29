@@ -106,6 +106,28 @@ async def test_index_delay_and_restart_do_not_duplicate(channel, tmp_path):
     channel.save_video.assert_awaited_once()
 
 
+@pytest.mark.parametrize("expired,changed", [(False, False), (True, False), (True, True)])
+async def test_restart_after_save_without_scheduled_source(channel, tmp_path, expired, changed):
+    rows, db = [lesson(4)], tmp_path / "archive.db"
+    normal = channel.saved_videos
+    channel.saved_videos = AsyncMock(return_value=[])
+    with Journal(db) as first:
+        assert await backup_step(channel, first, rows, [scheduled(4)], NOW) == 0
+    channel.saved_videos = normal
+    when = NOW + timedelta(days=2 if expired else 0)
+    with Journal(db) as second:
+        if changed:
+            channel.shelf[0].media.document.id += 1
+            with pytest.raises(ValueError):
+                await backup_step(channel, second, rows, [], when)
+            assert second.archived() == {}
+        else:
+            assert await backup_step(channel, second, rows, [], when) == 1
+            media = await restored(channel, second, rows[0])
+            assert media.id.id == 704
+    channel.save_video.assert_awaited_once()
+
+
 @pytest.mark.parametrize("issue", ["duplicate", "protected", "day", "time", "changed", "missing-tag"])
 async def test_untrusted_scheduled_sources_never_saved(issue, channel, journal):
     msg = scheduled(4, transcoded=True)

@@ -140,6 +140,9 @@ def _quiz_match(message: Any, poll: Any, row: dict, caption: str) -> bool:
 
 
 def _file_match(message: Any, row: dict, kind: str, caption: str) -> bool:
+    # Telegram exposes a link preview's video via the same shortcut as an upload.
+    if getattr(getattr(message, "media", None), "webpage", None) is not None:
+        return False
     actual, size = _file_kind(message)
     header = _HEADER.match(caption)
     declared = None

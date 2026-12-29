@@ -68,10 +68,33 @@ def _readback(inventory: list, row: dict, source: Any, marker: str) -> int | Non
     return saved.id
 
 
+async def _recover_receipts(channel: Channel, journal: Journal, rows: list) -> None:
+    """A crash may separate a successful save from recording its message ID."""
+    inventory = None
+    for row in rows:
+        day = row["day"]
+        signature = journal.receipt(day, "backup_meta")
+        if not signature or journal.receipt(day, "backup"):
+            continue
+        if inventory is None:
+            inventory = await channel.saved_videos()
+        prefix = f"{_SERIES}D{day:02d} "
+        saved = next((m for m in inventory if (m.message or "").startswith(prefix)), None)
+        if not saved:
+            continue
+        marker = _marker(row, saved)
+        if _identity(channel, row, marker) != signature:
+            raise Conflict("Saved video does not match verified source")
+        saved_id = _readback(inventory, row, saved, marker)
+        if saved_id is not None:
+            journal.confirm(day, "backup", saved_id)
+
+
 async def backup_step(
     channel: Channel, journal: Journal, rows: list, pending: list, now: datetime,
 ) -> int:
     """Recover receipts first, then add at most one new self-chat video per pass."""
+    await _recover_receipts(channel, journal, rows)
     archived = journal.archived()
     first = today(now)
     inventory = None
@@ -110,6 +133,11 @@ async def restored(channel: Channel, journal: Journal, row: dict):
     """Refresh Telegram's media reference and reject a changed message, marker or file."""
     day = row["day"]
     saved_id = journal.receipt(day, "backup")
+    if not saved_id and journal.receipt(day, "backup_meta"):
+        await _recover_receipts(channel, journal, [row])
+        saved_id = journal.receipt(day, "backup")
+        if not saved_id:
+            raise FileNotFoundError("Pending recovery message not found")
     if not saved_id:
         raise Conflict("No verified recovery message for lesson")
     message = await channel.saved_video(saved_id)

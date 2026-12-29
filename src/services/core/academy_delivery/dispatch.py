@@ -53,7 +53,7 @@ class Delivery:
             data = await asyncio.to_thread(self.drive.pdf, row)
             file = await self.channel.pdf(data, f"PS-{day:02d}.pdf")
             return file, row["pdf_caption"]
-        if self.use_archive and self.journal.receipt(day, "backup"):
+        if self.use_archive and self.journal.receipt(day, "backup_meta"):
             from .archive import restored
             try:
                 return await restored(self.channel, self.journal, row), row["caption"]
