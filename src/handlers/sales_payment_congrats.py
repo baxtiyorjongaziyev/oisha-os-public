@@ -6,6 +6,7 @@ Keep the existing handler name and state key for registration and deduplication.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any, Dict, Optional
 
@@ -26,6 +27,8 @@ logger = structlog.get_logger()
 
 _FIELD_RE = re.compile(r"^[^\w]*(?P<label>[^:\n]+?)\s*:\s*(?P<value>.*?)\s*$")
 _CARD_MARKER_RE = re.compile(r"to.?lov tasdiqlash")
+_LOCK = asyncio.Lock()  # ketma-ket kelgan ikki tahrir ikkita soʻrov yubormasin
+INCOMPLETE = "incomplete"  # karta toʻliq emas deb qaytarilgan, tuzatilishi kutilmoqda
 
 
 def parse_payment_card(text: str) -> Optional[Dict[str, Optional[str]]]:
@@ -108,13 +111,26 @@ async def _congratulate_on_reply(event: Any) -> None:
 
 
 async def sales_payment_congrats_handler(event: Any) -> None:
-    """Kartani moliyachiga tasdiqlash tugmalari bilan yuboradi."""
+    """Yangi xabar: karta boʻlsa moliyachiga tugma bilan yuboradi, "✅" javobi boʻlsa tabriklaydi."""
     text = getattr(event.message, "message", None) or ""
-    if not parse_payment_card(text):
-        if is_approval(text):
-            await _congratulate_on_reply(event)
-        return
+    if parse_payment_card(text):
+        await _request_confirmation(event, text, expected=None)
+    elif is_approval(text):
+        await _congratulate_on_reply(event)
 
+
+async def sales_payment_card_edited_handler(event: Any) -> None:
+    """Toʻliq emas deb qaytarilgan karta oʻsha xabarning oʻzida tuzatilsa, uni ham tasdiqqa yuboradi.
+
+    Boshqa tahrirlar eʼtiborsiz qoladi: Telegram reaksiyani ham tahrir deb yuboradi.
+    """
+    text = getattr(event.message, "message", None) or ""
+    if parse_payment_card(text):
+        await _request_confirmation(event, text, expected=INCOMPLETE)
+
+
+async def _request_confirmation(event: Any, text: str, *, expected: Optional[str]) -> None:
+    """``expected``: kartaning hozirgi holati, None (hali koʻrilmagan) yoki INCOMPLETE."""
     sender = await event.get_sender()
     if not sender or getattr(sender, "bot", False) or is_quiet_hours():
         return
@@ -126,12 +142,12 @@ async def sales_payment_congrats_handler(event: Any) -> None:
 
     chat_id, message_id = int(event.chat_id), int(event.id)
     state_key = f"sales_payment_congrats:{chat_id}:{message_id}"
-    if await db.get_state(state_key):
-        return
-    await db.set_state(state_key, "pending_verification")
-
     request = parse_request(text, get_local_now().date())
     body, buttons = request_message(request, chat_id, message_id)
+    async with _LOCK:
+        if (await db.get_state(state_key) or None) != expected or (expected and not buttons):
+            return
+        await db.set_state(state_key, "pending_verification" if buttons else INCOMPLETE)
     try:
         if buttons:
             await db.set_state(request_state_key(chat_id, message_id), {"status": "pending", "request": request})

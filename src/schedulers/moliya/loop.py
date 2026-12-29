@@ -13,6 +13,7 @@ import os
 from datetime import datetime, timedelta
 from typing import Optional
 
+from src.context import app_ctx
 from src.schedulers.moliya.balans import run_balans_eslatmasi, run_balans_report
 from src.schedulers.moliya.cashflow import run_cashflow_report
 from src.schedulers.moliya.haftalik import haftalik_target, run_haftalik_report
@@ -23,6 +24,7 @@ from src.schedulers.moliya.qarzdorlik import run_qarzdorlik_report
 from src.schedulers.moliya.soliq import SOLIQ_KUNLARI, run_soliq_eslatma
 
 from src.schedulers.moliya.moliyachi_skill import run_skill_update
+from src.services.core.finance.payment_congrats import send_waiting
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +93,10 @@ async def moliya_hisobotlari_loop() -> None:
         try:
             now = get_local_now()
             day = now.strftime("%Y-%m-%d")
+
+            # Tunda tasdiqlangan toʻlovlar tabrigi ertalab sotuv guruhiga chiqadi
+            if app_ctx.msg_controller:
+                await send_waiting(app_ctx.msg_controller.db, now)
 
             if now.hour == 0 and 10 <= now.minute < 15:
                 yesterday = now - timedelta(days=1)

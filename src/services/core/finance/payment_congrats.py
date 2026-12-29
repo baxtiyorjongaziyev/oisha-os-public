@@ -1,6 +1,7 @@
 """Moliyachi toʻlovni tasdiqlagach uchala bot sotuvchini tabriklaydi.
 
 Tabrik kartaning oʻzidan chiqmaydi: karta toʻlov isboti emas. Har bir kartaga bir marta yuboriladi.
+Tunda tasdiqlangan toʻlov tabrigi ertalab chiqadi (send_waiting).
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import logging
 import os
 import random
 import re
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 from src.services.core.crm.staff_address import address_name_of
@@ -22,6 +24,8 @@ from src.time_utils import is_quiet_hours
 logger = logging.getLogger("PaymentCongrats")
 _LOCK = asyncio.Lock()  # tugma va "✅" javobi bir vaqtda kelsa, tabrik ikki marta chiqmasin
 GAP_SECONDS = 3.0
+WAITING_KEY = "payment_congrats_waiting"
+MORNING_HOUR = 9
 
 _APPROVAL_RE = re.compile(r"(tasdiqlandi|tasdiqladim|tasdiqlayman|tushdi|tushgan)", re.IGNORECASE)
 
@@ -90,11 +94,37 @@ async def _send(name: str, request: Dict[str, Any], chat_id: int, message_id: in
     logger.info("[PAYMENT_CONGRATS] %s sent msg=%s", name, message_id)
 
 
+async def _postpone(item: Dict[str, Any], db: Any) -> None:
+    try:
+        async with _LOCK:
+            waiting = await db.get_state(WAITING_KEY) or []
+            await db.set_state(WAITING_KEY, [*waiting, item])
+        logger.info("[PAYMENT_CONGRATS] postponed msg=%s (tungi vaqt)", item["message_id"])
+    except Exception:
+        logger.error("[PAYMENT_CONGRATS] postpone failed msg=%s", item["message_id"], exc_info=True)
+
+
+async def send_waiting(db: Any, now: datetime) -> None:
+    """Moliya sikli har daqiqada chaqiradi. Bir karta ikki marta yozilgan boʻlsa ham tabrik bitta chiqadi."""
+    if now.hour < MORNING_HOUR or is_quiet_hours(now):
+        return
+    waiting = await db.get_state(WAITING_KEY)
+    if not waiting:
+        return
+    for item in waiting:
+        await congratulate(**item, db=db)
+    await db.set_state(WAITING_KEY, [])
+
+
 async def congratulate(request: Dict[str, Any], chat_id: int, message_id: int, *, db: Any,
                        thread_id: Optional[int] = None) -> None:
     """Har bir bot mustaqil: bittasining xatosi qolganlarini toʻxtatmaydi. Xato tashqariga chiqmaydi."""
-    if not request.get("amount") or is_quiet_hours():
-        logger.info("[PAYMENT_CONGRATS] skipped msg=%s (summa yoʻq yoki tungi vaqt)", message_id)
+    if not request.get("amount"):
+        logger.info("[PAYMENT_CONGRATS] skipped msg=%s (summa yoʻq)", message_id)
+        return
+    if is_quiet_hours():
+        await _postpone({"request": request, "chat_id": chat_id, "message_id": message_id,
+                         "thread_id": thread_id}, db)
         return
     key = f"payment_congrats:{chat_id}:{message_id}"
     try:

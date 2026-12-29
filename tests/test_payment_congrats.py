@@ -168,3 +168,34 @@ def test_reply_after_rejection_is_silent(sent):
     db.state[pc.state_key(CHAT, MSG)] = {"status": "rejected", "request": request()}
     _reply(db)
     assert sent == []
+
+
+def test_night_confirmation_is_congratulated_in_the_morning(sent, monkeypatch):
+    db, night = FakeDb(), {"now": True}
+    monkeypatch.setattr(pg, "is_quiet_hours", lambda now=None: night["now"])
+    for _ in range(2):
+        asyncio.run(pg.congratulate(request(), CHAT, MSG, db=db, thread_id=120))
+    assert sent == []
+    night["now"] = False
+    asyncio.run(pg.send_waiting(db, datetime(2026, 12, 23, 8, 59)))
+    assert sent == []
+    for _ in range(2):
+        asyncio.run(pg.send_waiting(db, datetime(2026, 12, 23, 9, 0)))
+    assert [token for token, _ in sent] == ["OISHA", "AMINA", "MRJON"]
+    assert all(payload["message_thread_id"] == 120 for _, payload in sent)
+    assert db.state[pg.WAITING_KEY] == []
+
+
+def test_finance_loop_sends_waiting_congrats(monkeypatch):
+    from src.schedulers.moliya import loop
+
+    waiting, db = AsyncMock(), FakeDb()
+    monkeypatch.setattr(loop, "send_waiting", waiting)
+    monkeypatch.setattr(loop, "app_ctx", SimpleNamespace(msg_controller=SimpleNamespace(db=db)))
+    monkeypatch.setattr(loop, "_review_finance", AsyncMock(side_effect=RuntimeError("Airtable 500")))
+    monkeypatch.setattr(loop, "run_once_per_day", AsyncMock())
+    monkeypatch.setattr(loop.asyncio, "sleep", AsyncMock(side_effect=[None, asyncio.CancelledError]))
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(loop.moliya_hisobotlari_loop())
+    waiting.assert_awaited_once()
+    assert waiting.await_args.args[0] is db

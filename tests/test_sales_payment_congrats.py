@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime
 from contextlib import ExitStack
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
@@ -124,3 +124,62 @@ def test_bot_failure_never_falls_back_to_owner_account():
         with pytest.raises(RuntimeError):
             asyncio.run(spc._send_as_oisha(-100, 7, "x"))
     user_client.send_message.assert_not_awaited()
+
+
+NO_CLIENT = CASH_CARD.replace("Sinov loyihasi", "")
+
+
+async def _deliver(db, bot, handler, text):
+    event = SimpleNamespace(
+        message=SimpleNamespace(message=text), chat_id=-1001234500010, id=77,
+        get_sender=AsyncMock(return_value=SimpleNamespace(bot=False)),
+    )
+    ctx = SimpleNamespace(msg_controller=SimpleNamespace(db=db))
+    with patch.object(spc, "app_ctx", ctx), patch.object(spc, "is_quiet_hours", return_value=False), \
+            patch.object(spc, "get_local_now", return_value=datetime(2026, 11, 8, 12)), \
+            patch.object(spc, "_send_as_oisha", bot):
+        await handler(event)
+
+
+def test_refused_card_fixed_in_place_goes_to_accountant():
+    db, bot = FakeDb(), AsyncMock()
+
+    async def scenario():
+        await _deliver(db, bot, spc.sales_payment_congrats_handler, NO_CLIENT)
+        assert "mijoz aniq emas" in bot.await_args.args[2]
+        assert bot.await_args.kwargs["reply_markup"] is None
+        edited = spc.sales_payment_card_edited_handler
+        await _deliver(db, bot, edited, NO_CLIENT + "\nManba: target")
+        assert bot.await_count == 1  # hali toʻliq emas: takroriy eʼtiroz yozilmaydi
+        await asyncio.gather(*(_deliver(db, bot, edited, CASH_CARD) for _ in range(2)))
+        await _deliver(db, bot, edited, CASH_CARD)
+
+    asyncio.run(scenario())
+    assert bot.await_count == 2
+    assert "tasdiqlaysizmi?" in bot.await_args.args[2] and bot.await_args.kwargs["reply_markup"]
+    assert db.state["payment_request:-1001234500010:77"]["request"]["client"] == "Sinov loyihasi"
+
+
+@pytest.mark.parametrize("prior", [None, "pending_verification", "sent"])
+def test_edit_of_any_other_card_is_silent(prior):
+    """Telegram reaksiya va eski karta tahririni ham shu hodisa bilan yuboradi."""
+    db, bot = FakeDb(), AsyncMock()
+    if prior:
+        db.state["sales_payment_congrats:-1001234500010:77"] = prior
+    before = dict(db.state)
+    asyncio.run(_deliver(db, bot, spc.sales_payment_card_edited_handler, CASH_CARD))
+    bot.assert_not_awaited()
+    assert db.state == before
+
+
+def test_sales_group_edits_are_listened_to():
+    from telethon import events
+
+    from src.bootstrap.orchestration import events as wiring
+
+    client = SimpleNamespace(add_event_handler=Mock())
+    with patch.object(wiring.settings, "CRM_SALES_REPORT_GROUP_ID", -1001234500010):
+        wiring.register_event_handlers(client, None, SimpleNamespace(backend="aiogram"), None, None, None, None)
+    builders = [call.args[1] for call in client.add_event_handler.call_args_list
+                if call.args[0] is spc.sales_payment_card_edited_handler]
+    assert len(builders) == 1 and isinstance(builders[0], events.MessageEdited)

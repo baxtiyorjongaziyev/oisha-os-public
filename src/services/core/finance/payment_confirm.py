@@ -62,7 +62,8 @@ def request_message(request: Dict[str, Any], chat_id: int, message_id: int) -> t
     missing = missing_fields(request)
     if missing:
         return (f"⚠️ Kartada {', '.join(missing)} aniq emas, shuning uchun tasdiqqa yuborilmadi. "
-                "Toʻgʻrilab, yangi karta yuboring.\n\n" + summary(request)), None
+                "Shu xabarning oʻzini tahrirlab toʻldiring, keyin tasdiqqa oʻzim yuboraman.\n\n"
+                + summary(request)), None
     tail = f"{chat_id}:{message_id}"
     options = request["accounts"]
     question = "Pul tushdimi?" if len(options) == 1 else "Pul tushdimi? Tushgan hisobni tanlang."
