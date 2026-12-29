@@ -111,30 +111,32 @@ async def send_waiting(db: Any, now: datetime) -> None:
     waiting = await db.get_state(WAITING_KEY)
     if not waiting:
         return
-    for item in waiting:
-        await congratulate(**item, db=db)
-    await db.set_state(WAITING_KEY, [])
+    left = [item for item in waiting if not await congratulate(**item, db=db)]
+    await db.set_state(WAITING_KEY, left)
 
 
 async def congratulate(request: Dict[str, Any], chat_id: int, message_id: int, *, db: Any,
-                       thread_id: Optional[int] = None) -> None:
-    """Har bir bot mustaqil: bittasining xatosi qolganlarini toʻxtatmaydi. Xato tashqariga chiqmaydi."""
+                       thread_id: Optional[int] = None) -> bool:
+    """Har bir bot mustaqil: bittasining xatosi qolganlarini toʻxtatmaydi. Xato tashqariga chiqmaydi.
+
+    False: tabrik hali chiqmadi (tungi vaqt yoki baza xatosi), navbatdagi karta navbatda qoladi.
+    """
     if not request.get("amount"):
         logger.info("[PAYMENT_CONGRATS] skipped msg=%s (summa yoʻq)", message_id)
-        return
+        return True
     if is_quiet_hours():
         await _postpone({"request": request, "chat_id": chat_id, "message_id": message_id,
                          "thread_id": thread_id}, db)
-        return
+        return False
     key = f"payment_congrats:{chat_id}:{message_id}"
     try:
         async with _LOCK:
             if await db.get_state(key):
-                return
+                return True
             await db.set_state(key, "sent")
     except Exception:
         logger.error("[PAYMENT_CONGRATS] state failed msg=%s", message_id, exc_info=True)
-        return
+        return False
     for index, name in enumerate(TEMPLATES):
         if index:
             await asyncio.sleep(GAP_SECONDS)
@@ -143,3 +145,4 @@ async def congratulate(request: Dict[str, Any], chat_id: int, message_id: int, *
         except Exception as exc:
             # httpx xatosi matnida token boʻlishi mumkin: faqat turi yoziladi.
             logger.error("[PAYMENT_CONGRATS] %s failed: %s", name, type(exc).__name__)
+    return True

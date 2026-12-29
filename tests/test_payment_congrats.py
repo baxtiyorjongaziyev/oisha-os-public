@@ -48,7 +48,7 @@ def sent(monkeypatch):
 
     monkeypatch.setattr(pg.TelegramBotAPI10Client, "call", fake_call)
     monkeypatch.setattr(pg, "_bot_token", lambda name: name.upper())
-    monkeypatch.setattr(pg, "is_quiet_hours", lambda: False)
+    monkeypatch.setattr(pg, "is_quiet_hours", lambda now=None: False)
     monkeypatch.setattr(pg, "GAP_SECONDS", 0)
     monkeypatch.setattr(callback_auth, "finance_approver_ids", lambda: {EPSIGUL})
     return calls
@@ -199,3 +199,22 @@ def test_finance_loop_sends_waiting_congrats(monkeypatch):
         asyncio.run(loop.moliya_hisobotlari_loop())
     waiting.assert_awaited_once()
     assert waiting.await_args.args[0] is db
+
+
+def test_waiting_congrats_survives_a_database_error(sent, monkeypatch):
+    db, morning = FakeDb(), datetime(2026, 12, 23, 9, 0)
+    item = {"request": request(), "chat_id": CHAT, "message_id": MSG, "thread_id": 120}
+    db.state[pg.WAITING_KEY] = [item]
+    healthy = db.get_state
+
+    async def locked(key):
+        if key.startswith("payment_congrats:"):
+            raise RuntimeError("database is locked")
+        return await healthy(key)
+
+    monkeypatch.setattr(db, "get_state", locked)
+    asyncio.run(pg.send_waiting(db, morning))
+    assert sent == [] and db.state[pg.WAITING_KEY] == [item]
+    monkeypatch.setattr(db, "get_state", healthy)
+    asyncio.run(pg.send_waiting(db, morning))
+    assert len(sent) == 3 and db.state[pg.WAITING_KEY] == []
