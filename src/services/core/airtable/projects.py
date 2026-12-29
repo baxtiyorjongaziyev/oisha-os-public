@@ -7,6 +7,8 @@ import logging
 from datetime import datetime, timedelta
 
 
+from src.services.core.airtable.constants import is_done_stage, sync_stage_fields
+
 logger = logging.getLogger("AirtableSync")
 
 
@@ -91,9 +93,9 @@ class ProjectsMixin:
             deadline_str = self._get_field(fields, "deadline")
             stage = self._get_field(fields, "stage") or ""
 
-            if deadline_str and stage not in self.DONE_STAGES:
+            if deadline_str and not is_done_stage(stage):
                 try:
-                    deadline = datetime.strptime(deadline_str, "%Y-%m-%d")
+                    deadline = datetime.strptime(deadline_str[:10], "%Y-%m-%d")
                     if deadline.date() < today:
                         overdue.append(project)
                 except Exception:
@@ -198,8 +200,8 @@ class ProjectsMixin:
             return False
 
     def update_project_stage(self, record_id, next_stage):
-        """Loyihaning bosqichini yangilash (Record ID orqali)."""
-        return self.update_project_fields(record_id, {"Loyiha bosqichi": next_stage})
+        """Loyihaning bosqichini yangilash (V1 va V2 ustunlarini sinxron saqlaydi)."""
+        return self.update_project_fields(record_id, sync_stage_fields(next_stage))
 
     def update_project_fields_by_name(self, project_name: str, fields: dict):
         """Loyihaning maydonlarini nomi orqali topib yangilash."""
@@ -215,26 +217,28 @@ class ProjectsMixin:
     def update_project_stage_by_name(self, project_name: str, next_stage: str):
         """Loyihaning bosqichini nomi orqali topib yangilash."""
         return self.update_project_fields_by_name(
-            project_name, {"Loyiha bosqichi": next_stage}
+            project_name, sync_stage_fields(next_stage)
         )
 
     def get_upcoming_deadlines(self, hours=72):
-        """Yaqin 72 soat ichida muddati tugaydigan loyihalarni topish."""
+        """Bugun va yaqin `hours` soat ichida muddati tugaydigan faol loyihalarni topish."""
+        from src.time_utils import get_local_now
 
         projects = self.get_projects()
         upcoming = []
-        now = datetime.now()
-        limit = now + timedelta(hours=hours)
+        now = get_local_now()
+        today = now.date()
+        limit_date = (now + timedelta(hours=hours)).date()
 
         for project in projects:
             fields = project.get("fields", {})
             deadline_str = self._get_field(fields, "deadline")
             stage = self._get_field(fields, "stage") or ""
 
-            if deadline_str and stage not in self.DONE_STAGES:
+            if deadline_str and not is_done_stage(stage):
                 try:
-                    deadline = datetime.strptime(deadline_str, "%Y-%m-%d")
-                    if now < deadline <= limit:
+                    deadline_date = datetime.strptime(str(deadline_str)[:10], "%Y-%m-%d").date()
+                    if today <= deadline_date <= limit_date:
                         upcoming.append(project)
                 except Exception:
                     logger.error("Exception handled in %s", __name__, exc_info=True)
