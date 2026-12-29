@@ -29,7 +29,9 @@ PROMPT = (
     "roʻyxati, shartnoma, hisob-faktura yoki oddiy yozishma uchun false.\n"
     "amount: komissiyasiz toʻlov summasi. commission: komissiya, yoʻq boʻlsa 0. total: hisobdan jami yechilgani. "
     "Tiyinni tashlab yuborma: 2 758 671,76 -> 2758671.76.\n"
-    "date: toʻlov sanasi, chekda kun oy yil tartibida yoziladi. bank: chekni bergan bank yoki ilova nomi, qabul qiluvchining banki emas; Milliy ilovasi va Oʻzmilliybank uchun NBU. "
+    "date: toʻlov sanasi, chekda kun oy yil tartibida yoziladi. Maqsad yoki tavsif matni ichidagi sana (soliq "
+    "talabnomasi, shartnoma yoki hisob sanasi, masalan 11-123456/18.12.2026) toʻlov sanasi emas; boshqa sana "
+    "koʻrinmasa null yoz. bank: chekni bergan bank yoki ilova nomi, qabul qiluvchining banki emas; Milliy ilovasi va Oʻzmilliybank uchun NBU. "
     "purpose: chekda yozilgan maqsad yoki xizmat nomi. receipt_no: chek, kvitansiya yoki tranzaksiya raqami.\n"
     "Koʻrinmagan yoki noaniq qiymatga null yoz, taxmin qilma. Karta raqamini hech qayerga yozma."
 )

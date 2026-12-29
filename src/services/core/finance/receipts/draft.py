@@ -15,6 +15,7 @@ IN, OUT = "Kirim", "Chiqim"
 UZS, USD = "UZS", "USD"
 SUM_ONLY = ("nbu", "tbc", "bank")  # bu hisoblar soʻmda, dollar faqat naqd boʻladi
 MAX_AGE_DAYS = 370
+OLD_DAYS = 3  # dam olish kunlaridan keyin yuborilgan chek ogohlantirilmaydi
 UNKNOWN_ACCOUNTS = ["nbu", "tbc", "bank"]
 
 # Airtable "Moliya kategoriyalari". Qoidalar moliyachining oldingi yozuvlariga mos; birinchi mosi olinadi.
@@ -180,6 +181,9 @@ def build(kind: str, caption: str, receipt: Optional[Dict[str, Any]], today: dat
     _settle_currency(draft, receipt, paid, tagged)
     if str(receipt.get("status") or "").lower() == "failed":
         draft["notes"].append("Chekda toʻlov oʻtmagan deb koʻrsatilgan, tekshirib tasdiqlang.")
+    age = (today - date.fromisoformat(draft["date"])).days if draft["date"] else 0
+    if age > OLD_DAYS:  # soliq talabnomasi yoki shartnoma sanasi toʻlov sanasi deb oʻqilgan boʻlishi mumkin
+        draft["notes"].append(f"Sana {age} kun oldingi. Pul shu kuni oʻtganini tekshiring.")
     draft["category"] = categorize(kind, draft["service"] or draft["purpose"])
     return draft
 
