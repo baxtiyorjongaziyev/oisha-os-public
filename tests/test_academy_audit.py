@@ -194,3 +194,30 @@ async def test_no_new_alert_for_yesterdays_lesson_at_midnight(group):
     group.history.pop()
     await run(group, 14 * 3600)
     group.bot.send_message.assert_not_awaited()
+
+
+async def test_recovery_crossing_deadline_is_reported_as_late(group):
+    late = group.history.pop()
+    late.date = NOW + timedelta(seconds=2)
+
+    async def slow_repair(*args, **kwargs):
+        if late not in group.history:
+            group.history.append(late)
+        return "ok", "ok", "ok"
+
+    group.job.check.side_effect = slow_repair
+    await run(group, -1)
+    group.bot.send_message.assert_not_awaited()
+    await run(group, 3)
+    await run(group, 95)
+    group.bot.send_message.assert_awaited_once()
+    body = group.bot.send_message.await_args.args[1]
+    assert "Test" in body and "10:30:02" in body and "kechikib" in body
+    assert "https://t.me/c/42/13" in body and "Test chiqmadi" not in body
+
+
+async def test_restart_after_deadline_uses_actual_telegram_time(group):
+    group.history[0].date = NOW + timedelta(minutes=8, seconds=12)
+    await run(group, 600)
+    body = group.bot.send_message.await_args.args[1]
+    assert "Video" in body and "10:38:12" in body and "/11" in body

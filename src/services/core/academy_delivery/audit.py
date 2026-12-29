@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from telethon.errors import FloodWaitError
 
@@ -19,26 +19,32 @@ _RETRY_SECONDS = 120
 
 def _inspect(history, row, kind):
     # An edited or incomplete item must not hide other confirmed duplicates.
-    found, uncertain = set(), set()
+    found, uncertain = {}, set()
     for item in history:
         try:
             if matches([item], row, kind):
-                found.add(item.id)
+                found[item.id] = item.date.astimezone(ZONE)
         except Conflict:
             uncertain.add(item.id)
-    return sorted(found), sorted(uncertain)
+    return found, sorted(uncertain)
 
 
 def report(history, row, room: int, checked: datetime) -> str:
     """Only count published messages. Scheduled messages have their own ID space."""
     prefix = f"https://t.me/c/{-room - 10**12}/"
+    # A slow recovery can finish after 10:30 but before the next snapshot.
+    deadline = datetime.fromisoformat(row["date"]).replace(tzinfo=ZONE) + timedelta(minutes=AUDIT_MINUTE)
     lines = []
     for kind in KINDS:
-        ids, uncertain = _inspect(history, row, kind)
+        posts, uncertain = _inspect(history, row, kind)
+        ids = sorted(posts)
         label = _LABEL[kind]
         if len(ids) > 1:
             lines.append(f"{label} {len(ids)} marta chiqdi.")
             lines.extend(prefix + str(mid) for mid in ids[:5])
+        elif ids and posts[ids[0]] > deadline:
+            lines.append(f"{label} kechikib, {posts[ids[0]]:%H:%M:%S} da chiqdi.")
+            lines.append(prefix + str(ids[0]))
         elif not ids and uncertain:
             lines.append(f"{label} uchun mos postni tasdiqlab boʻlmadi.")
             lines.append(prefix + str(uncertain[0]))
