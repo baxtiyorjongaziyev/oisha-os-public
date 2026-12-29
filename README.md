@@ -12,7 +12,7 @@
 [![Turso](https://img.shields.io/badge/Turso-libSQL-00E599?logo=sqlite&logoColor=black&style=for-the-badge)](https://turso.tech/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-[🌐 Live Platform](https://oisha.jonbranding.uz) • [📖 Architecture](ARCHITECTURE.md) • [🔐 Public repo setup](docs/PUBLIC_REPO_SETUP.md) • [🤝 Contributing](CONTRIBUTING.md)
+[🌐 Live Platform](https://oisha.jonbranding.uz) • [📖 Architecture](ARCHITECTURE.md) • [🚀 Deployment](DEPLOYMENT.md) • [🔐 Public repo setup](docs/PUBLIC_REPO_SETUP.md) • [🤝 Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -83,7 +83,7 @@ graph TD
 * **Reportagram Analytics**: Real-time sales conversion funnels, stagnant lead alerts, and revenue forecasts.
 
 ### 3. ⚡ Telegram Dual-Head Control Plane & FastMCP
-* **Safe Two-Head Architecture**: Clean separation between Aiogram 3.x (stateless bot webhooks & admin commands) and Telethon (Oracle VM dedicated userbot worker).
+* **Safe Two-Head Architecture**: Clean separation between Aiogram 3.x (stateless bot webhooks & admin commands) and Telethon (dedicated server-side userbot worker on the Hetzner host).
 * **FastMCP Tool Registry**: 12 integrated MCP tools exposing Telegram history, AmoCRM pipeline mutations, Airtable project lookups, and Instagram Graph APIs with **Owner Approval Gates**.
 
 ### 4. 💼 SalesCoach AI Workspace (`salescoach-ai/`)
@@ -117,7 +117,7 @@ oisha-os/
 │   └── config/                   # Shared TypeScript / Tooling Configs
 ├── scripts/                      # Operational Scripts, MCP Servers & Utilities
 ├── docs/                         # Agent standards & public repo setup
-└── tests/                        # Comprehensive Pytest Suite (1440+ Tests)
+└── tests/                        # Comprehensive Pytest suite (11,000+ tests)
 ```
 
 ---
@@ -171,7 +171,7 @@ pnpm dev
 Oisha OS enforces strict code quality gates, static security analysis, and contract tests before any pull request is merged:
 
 ```bash
-# 1. Run full unit & integration test suite (1440+ tests)
+# 1. Run full unit & integration test suite (11,000+ tests)
 python -m pytest -q --tb=short
 
 # 2. Run Bandit SAST Security Linter
