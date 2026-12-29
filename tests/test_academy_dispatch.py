@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from src.schedulers.academy_watch import cycle
 from src.services.core.academy_delivery.dispatch import Delivery
 from src.services.core.academy_delivery.policy import ZONE, Journal
 
@@ -40,6 +41,33 @@ async def test_published_material_is_never_resent(simulation):
     assert await job.check(row) == ("ok", "ok", "ok")
     ch.post.assert_not_awaited()
     ch.release.assert_not_awaited()
+
+
+@pytest.mark.parametrize("late_google", [False, True])
+async def test_handoff_rechecks_pdf_and_repairs_each_gap_once(simulation, late_google):
+    job, ch, row, video, pdf, quiz, now = simulation
+    row.update(day=8, date="2027-01-03", tag="#PS_08")
+    video.message = row["caption"] = row["caption"].replace("04", "08")
+    pdf.message = row["pdf_caption"] = row["pdf_caption"].replace("04", "08")
+    quiz.media.poll.question.text = row["quiz"]["question"] = "PS 08/64 · Sample?"
+    for item in (video, pdf, quiz):
+        item.date += timedelta(days=4)
+    rows = [None] * 7 + [row]
+    cfg = {"archive": False, "mode": "handoff_1025"}
+    now[0] = video.date.replace(hour=10, minute=24, second=59)
+    missing, partial, complete = ([video], []), ([video, pdf], []), ([video, pdf, quiz], [])
+    ch.snapshot.return_value = missing
+    await cycle(job, rows, cfg)
+    now[0] += timedelta(seconds=1)
+    await cycle(job, rows, dict(cfg, mode="overnight"))
+    ch.post.assert_not_awaited()
+    ch.snapshot.side_effect = [missing, *([] if late_google else [missing]), partial,
+                               partial, complete, complete]
+    await cycle(job, rows, cfg)
+    await cycle(job, rows, cfg)
+    assert ch.post.await_count == (1 if late_google else 2)
+    assert job.journal.receipt(8, "pdf") == pdf.id
+    assert job.journal.receipt(8, "quiz") == quiz.id
 
 
 async def test_release_original_before_any_fallback(simulation):

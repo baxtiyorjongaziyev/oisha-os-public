@@ -11,12 +11,18 @@ from pathlib import Path
 from src.services.core.academy_delivery.dispatch import Delivery
 from src.services.core.academy_delivery.inspect_posts import matches
 from src.services.core.academy_delivery.materials import Drive
-from src.services.core.academy_delivery.policy import ZONE, Journal, today
+from src.services.core.academy_delivery.policy import (
+    HANDOFF_MINUTE,
+    ZONE,
+    Journal,
+    today,
+)
 from src.services.core.academy_delivery.telegram import Channel, video_media
 
 log = logging.getLogger("AcademyWatch")
 ROOT = Path("data/academy_delivery")
 CONFIG = ROOT / "series.json"
+HANDOFF_MODE = "handoff_1025"
 
 
 def interval(now: datetime) -> int:
@@ -31,6 +37,16 @@ def interval(now: datetime) -> int:
         return 90
     boundary = next(b for b in (500, 1440) if b > mm)
     return min(1800, (boundary - mm) * 60 - clock.second)
+
+
+def wake_delay(started: datetime, finished: datetime, delay: float) -> float:
+    """Wake at the handoff even when a network read consumes the remaining time."""
+    local = started.astimezone(ZONE)
+    hour, minute = divmod(HANDOFF_MINUTE, 60)
+    boundary = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if local >= boundary:
+        return delay
+    return min(delay, max(0, (boundary - finished).total_seconds()))
 
 
 def _cache_following_video(job, rows, pending, day):
@@ -62,7 +78,7 @@ async def cycle(job, rows, config):
     state = await job.channel.snapshot()
     _cache_following_video(job, rows, state[1], day)
     row = rows[day - 1]
-    result = await job.check(row, initial=state)
+    result = await job.check(row, initial=state, takeover=config.get("mode") == HANDOFF_MODE)
     report = log.info if set(result) <= {"ok", "wait", "scheduled"} else log.warning
     report("[ACADEMY] day=%02d video=%s pdf=%s quiz=%s queued=%d",
            day, *result, len(state[1]))
@@ -83,7 +99,7 @@ def _settings():
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     if (type(cfg.get("channel")) is not int or cfg["channel"] >= 0
             or not cfg.get("title") or type(cfg.get("archive")) is not bool
-            or cfg.get("mode") != "overnight" or len(cfg["videos"]) != 64
+            or cfg.get("mode") not in ("overnight", HANDOFF_MODE) or len(cfg["videos"]) != 64
             or (cfg["archive"] and not 1 <= cfg.get("target", 0) <= 64)):
         raise ValueError("Unexpected course configuration")
     return cfg
@@ -112,7 +128,8 @@ async def academy_watch_loop():
     from src.context import app_ctx
     from src.settings import settings
 
-    await asyncio.sleep(20)
+    started = datetime.now(ZONE)
+    await asyncio.sleep(wake_delay(started, started, 20))
     if not CONFIG.is_file():
         return
     if os.name != "posix":
@@ -121,8 +138,10 @@ async def academy_watch_loop():
 
     state = {}
     with (ROOT / "watch.lock").open("a") as lock:
-        while delay := interval(datetime.now(ZONE)):
-            if not CONFIG.is_file():
+        while CONFIG.is_file():
+            started = datetime.now(ZONE)
+            delay = interval(started)
+            if not delay:
                 return
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -135,7 +154,9 @@ async def academy_watch_loop():
             except FloodWaitError as exc:
                 delay = max(60, int(exc.seconds) + 2)
                 log.warning("[ACADEMY] Telegram cooldown=%ds", delay)
+                await asyncio.sleep(delay)
+                continue
             except Exception as exc:  # noqa: BLE001 - isolate the loop and redact upstream errors
                 delay = min(delay, 120)
                 log.error("[ACADEMY] deferred: %s", type(exc).__name__)
-            await asyncio.sleep(delay)
+            await asyncio.sleep(wake_delay(started, datetime.now(ZONE), delay))
