@@ -68,7 +68,7 @@ def _to_task(lead: Dict[str, Any], stage: str, now_ts: float) -> Dict[str, Any]:
     idle_days = int((now_ts - updated) // 86400) if updated else None
     return {
         "lead_id": lead.get("id"),
-        "name": (lead.get("name") or f"Bitim #{lead.get('id')}").strip(),
+        "name": (lead.get("name") or "").strip() or f"Bitim #{lead.get('id')}",
         "price": int(lead.get("price") or 0),
         "stage": stage,
         "idle_days": idle_days,
