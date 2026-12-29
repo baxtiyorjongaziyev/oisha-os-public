@@ -43,6 +43,7 @@ async def test_history_audit_then_apply_then_repeat(service):
     for _ in range(2):
         await service.process(archive(PHONE), chats(crm), apply=True)
     assert crm.writes == ["phone"] and crm.numbers() == [PHONE]
+    assert crm.contact["custom_fields_values"][0]["values"][0]["enum_code"] == "WORK"
     assert service.stats["updated"] == service.stats["already"] == 1
 
 

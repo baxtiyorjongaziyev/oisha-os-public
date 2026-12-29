@@ -87,7 +87,7 @@ def _linked(lead, item):
 def _fields(values, number):
     keep = [{k: v[k] for k in ("value", "enum_id", "enum_code") if k in v} for v in values]
     return {"custom_fields_values": [{"field_code": "PHONE",
-            "values": [*keep, {"value": number, "enum_code": "MOB"}]}]}
+            "values": [*keep, {"value": number, "enum_code": "WORK"}]}]}
 
 
 class History:
