@@ -74,7 +74,10 @@ def _owner(lead: dict, members: dict[str, StaffMember]) -> StaffMember | None:
 
 
 def _action(task: dict, member: StaffMember, members: dict[str, StaffMember]) -> str:
-    raw = _ADVICE.split(str(task.get("text") or ""), maxsplit=1)[0]
+    from src.services.core.crm.task_drills import original_task
+
+    original = str(original_task(task).get("text") or "")
+    raw = _ADVICE.split(original, maxsplit=1)[0]
     text = re.sub(r"^[^\w\[]*(?:(?:Oisha-OS Keyingi Qadam|VAZIFA):\s*)?", "", raw, flags=re.IGNORECASE)
     # An explicit assignment may be stale after reassignment. Never route by free text.
     match = re.match(r"(?:\[([^\]]+)\]|(@?\w+)\s*[:,])\s*", text)

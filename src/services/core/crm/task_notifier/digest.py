@@ -1,9 +1,4 @@
-"""
-Kunlik amoCRM vazifalar roʻyxati (digest).
-
-Har bir vazifa uchun alohida xabar oʻrniga kuniga bitta HTML xabar:
-"Muddati oʻtgan" va "Bugun" boʻlimlari, har vazifa bitta qisqa qator.
-"""
+"""Kunlik amoCRM vazifalar roʻyxati. Har vazifa bitta qisqa qator."""
 from __future__ import annotations
 
 import asyncio
@@ -18,11 +13,11 @@ from src.settings import settings
 from src.time_utils import get_local_timezone
 from src.services.core.crm.task_notifier.formatter import DEFAULT_SUBDOMAIN, STATUS_MAP
 from src.services.core.crm.quiet_tag import is_quiet_lead
+from src.services.core.crm.task_drills import TASK_PREFIX as SYSTEM_TASK_PREFIX, original_task
 
 logger = logging.getLogger("AmoCRMTaskNotifier")
 
 CLOSED_STATUS_IDS = frozenset({142, 143})
-SYSTEM_TASK_PREFIX = "🤖 Oisha-OS Keyingi Qadam:"
 DIGEST_KEY_PREFIX = "amocrm_task_digest:"
 
 TELEGRAM_LIMIT = 4096
@@ -31,8 +26,8 @@ MAX_LINES_PER_SECTION = 25
 TASK_TEXT_MAX = 90
 LEAD_NAME_MAX = 40
 LEAD_FETCH_CONCURRENCY = 4
-EMPTY_RECHECK_SECONDS = 3600
-_STAGE_OVERRIDES = {87609510: "Saralanmagan"}  # STATUS_MAP dagi ruscha nom oʻrniga   # boʻsh roʻyxatdan keyin qayta tekshirish oraligʻi
+EMPTY_RECHECK_SECONDS = 3600  # Boʻsh roʻyxatdan keyin qayta tekshirish oraligʻi
+_STAGE_OVERRIDES = {87609510: "Saralanmagan"}  # STATUS_MAP dagi ruscha nom oʻrniga
 
 # Jarayon ichidagi holat (notifier har siklda qayta yaratiladi, shuning uchun modul darajasida).
 _SENT_DAYS: Set[str] = set()
@@ -69,18 +64,14 @@ def _reset_state_for_tests() -> None:
     _DIGEST_LOCK = None
 
 
-# --------------------------------------------------------------------------- helpers
-
 def _truncate(text: str, limit: int) -> str:
     """Bitta qatorga keltirib, xom matnni (escape dan OLDIN) qisqartiradi."""
     one_line = " ".join(str(text or "").split())
-    if len(one_line) <= limit:
-        return one_line
-    return one_line[: limit - 1].rstrip() + "…"
+    return one_line if len(one_line) <= limit else one_line[: limit - 1].rstrip() + "…"
 
 
 def clean_task_text(text: Any) -> str:
-    raw = " ".join(str(text or "").split())
+    raw = " ".join(str(original_task({"text": text})["text"] or "").split())
     if raw.startswith(SYSTEM_TASK_PREFIX):
         raw = "🤖 " + raw[len(SYSTEM_TASK_PREFIX):].strip()
     return raw
@@ -116,10 +107,7 @@ def _task_line(task: Dict[str, Any], lead: Optional[Dict[str, Any]], subdomain: 
     parts: List[str] = [html.escape(_fmt_time(float(task["complete_till"]), with_date=overdue))]
 
     if eid:
-        if lead and lead.get("name"):
-            name = lead["name"]
-        else:
-            name = _ENTITY_LABELS.get(etype, "#") + f"{eid}"
+        name = (lead or {}).get("name") or _ENTITY_LABELS.get(etype, "#") + f"{eid}"
         path = _ENTITY_PATHS.get(etype)
         if path:
             url = f"https://{subdomain}.amocrm.ru/{path}/detail/{eid}"
@@ -134,23 +122,33 @@ def _task_line(task: Dict[str, Any], lead: Optional[Dict[str, Any]], subdomain: 
 
     text = clean_task_text(task.get("text"))
     line = "• " + " · ".join(parts)
-    if text:
-        line += " — " + html.escape(_truncate(text, TASK_TEXT_MAX))
-    return line
+    return line + " — " + html.escape(_truncate(text, TASK_TEXT_MAX)) if text else line
+
+
+def _task_hint(task, lead) -> str:
+    action = clean_task_text(task.get("text"))
+    if not lead or _entity(task)[0] != "leads" or "Amaliyot · " in action:
+        return ""
+    try:
+        from src.services.core.academy_coach import crm_hint
+
+        hint = "" if is_quiet_lead(lead) else crm_hint(lead, action)
+        return " · " + html.escape(hint) if hint.startswith("Amaliyot · ") and len(hint) <= 155 else ""
+    except Exception:
+        logger.warning("[TASK_DIGEST] Academy hint unavailable, preserving original task")
+        return ""
 
 
 def _section(title: str, lines: List[str], budget: int) -> Tuple[List[str], int]:
     """Boʻlim qatorlarini limit va budjet ichida qaytaradi (qator butunligicha qoʻshiladi)."""
     out = [title]
     used = len(title) + 1
-    shown = 0
-    for line in lines:
-        if shown >= MAX_LINES_PER_SECTION or used + len(line) + 1 > budget:
+    for line in lines[:MAX_LINES_PER_SECTION]:
+        if used + len(line) + 1 > budget:
             break
         out.append(line)
         used += len(line) + 1
-        shown += 1
-    rest = len(lines) - shown
+    rest = len(lines) - (len(out) - 1)
     if rest > 0:
         more = f"… +{rest} ta yana"
         out.append(more)
@@ -169,27 +167,26 @@ def format_task_digest(
         f"📋 <b>Bugungi vazifalar — {now_local.strftime('%d.%m.%Y')}</b>\n"
         f"Muddati oʻtgan: {len(overdue)} ta · Bugun: {len(today)} ta"
     )
-    blocks: List[str] = [header]
-    budget = MESSAGE_BUDGET - len(header)
-
-    sections = []
-    if overdue:
-        sections.append(("\n⚠️ <b>Muddati oʻtgan</b>", [_task_line(t, l, subdomain, True) for t, l in overdue]))
-    if today:
-        sections.append(("\n🕘 <b>Bugun</b>", [_task_line(t, l, subdomain, False) for t, l in today]))
-
-    for idx, (title, lines) in enumerate(sections):
-        # Ikkinchi boʻlimga ham joy qolishi uchun budjetni boʻlamiz.
-        share = budget if idx == len(sections) - 1 else budget // (len(sections) - idx)
+    blocks, visible, budget = [header], {}, MESSAGE_BUDGET - len(header)
+    for title, pairs, late in (("\n⚠️ <b>Muddati oʻtgan</b>", overdue, True), ("\n🕘 <b>Bugun</b>", today, False)):
+        if not pairs:
+            continue
+        lines = [_task_line(t, lead, subdomain, late) for t, lead in pairs]
+        share = budget // 2 if late and today else budget
         out, used = _section(title, lines, share)
+        for i, line in enumerate(out[1:]):
+            if line.startswith("•"):
+                visible[len(blocks) + i + 1] = pairs[i]
         blocks.extend(out)
         budget -= used
-
+    # Faqat vazifalardan ortgan joyga butun tavsiyani qoʻshamiz.
+    for index, pair in visible.items():
+        hint = _task_hint(*pair)
+        if hint and len(hint) <= budget:
+            blocks[index] += hint
+            budget -= len(hint)
     text = "\n".join(blocks)
-    if len(text) > TELEGRAM_LIMIT:  # himoya: hech qachon boʻlmasligi kerak
-        text = header
-    return text
-
+    return text if len(text) <= TELEGRAM_LIMIT else header
 
 # --------------------------------------------------------------------------- data
 
@@ -256,8 +253,10 @@ async def _is_non_client(amocrm: Any, lead_id: int, lead: Optional[Dict[str, Any
         embedded = lead.get("_embedded") or {}
         for tag in embedded.get("tags", []) or lead.get("tags", []) or []:
             texts.append(tag.get("name") if isinstance(tag, dict) else str(tag))
-        for c in embedded.get("contacts", []) or []:
+        for c in (embedded.get("contacts") or []) + (lead.get("contacts") or []):
             if isinstance(c, dict):
+                if c.get("id") and ncf.is_private_contact(contact_id=c["id"]):
+                    return True
                 texts.append(c.get("name") or "")
         return any(ncf.is_text_marked_as_non_client(t or "")[0] for t in texts)
     except Exception as e:
@@ -368,10 +367,11 @@ async def collect_digest_tasks(
         candidates.append(task)
 
     lead_ids = [eid for t in candidates for etype, eid in [_entity(t)] if etype == "leads" and eid]
-    leads = await fetch_leads(amocrm, lead_ids)
-
+    leads = await fetch_leads(amocrm, lead_ids, with_contacts=True)
+    if missing := set(lead_ids).difference(leads):
+        fallback = await fetch_leads(amocrm, missing)
+        leads.update({k: dict(v, _skip_drill=True) for k, v in fallback.items()})
     sem = asyncio.Semaphore(LEAD_FETCH_CONCURRENCY)
-
     async def _keep(task: Dict[str, Any]) -> bool:
         etype, eid = _entity(task)
         if etype != "leads" or not eid:

@@ -77,6 +77,13 @@ async def coach_reply(
     if schedule_note:
         prompt += f"\n\n{schedule_note}"
     system = (OWNER_REPLY_SYSTEM if is_owner else COACH_SYSTEM) + NO_ACCESS_RULE
+    drill = ""
+    if not is_owner:
+        from src.services.core.academy_coach import reply_drill
+
+        drill = reply_drill(reply_text)
+        if drill:
+            system += f"\nMos amaliy usul. {drill} Faqat mos kelsa qoʻllang. Yangi shart vaʼda qilmang."
     try:
         from src.services.core.adaptive_learning import get_adaptive_prompt_context
 
@@ -91,5 +98,7 @@ async def coach_reply(
     except Exception:
         logger.warning("[SALES-COACH] AI javob bermadi.", exc_info=True)
     if not text or not is_valid_reply(text, max_chars=MAX_CHARS):
+        if drill:
+            return drill
         return "Tushundim, hisobga oldim." if is_owner else FALLBACK.format(name=seller_name)
     return normalize_staff_address(text)

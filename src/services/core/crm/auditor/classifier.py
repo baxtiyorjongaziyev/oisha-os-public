@@ -160,7 +160,7 @@ class ClassifierMixin:
         category, summary, task, draft, temperature, temperature_reason = result
         await _add_audit_note(self, lead_id, summary)
         await _save_draft(self, lead_id, context["telegram_user_id"], context["is_unanswered_tg"], draft)
-        await _create_follow_up(self, lead, lead_id, task, existing_tasks)
+        await _create_follow_up(self, lead, lead_id, task, existing_tasks, category=category, summary=summary)
         await _tag_lead(self, lead_id, category, temperature, temperature_reason)
         return category
 

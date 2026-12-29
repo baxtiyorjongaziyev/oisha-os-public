@@ -96,8 +96,11 @@ class TasksNotesMixin:
         """Convert lead tasks history and comments into structured string."""
         if not tasks:
             return "Bitimda vazifalar tarixi mavjud emas."
+        from src.services.core.crm.task_drills import original_task
+
         lines = []
-        for t in tasks:
+        for task in tasks:
+            t = original_task(task)
             status = "Bajarilgan" if t.get("is_completed") else "Faol"
             created = ""
             if t.get("created_at"):
