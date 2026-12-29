@@ -8,6 +8,8 @@ import time
 from contextlib import closing
 from datetime import datetime
 
+from src.services.call_analytics.talk_stage import moved_on_pickup
+
 from ..instagram import leadgen_delivery, leadgen_history
 from . import attribution_store, capi_ledger, meta_capi, meta_capi_store
 
@@ -133,6 +135,8 @@ async def scan():
     start = max(since, last - _OVERLAP) if last is not None else since
     end = min(now, start + 6 * 3600)
     for at, lid in await _transitions(start, end):
+        if await moved_on_pickup(lid, at):
+            continue  # Oisha moved it because the phone was answered, not because they talked
         await _qualify(cfg["dataset_id"], lid, at)
     await sql(
         "INSERT INTO capi_talk_cursor VALUES (?,?) ON CONFLICT(dataset) DO UPDATE "

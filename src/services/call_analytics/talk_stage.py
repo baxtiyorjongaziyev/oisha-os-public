@@ -1,23 +1,28 @@
-"""Gaplashilgan, lekin «Telefon koʻtarmadi» bosqichida qolib ketgan bitimlar.
+"""Telefon koʻtargan, lekin «Telefon koʻtarmadi» bosqichida qolib ketgan bitimlar.
 
-Qoida (egasi, 2026-12-28): mijoz bilan mazmunli gaplashilgan boʻlsa, bitim «Mazmunli suhbat»ga
-oʻtadi. Suhbatdan keyingi avtomatika (``crm_automation_hook``) har qoʻngʻiroqqa bir marta qaraydi:
-sotuvchi bitimni keyin orqaga qoʻysa yoki tahlil tushmay qolsa, bitim shu yerda qolib ketadi.
-Bu modul soatlik "Sotuv nazorati" bilan ishlab, oxirgi ``WINDOW_DAYS`` kunni qayta tekshiradi.
+Qoida (egasi, 2026-12-29): goʻshakni koʻtargan mijoz «Telefon koʻtarmadi»da qolmaydi, bitim
+«Mazmunli suhbat»ga oʻtadi, suhbat qisqa yoki rad javobi boʻlsa ham. Suhbatdan keyingi
+avtomatika (``crm_automation_hook``) har qoʻngʻiroqqa bir marta qaraydi: sotuvchi bitimni
+keyin orqaga qoʻysa yoki tahlil tushmay qolsa, bitim shu yerda qolib ketadi. Bu modul
+soatlik "Sotuv nazorati" bilan ishlab, oxirgi ``WINDOW_DAYS`` kunni qayta tekshiradi.
 
-Dalil (Moizvonki qoʻngʻirogʻi va ``call_analyses``), eng yangi suhbatdan boshlab:
-- material, uchrashuv, KP yoki toʻlov kelishilgan - oʻtadi;
-- qayta qoʻngʻiroq yoki oʻylab koʻradi - faqat ``MIN_TALK_SEC`` dan uzun boʻlsa ("bandman" emas);
-- rad etgan - oʻtmaydi; natija aniqlanmagan - oldingi suhbatga qaraladi;
-- tahlil yoʻq - ``NO_ANALYSIS_SEC`` dan uzun va tahlilga ``ANALYSIS_WAIT`` vaqt berilgan boʻlsa oʻtadi.
+Dalil: Moizvonki qoʻngʻirogʻi va ``call_analyses``. ``find_talk`` mazmunli suhbatni topadi, eng yangisidan:
+- material, uchrashuv, KP yoki toʻlov kelishilgan;
+- qayta qoʻngʻiroq yoki oʻylab koʻradi, faqat ``MIN_TALK_SEC`` dan uzun boʻlsa ("bandman" emas);
+- rad etgan boʻlsa mazmunli emas; natija aniqlanmagan boʻlsa oldingi suhbatga qaraladi;
+- tahlil yoʻq, lekin ``NO_ANALYSIS_SEC`` dan uzun va tahlilga ``ANALYSIS_WAIT`` vaqt berilgan.
+Mazmunli suhbat topilmasa, ``find_pickup`` goʻshak koʻtarilganini oladi: bitim baribir oʻtadi, lekin
+``talk_stage_pickups`` ga yoziladi va Metaga «sifatli lid» boʻlib ketmaydi (``capi_qualification``).
 
 Sotuvchi suhbatdan keyin bitimni 3-bosqichdan 2-bosqichga oʻzi qaytargan boʻlsa, unga tegilmaydi.
 ``TALK_STAGE_MODE``: ``live`` (standart), ``report`` (faqat roʻyxat), ``off``.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
+import time
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -39,9 +44,11 @@ logger = logging.getLogger(__name__)
 WINDOW_DAYS = 14
 MIN_TALK_SEC = 120
 NO_ANALYSIS_SEC = 180
+MIN_PICKUP_SEC = 10  # bundan qisqasi avtojavob yoki uzilgan ulanish
 ANALYSIS_WAIT = 24 * 3600
 CREATED_GAP = 3600
 MAX_MOVES = 20  # bir ishda; qolgani keyingi soatda
+PICKUP_MATCH_SEC = 300  # server va amoCRM soati farqi
 NOTE_PREFIX = "Oisha: suhbat bosqichi"
 AGREED = frozenset({OUTCOME_MATERIALS, OUTCOME_MEETING, OUTCOME_PROPOSAL, OUTCOME_PAYMENT})
 TALKED = frozenset({OUTCOME_FOLLOW_UP, OUTCOME_THINKING})
@@ -56,6 +63,7 @@ class TalkMove:
     analyzed: bool
     applied: bool = False
     failed: bool = False
+    meaningful: bool = True  # False: goʻshak koʻtarilgan, mazmunli suhbat topilmagan
 
 
 def talk_stage_mode() -> str:
@@ -85,6 +93,16 @@ def find_talk(calls: Iterable[Dict[str, Any]], outcomes: Dict[str, str], now: in
     return None
 
 
+def find_pickup(calls: Iterable[Dict[str, Any]], outcomes: Dict[str, str], now: int) -> Optional[Dict[str, Any]]:
+    """Goʻshak koʻtarilgan eng yangi qoʻngʻiroq; uning tahlili hali kutilayotgan boʻlsa ``None``."""
+    picked = [c for c in calls if _answered(c) and _int(c.get("duration")) >= MIN_PICKUP_SEC]
+    last = max(picked, key=lambda c: _int(c.get("start_time")), default=None)
+    if last is None or (outcomes.get(str(last.get("db_call_id"))) is None
+                        and now - _int(last.get("start_time")) < ANALYSIS_WAIT):
+        return None
+    return last
+
+
 def returned_by_hand(events: Iterable[Dict[str, Any]], lead_id: int, since: int) -> bool:
     """Suhbatdan keyin bitim 3-bosqichdan 2-bosqichga qaytarilganmi."""
     def status(ev: Dict[str, Any], key: str) -> int:
@@ -105,6 +123,35 @@ async def load_outcomes() -> Dict[str, str]:
 
     rows = await db_pool.execute("SELECT call_id, outcome FROM call_analyses WHERE call_id IS NOT NULL ORDER BY id")
     return {str(r["call_id"]): str(r["outcome"] or "") for r in rows}
+
+
+_PICKUPS_TABLE = ("CREATE TABLE IF NOT EXISTS talk_stage_pickups "
+                  "(lead_id INTEGER NOT NULL, moved_at INTEGER NOT NULL, PRIMARY KEY (lead_id, moved_at))")
+
+
+async def remember_pickup(lead_id: int, at: int) -> None:
+    """Bitim mazmunli suhbatsiz oʻtayotganini bosqich oʻzgarishidan oldin yozib qoʻyadi."""
+    from src.database_pool import db_pool
+
+    await db_pool.execute(_PICKUPS_TABLE)
+    await db_pool.execute("INSERT OR IGNORE INTO talk_stage_pickups VALUES (?, ?)", [lead_id, at])
+
+
+async def forget_pickup(lead_id: int, at: int) -> None:
+    """amoCRM oʻtkazishni rad etdi: keyin sotuvchi oʻzi oʻtkazsa, bu uning oʻtkazishi."""
+    from src.database_pool import db_pool
+
+    await db_pool.execute("DELETE FROM talk_stage_pickups WHERE lead_id = ? AND moved_at = ?", [lead_id, at])
+
+
+async def moved_on_pickup(lead_id: int, at: int) -> bool:
+    """``at`` dagi oʻtishni shu modul mazmunli suhbatsiz qilganmi."""
+    from src.database_pool import db_pool
+
+    await db_pool.execute(_PICKUPS_TABLE)
+    return bool(await db_pool.execute(
+        "SELECT 1 FROM talk_stage_pickups WHERE lead_id = ? AND moved_at BETWEEN ? AND ?",
+        [lead_id, at - PICKUP_MATCH_SEC, at + PICKUP_MATCH_SEC]))
 
 
 def _blocked(contact: Optional[Dict[str, Any]]) -> bool:
@@ -145,11 +192,12 @@ def _candidates(session: Any, base: str, calls: Iterable[Dict[str, Any]], outcom
         phones = {p for c in cards for p in _phones(c) if len(p) >= 9}
         # Bitim ochilishidan oldingi suhbat boshqa bitimniki. Qoʻngʻiroqdan ochilgan lid biroz kech yaratiladi.
         since = _int(ld.get("created_at")) - CREATED_GAP
-        found = find_talk([c for p in phones for c in by_phone[p] if _int(c.get("start_time")) >= since], outcomes, now)
-        if found:
-            call, analyzed = found
+        own = [c for p in phones for c in by_phone[p] if _int(c.get("start_time")) >= since]
+        found = find_talk(own, outcomes, now)
+        call, analyzed = found or (find_pickup(own, outcomes, now), True)
+        if call:
             out.append(TalkMove(lid, str(ld.get("name") or f"#{lid}"), _int(call.get("start_time")),
-                                _int(call.get("duration")), analyzed))
+                                _int(call.get("duration")), analyzed, meaningful=bool(found)))
     return out
 
 
@@ -167,10 +215,16 @@ def _apply(session: Any, base: str, item: TalkMove) -> bool:
     current = _leads_by_ids(session, base, [item.lead_id])
     if len(current) != 1 or _int(current[0].get("status_id")) != STATUS_ALOQA:
         return False  # shu orada kimdir oʻzi oʻtkazgan
+    at = int(time.time())
+    if not item.meaningful:
+        asyncio.run(remember_pickup(item.lead_id, at))
     resp = session.patch(f"{base}/api/v4/leads/{item.lead_id}",
                          json={"pipeline_id": PIPELINE_ID, "status_id": STATUS_KVALIFIKATSIYA}, timeout=30)
+    if not item.meaningful and 400 <= resp.status_code < 500:  # 5xx va uzilishda oʻtgan boʻlishi mumkin
+        asyncio.run(forget_pickup(item.lead_id, at))
     resp.raise_for_status()
-    basis = "suhbat tahlili" if item.analyzed else "suhbat davomiyligi, tahlil yoʻq"
+    basis = ("telefonni koʻtargan" if not item.meaningful
+             else "suhbat tahlili" if item.analyzed else "suhbat davomiyligi, tahlil yoʻq")
     try:
         session.post(f"{base}/api/v4/leads/{item.lead_id}/notes", json=[{"note_type": "common", "params": {"text": (
             f"{NOTE_PREFIX}: mijoz bilan {item.seconds // 60} daq. {item.seconds % 60} son. gaplashilgan, "

@@ -198,3 +198,78 @@ def test_talk_moves_reads_two_weeks_in_chunks_and_survives_errors(monkeypatch):
 
     monkeypatch.setattr(hs, "fetch", broken)
     assert hs.talk_moves(END, "live") is None and hs.talk_moves(END, "off") == []
+
+
+# --- Goʻshak koʻtarilgan, lekin suhbat qisqa (egasi, 2026-12-29) ---------------------------
+
+def picked(calls, analyses=()):
+    hit = ts.find_pickup(calls, dict(analyses), T)
+    return hit and hit["duration"]
+
+
+def test_any_answered_call_is_a_pickup():
+    for outcome in ("qayta_qongiroq", "aniqlanmadi", "rad_etdi"):
+        assert picked([talk(40)], [analysis(40, outcome)]) == 40
+    assert picked([talk(40)]) == 40  # tahlil bir kunda tushmadi
+    assert picked([talk(40, answered=0)]) is None and picked([talk(4)]) is None
+    # Eng yangi suhbat tahlili hali kutilmoqda: mazmunli chiqishi mumkin.
+    assert picked([talk(40), talk(90, ago=HOUR)], [analysis(40, "qayta_qongiroq")]) is None
+
+
+def run_short(amo, mode="live"):
+    return ts.run_talk_stage([talk(48)], {"48": "qayta_qongiroq"}, T, token="tok", session=amo, base="https://x", mode=mode)
+
+
+def shared_db(tmp_path, monkeypatch):
+    from src.database_pool import db_pool
+
+    path = tmp_path / "main.sqlite"
+    sqlite3.connect(path).close()
+    monkeypatch.setattr(db_pool, "local_path", path)
+
+
+def test_short_pickup_moves_and_is_remembered(tmp_path, monkeypatch):
+    shared_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(ts.time, "time", lambda: T)
+    amo = Amo([stuck()])
+    item, = run_short(amo)
+    assert item.applied and not item.meaningful
+    assert amo.patches[0][1]["status_id"] == STATUS_KVALIFIKATSIYA
+    assert "asos: telefonni koʻtargan" in amo.posts[0][1][0]["params"]["text"]
+    assert asyncio.run(ts.moved_on_pickup(1, T + 20)) is True
+    assert asyncio.run(ts.moved_on_pickup(1, T + DAY)) is False  # keyin sotuvchi oʻzi oʻtkazgan
+    assert asyncio.run(ts.moved_on_pickup(2, T)) is False
+
+
+def test_meaningful_move_is_not_marked_as_pickup(tmp_path, monkeypatch):
+    shared_db(tmp_path, monkeypatch)
+    item, = run(Amo([stuck()]))
+    assert item.meaningful and asyncio.run(ts.moved_on_pickup(1, int(ts.time.time()))) is False
+
+
+def test_pickup_is_not_moved_when_it_cannot_be_remembered(monkeypatch):
+    async def broken(*_):
+        raise sqlite3.OperationalError
+
+    monkeypatch.setattr(ts, "remember_pickup", broken)
+    amo = Amo([stuck()])
+    assert run_short(amo)[0].failed and amo.patches == []
+
+
+def test_seller_return_after_short_pickup_is_respected():
+    assert run_short(Amo([stuck()], events=[moved_back(DAY)]), "report") == []
+
+
+def test_report_line_names_short_pickup():
+    from scripts.hourly_sales_control import talk_lines
+
+    assert "suhbat, telefonni koʻtargan." in talk_lines([ts.TalkMove(1, "A", T, 48, True, meaningful=False, applied=True)])[1]
+
+
+def test_rejected_move_forgets_the_pickup_but_unclear_answer_keeps_it(tmp_path, monkeypatch):
+    shared_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(ts.time, "time", lambda: T)
+    assert run_short(Amo([stuck()], patch_code=400))[0].failed
+    assert asyncio.run(ts.moved_on_pickup(1, T + 120)) is False
+    assert run_short(Amo([stuck()], patch_code=504))[0].failed  # amoCRM oʻtkazgan boʻlishi mumkin
+    assert asyncio.run(ts.moved_on_pickup(1, T + 120)) is True
