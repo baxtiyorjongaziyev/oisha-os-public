@@ -273,3 +273,47 @@ def test_rejected_move_forgets_the_pickup_but_unclear_answer_keeps_it(tmp_path, 
     assert asyncio.run(ts.moved_on_pickup(1, T + 120)) is False
     assert run_short(Amo([stuck()], patch_code=504))[0].failed  # amoCRM oʻtkazgan boʻlishi mumkin
     assert asyncio.run(ts.moved_on_pickup(1, T + 120)) is True
+
+
+def test_amo_requests_wait_out_the_rate_limit_only():
+    from src.services.call_analytics.sales_control import amo_session
+
+    retry = amo_session().get_adapter("https://x").max_retries
+    assert all(retry.is_retry(method, 429) for method in ("GET", "PATCH", "POST"))
+    # Bajarilgan boʻlishi mumkin: Retry-After sarlavhasi boʻlsa ham qaytarilmaydi.
+    assert not any(retry.is_retry("POST", code, has_retry_after=True) for code in (413, 500, 503, 504))
+    assert retry.connect == retry.read == 0 and retry.raise_on_status is False
+
+
+def test_rate_limited_move_is_retried_over_http(tmp_path, monkeypatch):
+    """Haqiqiy HTTP: 429 dan keyin PATCH qayta yuboriladi, chegara oʻtmasa javob qaytadi."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from src.services.call_analytics.sales_control import amo_session
+
+    codes, seen = [429, 200, 429, 429, 429, 429, 429], []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_PATCH(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            seen.append(codes[len(seen)])
+            self.send_response(seen[-1])
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr("urllib3.util.retry.time.sleep", lambda _: None)
+        session = amo_session()
+        session.mount("http://", session.get_adapter("https://x"))
+        url = f"http://127.0.0.1:{server.server_port}/"
+        assert session.patch(url, json={}, timeout=5).status_code == 200 and seen == [429, 200]
+        assert session.patch(url, json={}, timeout=5).status_code == 429 and len(seen) == 7
+    finally:
+        server.shutdown()
+        server.server_close()

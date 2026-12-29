@@ -221,6 +221,22 @@ def crm_outcomes(
 
 # --- amoCRM oʻqish (sinxron, refreshsiz) ----------------------------------------------------
 
+def amo_session() -> Any:
+    """amoCRM soʻrov chegarasida (429, butun hisob uchun umumiy) kutib qayta uradigan ulanish.
+
+    429 da soʻrov bajarilmagan, shuning uchun yozishni ham qaytarish xavfsiz. 5xx qaytarilmaydi.
+    """
+    import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.retry import Retry
+
+    session = requests.Session()
+    session.mount("https://", HTTPAdapter(max_retries=Retry(
+        total=4, connect=0, read=0, backoff_factor=1, status_forcelist=[429], allowed_methods=None,
+        raise_on_status=False, respect_retry_after_header=False)))  # aks holda 503 + Retry-After ham qaytariladi
+    return session
+
+
 def _get_paged(session: Any, base: str, path: str, params: List[Tuple[str, Any]], key: str, max_pages: int = 20) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     for page in range(1, max_pages + 1):
@@ -274,13 +290,11 @@ def _base_url() -> str:
 def fetch_crm_outcomes(start_ts: int, end_ts: int, token: Optional[str] = None, session: Any = None, base: Optional[str] = None) -> Optional[Dict[str, SellerCrm]]:
     """amoCRMdan bugungi natijalar. Har qanday xatoda ``None``."""
     try:
-        import requests
-
         token = token or read_access_token()
         if not token:
             logger.warning("[SALES-CONTROL] amoCRM access token yoʻq yoki muddati oʻtgan")
             return None
-        session = session or requests.Session()
+        session = session or amo_session()
         session.headers.update({"Authorization": f"Bearer {token}"})
         base = base or _base_url()
         events = _get_paged(session, base, "/api/v4/events", [

@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src.services.call_analytics.sales_control import (
-    PIPELINE_ID, UNASSIGNED, _base_url, _get_paged, _int, is_real_lead, read_access_token, seller_slug,
+    PIPELINE_ID, UNASSIGNED, _base_url, _get_paged, _int, amo_session, is_real_lead, read_access_token,
+    seller_slug,
 )
 from src.services.call_analytics.seller_ownership import (
     CLOSED_STATUSES, CONTACT_TYPES, DAY, OWNERSHIP_DAYS, _is_contact, ownership_mode,
@@ -150,13 +151,11 @@ def run_stale(
         return None
     display = display or {}
     try:
-        import requests
-
         token = token or read_access_token()
         if not token:
             logger.warning("[STALE] amoCRM access token yoʻq yoki muddati oʻtgan")
             return None
-        session = session or requests.Session()
+        session = session or amo_session()
         session.headers.update({"Authorization": f"Bearer {token}"})
         base = base or _base_url()
         p = plan(*_fetch(session, base, now), now=now, limit=remind_limit())
