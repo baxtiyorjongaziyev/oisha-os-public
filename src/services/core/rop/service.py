@@ -40,7 +40,7 @@ def _find_seller_calls(seller_name: str, today_calls: dict[str, dict]) -> dict:
     if s_lower in today_calls:
         return today_calls[s_lower]
     for k, v in today_calls.items():
-        if k in s_lower or s_lower in k:
+        if k and s_lower and (k in s_lower or s_lower in k):
             return v
     return {}
 
