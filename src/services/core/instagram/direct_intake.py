@@ -265,7 +265,7 @@ class DirectIntake:
         if not _safe(item, number) or values != await self._contact(item.contact):
             return False
         keep = [{k: v[k] for k in ("value", "enum_id", "enum_code") if k in v} for v in values]
-        field = {"field_code": "PHONE", "values": [*keep, {"value": number, "enum_code": "MOB"}]}
+        field = {"field_code": "PHONE", "values": [*keep, {"value": number, "enum_code": "WORK"}]}
         await self.crm.write("PATCH", f"/api/v4/contacts/{item.contact}", {"custom_fields_values": [field]})
         saved = await self._contact(item.contact)
         return known | {number} == {canonical(v["value"]) for v in saved}

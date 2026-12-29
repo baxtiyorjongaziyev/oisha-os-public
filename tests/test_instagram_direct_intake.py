@@ -243,6 +243,8 @@ async def test_two_numbers_in_one_message_are_both_saved(service):
     await service.run()
     assert service.crm.writes == ["phone", "accept", "phone"]
     assert service.crm.numbers() == [PHONE, SECOND]
+    values = service.crm.contact["custom_fields_values"][0]["values"]
+    assert [v["enum_code"] for v in values] == ["WORK", "WORK"]
     assert not events.pending()
 
 
