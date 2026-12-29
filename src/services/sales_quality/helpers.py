@@ -76,7 +76,7 @@ def _avatar(name: str) -> str:
         return (parts[0][0] + parts[1][0]).upper()
     if len(parts) == 1:
         return parts[0][:2].upper()
-    return name[:2].upper()
+    return "??"
 
 
 def _build_empty_sales_quality(timestamp: str, reason: str = "") -> dict:
