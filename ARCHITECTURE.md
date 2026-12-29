@@ -1,4 +1,4 @@
-# Oisha OS Architecture
+﻿# Oisha OS Architecture
 
 This document describes the production architecture of Oisha OS: the public source repository, the private release control plane, the Hetzner runtime, and the data/security boundaries between them.
 
@@ -73,7 +73,7 @@ The public repository contains application code, configuration examples, tests, 
 | `marketing-os/` | Marketing frontend (pnpm) and FastAPI backend |
 | `deploy/` | systemd units, nginx templates, companion-bot recovery guides, setup scripts; older Cloud Run files are kept for reference only |
 | `scripts/`, `ops/` | Maintenance, CI helpers and operational utilities |
-| `tests/` | Python test suite (11,000+ tests in the current tree) |
+| `tests/` | Python test suite (3,900+ test functions in 800+ test files) |
 | `docs/` | Public setup, agent conventions and deployment notes |
 
 `src/private_identity.py` replaces real people and chat IDs with invented stand-ins in code, tests, prompts and logs. Real values come from a private file or environment variables that are not committed.
@@ -86,11 +86,11 @@ Production runs `oisha.service` as the unprivileged `deploy` user from `/home/de
 
 ```text
 python3 src/main.py
-├── Telethon userbot client (Telegram user session)
-├── Aiogram bot / admin interfaces
-├── FastAPI HTTP server on port 8080 (health, webhooks, dashboards, APIs)
-├── in-process schedulers and background monitors
-└── shared SQLite / libSQL state and CRM mirror
+â”œâ”€â”€ Telethon userbot client (Telegram user session)
+â”œâ”€â”€ Aiogram bot / admin interfaces
+â”œâ”€â”€ FastAPI HTTP server on port 8080 (health, webhooks, dashboards, APIs)
+â”œâ”€â”€ in-process schedulers and background monitors
+â””â”€â”€ shared SQLite / libSQL state and CRM mirror
 ```
 
 The HTTP server binds to port 8080 on the host. External access is not direct: UFW allows only SSH, HTTP and HTTPS, and nginx terminates public traffic. `/healthz/` is a liveness probe and stays 200 while the process can answer; `/readyz/` checks blocking dependencies and returns a JSON readiness report. A watchdog probes `/healthz/` and restarts the service if it stops responding.
