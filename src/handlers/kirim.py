@@ -55,7 +55,7 @@ def _format_income_amount_for_celebration(amount: Dict[str, Any]) -> str:
         return raw
     if any(label in lowered for label in ("so'm", "so‘m", "so’m", "soʻm", "soʼm", "sum", "uzs")):
         return raw
-    if (amount.get("currency") or "UZS") == "USD":
+    if str(amount.get("currency") or "UZS").strip().upper() == "USD":
         return f"{raw} USD"
     return f"{raw} so'm"
 
