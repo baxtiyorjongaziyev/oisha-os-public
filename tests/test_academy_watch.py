@@ -47,6 +47,14 @@ def test_watch_covers_delivery_and_last_day_grace_but_expires():
     assert interval(datetime(2027, 3, 1, 9, 0, tzinfo=ZONE)) == 0
 
 
+def test_second_wakeup_is_aligned_to_1030_local_time():
+    start = DAY.replace(hour=10, minute=29, second=19).astimezone(UTC)
+    assert academy_watch.wake_delay(start, start + timedelta(seconds=2), 90) == 39
+    assert academy_watch.wake_delay(start, start + timedelta(seconds=48), 90) == 0
+    at_audit = start + timedelta(seconds=41)
+    assert academy_watch.wake_delay(at_audit, at_audit, 90) == 90
+
+
 def test_reconcile_only_due_lesson_before_next_delivery(tmp_path):
     import asyncio
 

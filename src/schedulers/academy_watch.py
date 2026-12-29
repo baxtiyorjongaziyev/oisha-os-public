@@ -8,6 +8,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from src.services.core.academy_delivery.audit import AUDIT_MINUTE, audit_day
 from src.services.core.academy_delivery.dispatch import Delivery
 from src.services.core.academy_delivery.inspect_posts import matches
 from src.services.core.academy_delivery.materials import Drive
@@ -15,6 +16,7 @@ from src.services.core.academy_delivery.policy import (
     HANDOFF_MINUTE,
     ZONE,
     Journal,
+    minute,
     today,
 )
 from src.services.core.academy_delivery.telegram import Channel, video_media
@@ -40,13 +42,14 @@ def interval(now: datetime) -> int:
 
 
 def wake_delay(started: datetime, finished: datetime, delay: float) -> float:
-    """Wake at the handoff even when a network read consumes the remaining time."""
+    """Wake for both the recovery and the independent publication check."""
     local = started.astimezone(ZONE)
-    hour, minute = divmod(HANDOFF_MINUTE, 60)
-    boundary = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if local >= boundary:
-        return delay
-    return min(delay, max(0, (boundary - finished).total_seconds()))
+    for target in (HANDOFF_MINUTE, AUDIT_MINUTE):
+        hour, minute = divmod(target, 60)
+        boundary = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if local < boundary:
+            return min(delay, max(0, (boundary - finished).total_seconds()))
+    return delay
 
 
 def _cache_following_video(job, rows, pending, day):
@@ -69,15 +72,20 @@ def _cache_following_video(job, rows, pending, day):
             continue
 
 
-async def cycle(job, rows, config):
+async def cycle(job, rows, config, *, bot_runtime=None):
     now = job.clock()
     day = today(now) - int(now.astimezone(ZONE).hour < 9)
     if not 1 <= day <= 64:
         return 0
     await job.channel.connect()
     state = await job.channel.snapshot()
-    _cache_following_video(job, rows, state[1], day)
+    observed = job.clock()
+    if minute(now, day) < AUDIT_MINUTE <= minute(observed, day):
+        # Discard a pre-boundary read. The repair below could otherwise mask a gap.
+        state = await job.channel.snapshot()
     row = rows[day - 1]
+    await audit_day(job, row, state[0], observed, bot_runtime)
+    _cache_following_video(job, rows, state[1], day)
     result = await job.check(row, initial=state, takeover=config.get("mode") == HANDOFF_MODE)
     report = log.info if set(result) <= {"ok", "wait", "scheduled"} else log.warning
     report("[ACADEMY] day=%02d video=%s pdf=%s quiz=%s queued=%d",
@@ -105,7 +113,7 @@ def _settings():
     return cfg
 
 
-async def run_once(client, owner, current):
+async def run_once(client, owner, current, *, bot_runtime=None):
     cfg = _settings()
     version = CONFIG.stat().st_mtime_ns
     # A hash-pinned course is immutable. Midnight must not introduce a new
@@ -119,7 +127,7 @@ async def run_once(client, owner, current):
     with Journal(ROOT / "ledger.sqlite") as journal:
         job = Delivery(channel, current["drive"], journal, use_archive=cfg["archive"],
                        video_cache=current["videos"])
-        return await cycle(job, current["rows"], cfg)
+        return await cycle(job, current["rows"], cfg, bot_runtime=bot_runtime)
 
 
 async def academy_watch_loop():
@@ -146,7 +154,8 @@ async def academy_watch_loop():
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 try:
-                    faster = await run_once(app_ctx.client, settings.OWNER_ID, state)
+                    faster = await run_once(app_ctx.client, settings.OWNER_ID, state,
+                                            bot_runtime=app_ctx.bot_runtime)
                     if faster:
                         delay = min(faster, delay)
                 finally:
