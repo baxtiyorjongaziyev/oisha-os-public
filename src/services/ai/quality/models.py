@@ -47,7 +47,7 @@ def _as_str_list(value: Any, limit: int = 10) -> List[str]:
         value = [value]
     if not isinstance(value, (list, tuple)):
         return []
-    return [str(item).strip() for item in value if str(item).strip()][:limit]
+    return [str(item).strip() for item in value if item is not None and str(item).strip()][:limit]
 
 
 def _parse_llm_scores(raw: str) -> Optional[Dict[str, Any]]:
