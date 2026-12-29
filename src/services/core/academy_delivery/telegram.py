@@ -191,7 +191,8 @@ class Channel:
         self._ready()
         rows = []
         count = 0
-        async for item in self.client.iter_messages("me", search="OishaPSBackup", limit=128):
+        # Telegram indexes the whole hashtag. Bare text can miss existing backups.
+        async for item in self.client.iter_messages("me", search="#OishaPSBackup", limit=128):
             count += 1
             if count >= 128:
                 raise RuntimeError("Potentially truncated course backup list")

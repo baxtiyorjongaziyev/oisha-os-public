@@ -183,7 +183,7 @@ async def test_silent_self_backup_reuses_media_only(channel, client):
     assert not client.upload_file.called
     client.saved += [video(22, types.PeerUser(OWNER), "#OishaPSBackupUnrelated")]
     assert [m.id for m in await channel.saved_videos()] == [21]
-    assert ("me", {"search": "OishaPSBackup", "limit": 128}) in client.calls
+    assert ("me", {"search": "#OishaPSBackup", "limit": 128}) in client.calls
     assert (await channel.saved_video(21)).id == 21
     client.get_messages.assert_awaited_once_with("me", ids=21)
     client.get_messages.return_value = client.saved[-1]
