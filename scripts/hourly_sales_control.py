@@ -280,7 +280,7 @@ def talk_lines(items):
     for it in items:
         mark = '✅' if it.applied else '❗' if it.failed else '🔎'
         tail = ' Oʻtkazib boʻlmadi, qoʻlda oʻtkazing.' if it.failed else ' Oʻtkazildi.' if it.applied else ' Oʻtishi kerak, oʻtkazilmadi.'
-        basis = '' if it.analyzed else ', tahlil yoʻq'
+        basis = ', telefonni koʻtargan' if not it.meaningful else '' if it.analyzed else ', tahlil yoʻq'
         lines.append(f'{mark} {_lead(it.lead_id, it.lead_name)} — {it.seconds / 60:.1f} daq. suhbat{basis}.{tail}')
     return lines
 

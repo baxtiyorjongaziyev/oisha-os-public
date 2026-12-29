@@ -28,6 +28,7 @@ def setup(tmp_path, monkeypatch):
         "enabled": True, "dataset_id": "synthetic", "test_code": "", "token": "mock",
     })
     monkeypatch.setattr(talk.meta_capi, "send_crm_event", AsyncMock())
+    monkeypatch.setattr(talk, "moved_on_pickup", AsyncMock(return_value=False))
     monkeypatch.setattr("src.services.core.instagram.leadgen_router._amocrm_instance",
                         lambda: Mock(base_url="https://synthetic.invalid"))
     req = AsyncMock()
@@ -112,3 +113,15 @@ def test_unconfirmed_recent_form_does_not_fall_through_to_previous_one(setup):
     with sqlite3.connect(delivery._DB_PATH) as db:
         db.execute("UPDATE deliveries SET amocrm_ok=0 WHERE leadgen_id='72'")
     assert talk._match(77, 10900) is None
+
+
+@pytest.mark.asyncio
+async def test_short_pickup_move_is_not_a_qualified_lead(setup, monkeypatch):
+    seen = AsyncMock(side_effect=lambda lid, at: lid == 77)
+    monkeypatch.setattr(talk, "moved_on_pickup", seen)
+    setup.side_effect = [page([_event(10200, 77), _event(10300, 99)])]
+    await talk.scan()
+    talk.meta_capi.send_crm_event.assert_awaited_once_with(
+        "73", "QualifiedLead", amo_lead_id=99, source="amocrm_status", event_time=10300,
+    )
+    seen.assert_any_await(77, 10200)
