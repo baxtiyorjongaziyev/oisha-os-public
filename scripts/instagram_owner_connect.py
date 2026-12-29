@@ -17,7 +17,7 @@ ROOT = "/instagram-connect/"
 ORIGIN = "https://oisha.jonbranding.uz"
 CALLBACK = ORIGIN + ROOT + "callback"
 COOKIE = "__Host-oisha-ig-state"
-SCOPES = "instagram_basic,instagram_manage_messages,pages_show_list"
+SCOPES = "instagram_basic,instagram_manage_messages,pages_show_list,pages_manage_metadata"
 _pending = {}
 _lock = Lock()
 
@@ -105,11 +105,14 @@ def verify(code):
     if res.status_code != 200:
         return False
     user = res.json()["access_token"]
-    rows = graph("me/accounts", user, fields="instagram_business_account,access_token", limit=100)
+    rows = graph("me/accounts", user, fields="id,instagram_business_account,access_token", limit=100)
     for row in rows.get("data", []):
         if str((row.get("instagram_business_account") or {}).get("id")) != account:
             continue
-        result = graph(account + "/conversations", row["access_token"], platform="instagram", fields="id", limit=1)
+        page_id = str(row.get("id", ""))
+        if not page_id.isdecimal():
+            return False
+        result = graph(page_id + "/conversations", row["access_token"], platform="instagram", fields="id", limit=1)
         return isinstance(result.get("data"), list)
     return False
 

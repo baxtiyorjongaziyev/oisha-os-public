@@ -57,9 +57,9 @@ def test_only_linked_inbox(monkeypatch):
         calls.append(path)
         if path == "me/accounts":
             return {"data": [{"instagram_business_account": {"id": "456"}},
-                             {"instagram_business_account": {"id": "123"}, "access_token": "test"}]}
+                             {"id": "789", "instagram_business_account": {"id": "123"}, "access_token": "test"}]}
         return {"data": []}
 
     monkeypatch.setattr(connect, "graph", read)
     assert connect.verify("test")
-    assert calls == ["me/accounts", "123/conversations"]
+    assert calls == ["me/accounts", "789/conversations"]
