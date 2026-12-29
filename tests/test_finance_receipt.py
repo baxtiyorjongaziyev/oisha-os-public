@@ -83,6 +83,12 @@ def test_impossible_date_is_not_used(bad):
     assert build(receipt={**RECEIPT, "date": bad})["date"] is None
 
 
+@pytest.mark.parametrize("paid_on, warned", [("2026-12-20", False), ("2026-12-19", True), (None, False)])
+def test_old_date_is_pointed_out_before_confirmation(paid_on, warned):
+    notes = build(receipt={**RECEIPT, "date": paid_on})["notes"]
+    assert any("kun oldingi" in note for note in notes) is warned
+
+
 def test_unknown_account_is_chosen_with_a_button():
     r = build(caption="#chiqim\n\nIjaraga to'lov", receipt={**RECEIPT, "bank": "Payme"})
     _, rows = card.pending(r, MSG)
@@ -552,6 +558,12 @@ def test_reader_answers():
     assert reader.parse_answer('```json\n{"is_receipt": true, "amount": 5}\n```')["amount"] == 5
     for bad in ("", "UNREADABLE", "{x}", '{"amount": 5}', "[]"):
         assert reader.parse_answer(bad) is None
+
+
+def test_reader_is_told_that_a_date_in_the_purpose_is_not_the_payment_day():
+    # 2026-12-29: kesilgan soliq chekida faqat talabnoma sanasi koʻringan va toʻlov sanasi deb olingan.
+    rule = reader.PROMPT.split("date: ")[1].split("bank: ")[0]
+    assert "talabnomasi" in rule and "toʻlov sanasi emas" in rule and "null" in rule
 
 
 GOOD = '{"is_receipt": true, "amount": 5000, "date": "2026-12-20"}'
