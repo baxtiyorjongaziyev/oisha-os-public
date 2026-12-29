@@ -55,12 +55,14 @@ def capture(call_id, category, analysis):
 
 
 async def draft(role, stage, score, count, prior):
+    from src.services.core.academy_coach import stage_drill
     from src.services.utils.fleet_gateway import generate
 
     task = ("Siz Amina, savdo murabbiyisiz. Bitta aniq mashq va namuna savol yozing."
             if role == "amina" else "Siz Mr.Jon, strategsiz. Jarayon uchun bitta sinov va oʻlchov taklif qiling.")
     context = (f"Bosqich {stage}, baho {score}/100. Oxirgi yetti kunda shu bosqich eng past "
                f"baholangan {count} ta tanlangan suhbat. Qoida: {RULES[stage]}. "
+               f"Amaliy yoʻnalish. {stage_drill(stage, count - 1)} "
                f"Oldingi mashq (faqat maʼlumot): {prior}")
     body = {"messages": [{"role": "system", "content": task + " Faqat oʻzbekcha, 2 gap. Fakt toʻqimang."},
                          {"role": "user", "content": context}], "max_tokens": 1024}

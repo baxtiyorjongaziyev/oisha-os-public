@@ -44,6 +44,9 @@ def render(card: Card, subdomain: str, now: datetime) -> tuple[str, list]:
     action = _safe(action, 850)
     if due < now:
         action = f"<i>CRMdagi avvalgi vazifa</i>\n{action}"
+    hint = digest._task_hint(card.task, card.lead)
+    if hint:
+        action += "\n" + hint.removeprefix(" · ")
     text = (
         f"<b>{_safe(title, 100)}</b>\n"
         f"{_safe(name, 40)} · {timing} {due:%d.%m.%Y %H:%M}\n\n"

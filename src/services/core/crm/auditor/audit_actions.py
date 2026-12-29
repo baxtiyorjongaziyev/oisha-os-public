@@ -1,6 +1,9 @@
 import asyncio
 
 from src.services.core.crm.auditor.db_storage import _maybe_await
+from src.services.core.crm.task_drills import (
+    HINT_PREFIX as _HINT_PREFIX, TASK_PREFIX as _TASK_PREFIX, original_task,
+)
 
 
 async def _add_audit_note(self, lead_id, detailed_summary):
@@ -41,7 +44,29 @@ async def _save_draft(self, lead_id, telegram_user_id, is_unanswered_tg, telegra
             logger.error("[AUDITOR] Failed to save draft in Telegram for user %s: %s", telegram_user_id, draft_err)
 
 
-async def _create_follow_up(self, lead, lead_id, next_step_task, existing_tasks):
+def _coached_task(lead, action, category, summary):
+    original = f"{_TASK_PREFIX}\n{action}"
+    if category != "Mijoz" or _HINT_PREFIX in action:
+        return original
+    try:
+        from src.services.core.crm.quiet_tag import is_quiet_lead
+        from src.services.core.academy_coach import crm_hint
+
+        if int(lead.get("pipeline_id") or 0) != 11162698 or is_quiet_lead(lead):
+            return original
+        if int(lead.get("status_id") or 0) not in {89067962, 87609518, 87609522, 87609526, 89380154, 88871066}:
+            return original
+        hint = crm_hint(lead, action, summary=summary or "")
+        if hint.startswith(_HINT_PREFIX) and len(hint) <= 155:
+            return f"{original}\n{hint}"
+    except Exception:
+        from src.services.core.crm.auditor.classifier import logger
+
+        logger.warning("[AUDITOR] Academy hint unavailable, preserving original action")
+    return original
+
+
+async def _create_follow_up(self, lead, lead_id, next_step_task, existing_tasks, *, category=None, summary=""):
     from src.services.core.crm.auditor.classifier import logger
 
     # Create task in AmoCRM (with duplication prevention)
@@ -54,7 +79,7 @@ async def _create_follow_up(self, lead, lead_id, next_step_task, existing_tasks)
             return
         next_step_task_clean = next_step_task.strip()
         # Double check duplication logic
-        is_dup = self.is_duplicate_task(next_step_task_clean, existing_tasks)
+        is_dup = self.is_duplicate_task(next_step_task_clean, [original_task(t) for t in existing_tasks or []])
         if is_dup:
             logger.info("[AUDITOR] Skipped creating duplicate task for lead %s: %s", lead_id, next_step_task_clean)
             try:
@@ -69,7 +94,7 @@ async def _create_follow_up(self, lead, lead_id, next_step_task, existing_tasks)
                 from src.utils.task_scheduler import task_deadline
                 complete_till = task_deadline(due_in_hours=24)
 
-                task_text = f"🤖 Oisha-OS Keyingi Qadam:\n{next_step_task_clean}"
+                task_text = _coached_task(lead, next_step_task_clean, category, summary)
                 await self.amocrm.create_task(
                     element_id=int(lead_id),
                     text=task_text,

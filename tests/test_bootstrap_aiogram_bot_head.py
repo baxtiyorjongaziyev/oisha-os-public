@@ -110,6 +110,10 @@ def patched(monkeypatch):
         fake_maybe_build,
     )
     hisobchi_calls = []
+    academy_calls = []
+    monkeypatch.setattr(
+        "src.handlers.academy_exam.register_academy_exam_handlers", academy_calls.append
+    )
     salescoach_calls = []
     survey_calls = []
     meeting_calls = []
@@ -161,6 +165,7 @@ def patched(monkeypatch):
     return SimpleNamespace(
         built=built,
         hisobchi_calls=hisobchi_calls,
+        academy_calls=academy_calls,
         salescoach_calls=salescoach_calls,
         survey_calls=survey_calls,
         meeting_calls=meeting_calls,
@@ -195,6 +200,7 @@ async def test_aiogram_path_builds_starts_and_registers_once(patched):
     assert admin_bot.bot_client is _FakeCompat.instances[0]
     assert app_ctx.aiogram_bot_head is head
     assert app_ctx.admin_aiogram_dispatcher is not None
+    assert patched.academy_calls == [app_ctx.admin_aiogram_dispatcher]
     assert api_module.ingress == ("aiogram", True)
     assert len(patched.hisobchi_calls) == 1
     assert len(patched.salescoach_calls) == 1

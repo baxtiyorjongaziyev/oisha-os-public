@@ -37,6 +37,7 @@ def digest_items(pairs: List[Tuple[Dict[str, Any], Optional[Dict[str, Any]]]]) -
     """Digestdagi (task, lead) juftlarini saqlash uchun ixcham roʻyxatga aylantiradi."""
     items = []
     from src.services.core.crm.task_notifier.digest import _entity
+    from src.services.core.crm.task_drills import original_task
 
     for task, lead in pairs:
         etype, eid = _entity(task)
@@ -46,7 +47,7 @@ def digest_items(pairs: List[Tuple[Dict[str, Any], Optional[Dict[str, Any]]]]) -
             "task_id": int(task["id"]),
             "lead_id": int(eid),
             "lead_name": str((lead or {}).get("name") or "")[:80],
-            "task_text": str(task.get("text") or "")[:120],
+            "task_text": str(original_task(task).get("text") or "")[:120],
         })
     return items
 

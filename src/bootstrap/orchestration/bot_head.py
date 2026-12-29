@@ -149,6 +149,11 @@ async def init_aiogram_bot_head(
     admin_bot.bot_client = legacy_bot_compat
     await admin_bot.start()
 
+    # A private practice command may arrive during a survey or in reply to a work card.
+    from src.handlers.academy_exam import register_academy_exam_handlers
+
+    register_academy_exam_handlers(dispatcher)
+
     if hisobchi_engine is not None:
         register_hisobchi_aiogram_callbacks(dispatcher, engine=hisobchi_engine)
     register_salescoach_aiogram_callbacks(dispatcher, context=app_ctx)

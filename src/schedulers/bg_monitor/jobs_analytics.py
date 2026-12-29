@@ -134,8 +134,11 @@ class JobsAnalyticsMixin:
             trend = await engine.conversion_trend(days=30)
             volumes = await engine.fetch_volumes(days=30)
 
+            from src.services.core.academy_coach import weekly_card, weekly_review
+
             team_report = engine.build_team_report(diagnoses, trend, volumes)
             if team_report:
+                team_report = weekly_review(team_report, diagnoses)
                 send_kwargs = {}
                 if self.settings and getattr(self.settings, "TOPIC_REPORTS_ID", None):
                     send_kwargs["reply_to"] = self.settings.TOPIC_REPORTS_ID
@@ -159,6 +162,7 @@ class JobsAnalyticsMixin:
                 card_text = engine.build_seller_card(
                     diagnosis, volumes.get(diagnosis.manager_name)
                 )
+                card_text = weekly_card(card_text, diagnosis, now)
                 if sales_group and self.bot_client:
                     try:
                         kw = {"message_thread_id": sales_topic} if sales_topic else {}
