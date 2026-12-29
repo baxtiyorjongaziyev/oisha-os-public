@@ -137,6 +137,13 @@ async def remember_pickup(lead_id: int, at: int) -> None:
     await db_pool.execute("INSERT OR IGNORE INTO talk_stage_pickups VALUES (?, ?)", [lead_id, at])
 
 
+async def forget_pickup(lead_id: int, at: int) -> None:
+    """amoCRM oʻtkazishni rad etdi: keyin sotuvchi oʻzi oʻtkazsa, bu uning oʻtkazishi."""
+    from src.database_pool import db_pool
+
+    await db_pool.execute("DELETE FROM talk_stage_pickups WHERE lead_id = ? AND moved_at = ?", [lead_id, at])
+
+
 async def moved_on_pickup(lead_id: int, at: int) -> bool:
     """``at`` dagi oʻtishni shu modul mazmunli suhbatsiz qilganmi."""
     from src.database_pool import db_pool
@@ -208,10 +215,13 @@ def _apply(session: Any, base: str, item: TalkMove) -> bool:
     current = _leads_by_ids(session, base, [item.lead_id])
     if len(current) != 1 or _int(current[0].get("status_id")) != STATUS_ALOQA:
         return False  # shu orada kimdir oʻzi oʻtkazgan
+    at = int(time.time())
     if not item.meaningful:
-        asyncio.run(remember_pickup(item.lead_id, int(time.time())))
+        asyncio.run(remember_pickup(item.lead_id, at))
     resp = session.patch(f"{base}/api/v4/leads/{item.lead_id}",
                          json={"pipeline_id": PIPELINE_ID, "status_id": STATUS_KVALIFIKATSIYA}, timeout=30)
+    if not item.meaningful and 400 <= resp.status_code < 500:  # 5xx va uzilishda oʻtgan boʻlishi mumkin
+        asyncio.run(forget_pickup(item.lead_id, at))
     resp.raise_for_status()
     basis = ("telefonni koʻtargan" if not item.meaningful
              else "suhbat tahlili" if item.analyzed else "suhbat davomiyligi, tahlil yoʻq")

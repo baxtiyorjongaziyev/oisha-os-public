@@ -264,3 +264,12 @@ def test_report_line_names_short_pickup():
     from scripts.hourly_sales_control import talk_lines
 
     assert "suhbat, telefonni koʻtargan." in talk_lines([ts.TalkMove(1, "A", T, 48, True, meaningful=False, applied=True)])[1]
+
+
+def test_rejected_move_forgets_the_pickup_but_unclear_answer_keeps_it(tmp_path, monkeypatch):
+    shared_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(ts.time, "time", lambda: T)
+    assert run_short(Amo([stuck()], patch_code=400))[0].failed
+    assert asyncio.run(ts.moved_on_pickup(1, T + 120)) is False
+    assert run_short(Amo([stuck()], patch_code=504))[0].failed  # amoCRM oʻtkazgan boʻlishi mumkin
+    assert asyncio.run(ts.moved_on_pickup(1, T + 120)) is True
