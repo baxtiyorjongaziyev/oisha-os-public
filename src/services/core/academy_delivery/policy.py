@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 START = date(2026, 12, 27)
 ZONE = ZoneInfo("Asia/Tashkent")
+HANDOFF_MINUTE = 10 * 60 + 25
 
 
 def today(now: datetime) -> int:
@@ -28,12 +29,12 @@ def allowed(now: datetime, day: int, part: str, *, takeover: bool = False) -> bo
         return False
     if part == "video":
         return elapsed >= 550
-    if part == "pdf" and day <= 7:
+    if part == "pdf" and day <= 7 and not takeover:
         return elapsed >= 555
     if part not in ("pdf", "quiz"):
         return False
-    # The primary may start a final run up to 23:55:59. Drain before taking over.
-    return elapsed >= 1443 or (takeover and 625 <= elapsed < 1440)
+    # Only opt in once Google stops at 10:15. Legacy runs can start until 23:55:59.
+    return elapsed >= (HANDOFF_MINUTE if takeover else 1443)
 
 
 def nonce(room: int, day: int, part: str) -> int:

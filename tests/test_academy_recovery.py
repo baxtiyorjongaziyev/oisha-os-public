@@ -27,6 +27,19 @@ def test_disjoint_slots_and_no_next_day_mixing():
     assert not due(65, 610, "video")
 
 
+@pytest.mark.parametrize("day,part", [(4, "pdf"), (4, "quiz"), (8, "pdf"), (64, "quiz")])
+def test_handoff_window_covers_midnight_until_next_lesson(day, part):
+    origin = START + timedelta(days=day - 1)
+    cutoff = origin.replace(hour=10, minute=25)
+    assert not allowed(cutoff - timedelta(seconds=1), day, part, takeover=True)
+    assert allowed(cutoff, day, part) is (day <= 7 and part == "pdf")
+    assert allowed(cutoff, day, part, takeover=True)
+    midnight = origin + timedelta(days=1)
+    assert allowed(midnight, day, part, takeover=True)
+    assert allowed(midnight.replace(hour=8, minute=59), day, part, takeover=True)
+    assert not allowed(midnight.replace(hour=9), day, part, takeover=True)
+
+
 def test_single_claim_across_connections_and_restarts(tmp_path):
     db = tmp_path / "receipts.sqlite"
     now = START

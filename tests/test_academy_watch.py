@@ -1,11 +1,40 @@
-from datetime import datetime, timedelta
+import json
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace as Obj
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
+from src.schedulers import academy_watch
 from src.schedulers.academy_watch import cycle, interval
 from src.services.core.academy_delivery.policy import ZONE, Journal
 
 DAY = datetime(2026, 12, 30, 0, tzinfo=ZONE)
+
+
+def test_only_known_course_publish_windows_are_valid(monkeypatch):
+    config = MagicMock()
+    config.is_symlink.return_value = False
+    config.stat.return_value.st_mode = 0o600
+    monkeypatch.setattr(academy_watch, "CONFIG", config)
+    course = {"channel": -1, "title": "Example", "archive": False, "videos": [{}] * 64}
+    for mode in ("overnight", "handoff_1025"):
+        config.read_text.return_value = json.dumps(dict(course, mode=mode))
+        assert academy_watch._settings()["mode"] == mode
+    for mode in ("handoff", "HANDOFF_1025", True, None):
+        config.read_text.return_value = json.dumps(dict(course, mode=mode))
+        with pytest.raises(ValueError):
+            academy_watch._settings()
+
+
+def test_polling_accounts_for_work_before_handoff():
+    started = DAY.replace(hour=10, minute=24, second=34).astimezone(UTC)
+    done = started + timedelta(seconds=6.5)
+    assert academy_watch.wake_delay(started, done, 90) == 19.5
+    assert academy_watch.wake_delay(started, done, 18) == 18
+    late = started + timedelta(seconds=27)
+    assert academy_watch.wake_delay(started, late, 90) == 0
+    assert academy_watch.wake_delay(late, late, 90) == 90
 
 
 def test_watch_covers_delivery_and_last_day_grace_but_expires():
