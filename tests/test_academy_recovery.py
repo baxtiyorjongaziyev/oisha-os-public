@@ -42,7 +42,8 @@ def test_single_claim_across_connections_and_restarts(tmp_path):
         assert b.receipt(4, "quiz") == 150
         assert b.receipt(4, "video") is None
         assert nonce(-3, 4, "pdf") != nonce(-3, 4, "quiz")
-        assert nonce(-3, 4, "pdf") == nonce(-3, 4, "pdf")
+        # A retry after deployment must preserve the previous Telegram random_id.
+        assert nonce(-3, 4, "pdf") == 8180103154615363364
         assert 0 < nonce(-3, 4, "pdf") < 2**63
         with pytest.raises(ValueError):
             b.confirm(4, "pdf", 0)
