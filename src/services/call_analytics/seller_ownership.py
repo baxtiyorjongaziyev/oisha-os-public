@@ -28,7 +28,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from src.private_identity import real_text
 from src.services.call_analytics.sales_control import (
     BOT_USER_ID, PIPELINE_ID, SELLER_FIELD_ID, UNASSIGNED, _answered, _base_url, _get_paged, _int,
-    is_real_lead, norm_phone, read_access_token, seller_slug,
+    amo_session, is_real_lead, norm_phone, read_access_token, seller_slug,
 )
 
 logger = logging.getLogger(__name__)
@@ -338,13 +338,11 @@ def run_ownership(
         return []
     display = display or {}
     try:
-        import requests
-
         token = token or read_access_token()
         if not token:
             logger.warning("[OWNERSHIP] amoCRM access token yoʻq yoki muddati oʻtgan")
             return None
-        session = session or requests.Session()
+        session = session or amo_session()
         session.headers.update({"Authorization": f"Bearer {token}"})
         base = base or _base_url()
         items: List[OwnershipItem] = []

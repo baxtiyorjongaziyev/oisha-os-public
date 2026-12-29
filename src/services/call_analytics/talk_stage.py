@@ -29,7 +29,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src.services.call_analytics.crm_automation_config import STATUS_ALOQA, STATUS_KVALIFIKATSIYA
 from src.services.call_analytics.sales_control import (
-    PIPELINE_ID, _answered, _base_url, _get_paged, _int, is_real_lead, norm_phone, read_access_token,
+    PIPELINE_ID, _answered, _base_url, _get_paged, _int, amo_session, is_real_lead, norm_phone,
+    read_access_token,
 )
 from src.services.call_analytics.seller_ownership import _leads_by_ids, _phones, contact_blocked
 from src.services.core.crm.privacy_exclusions import is_private_contact
@@ -248,13 +249,11 @@ def run_talk_stage(
     if mode == "off":
         return []
     try:
-        import requests
-
         token = token or read_access_token()
         if not token:
             logger.warning("[TALK STAGE] amoCRM access token yoʻq yoki muddati oʻtgan")
             return None
-        session = session or requests.Session()
+        session = session or amo_session()
         session.headers.update({"Authorization": f"Bearer {token}"})
         base = base or _base_url()
         items = _candidates(session, base, calls, outcomes, now)
