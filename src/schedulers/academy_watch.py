@@ -8,17 +8,19 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from src.services.core.academy_delivery.audit import AUDIT_MINUTE, audit_day
+from src.services.core.academy_delivery.audit import audit_day
 from src.services.core.academy_delivery.dispatch import Delivery
 from src.services.core.academy_delivery.inspect_posts import matches
 from src.services.core.academy_delivery.materials import Drive
 from src.services.core.academy_delivery.policy import (
+    AUDIT_MINUTE,
     HANDOFF_MINUTE,
     ZONE,
     Journal,
     minute,
     today,
 )
+from src.services.core.academy_delivery.repair import notify, reconcile
 from src.services.core.academy_delivery.telegram import Channel, video_media
 
 log = logging.getLogger("AcademyWatch")
@@ -78,15 +80,24 @@ async def cycle(job, rows, config, *, bot_runtime=None):
     if not 1 <= day <= 64:
         return 0
     await job.channel.connect()
+    if config.get("auto_repair") is True and config.get("mode") == HANDOFF_MODE:
+        log.info("[ACADEMY] automatic repair enabled, delete permission=%s", getattr(job.channel, "can_delete", False))
     state = await job.channel.snapshot()
     observed = job.clock()
     if minute(now, day) < AUDIT_MINUTE <= minute(observed, day):
         # Discard a pre-boundary read. The repair below could otherwise mask a gap.
         state = await job.channel.snapshot()
     row = rows[day - 1]
-    await audit_day(job, row, state[0], observed, bot_runtime)
     _cache_following_video(job, rows, state[1], day)
-    result = await job.check(row, initial=state, takeover=config.get("mode") == HANDOFF_MODE)
+    takeover = config.get("mode") == HANDOFF_MODE
+    repair = takeover and config.get("auto_repair") is True
+    if repair and AUDIT_MINUTE <= minute(observed, day) < 1440:
+        result = await reconcile(job, row, state, observed, bot_runtime)
+    else:
+        if repair:
+            await notify(job, row, observed, bot_runtime)
+        await audit_day(job, row, state[0], observed, bot_runtime)
+        result = await job.check(row, initial=state, takeover=takeover)
     report = log.info if set(result) <= {"ok", "wait", "scheduled"} else log.warning
     report("[ACADEMY] day=%02d video=%s pdf=%s quiz=%s queued=%d",
            day, *result, len(state[1]))

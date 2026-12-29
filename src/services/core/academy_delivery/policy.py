@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 START = date(2026, 12, 27)
 ZONE = ZoneInfo("Asia/Tashkent")
 HANDOFF_MINUTE = 10 * 60 + 25
+AUDIT_MINUTE = 10 * 60 + 30
 
 
 def today(now: datetime) -> int:
@@ -55,13 +56,13 @@ class Journal(AbstractContextManager):
     def __exit__(self, *exc):
         self.db.close()
 
-    def claim(self, day: int, part: str, now: datetime) -> bool:
+    def claim(self, day: int, part: str, now: datetime, *, retry: int = 900) -> bool:
         # Only retry with the same random_id, after new history and queue reads.
         check = self.db.execute(
             "INSERT INTO receipts(day,part,tried) VALUES(?,?,?) "
             "ON CONFLICT(day,part) DO UPDATE SET tried=excluded.tried "
-            "WHERE receipts.message IS NULL AND receipts.tried <= excluded.tried - 900",
-            (day, part, int(now.timestamp())),
+            "WHERE receipts.message IS NULL AND receipts.tried <= excluded.tried - ?",
+            (day, part, int(now.timestamp()), retry),
         )
         return check.rowcount == 1
 
@@ -74,6 +75,12 @@ class Journal(AbstractContextManager):
             "WHERE receipts.message IS NULL",
             (day, part, msg_id),
         )
+
+    def reconcile(self, day: int, part: str, mid: int) -> None:
+        if part not in ("video", "pdf", "quiz") or type(mid) is not int or mid <= 0:
+            raise ValueError("Invalid surviving message")
+        self.db.execute("UPDATE receipts SET message=? WHERE day=? AND part=? AND message<>?",
+                        (mid, day, part, mid))
 
     def receipt(self, day: int, part: str) -> int | None:
         row = self.db.execute(

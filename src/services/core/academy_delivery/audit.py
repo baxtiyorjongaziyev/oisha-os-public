@@ -9,10 +9,9 @@ from telethon.errors import FloodWaitError
 
 from .dispatch import KINDS
 from .inspect_posts import Conflict, matches
-from .policy import ZONE, minute
+from .policy import AUDIT_MINUTE, ZONE, minute
 
 log = logging.getLogger("AcademyWatch")
-AUDIT_MINUTE = 10 * 60 + 30
 _LABEL = {"video": "Video", "pdf": "PDF", "quiz": "Test"}
 _RETRY_SECONDS = 120
 
@@ -107,9 +106,18 @@ async def _notify(runtime, channel, row, db, now, saved):
     )
     if not claimed.rowcount:
         return
+    mid = await send_verified(runtime, channel, row["tag"], body, tried)
+    db.execute("UPDATE daily_audit SET notified=? WHERE day=? AND notified IS NULL", (mid, day))
+    log.info("[ACADEMY] owner alert confirmed day=%02d", day)
+
+
+async def send_verified(runtime, channel, tag, body, tried):
+    owner = channel.owner_id
+    if type(owner) is not int or owner <= 0:
+        raise ValueError("Invalid owner")
     mid = None
     if tried is not None:
-        mid = await _previous(channel, runtime, row["tag"], body)
+        mid = await _previous(channel, runtime, tag, body)
     if mid is None:
         sent = await runtime.send_message(owner, body, disable_web_page_preview=True)
         if sent.chat_id != owner:
@@ -117,8 +125,7 @@ async def _notify(runtime, channel, row, db, now, saved):
         mid = sent.message_id
     if type(mid) is not int or mid <= 0:
         raise ValueError("Unconfirmed alert")
-    db.execute("UPDATE daily_audit SET notified=? WHERE day=? AND notified IS NULL", (mid, day))
-    log.info("[ACADEMY] owner alert confirmed day=%02d", day)
+    return mid
 
 
 async def audit_day(job, row, history, now: datetime, runtime) -> None:
