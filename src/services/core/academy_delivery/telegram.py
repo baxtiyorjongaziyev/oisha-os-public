@@ -86,12 +86,16 @@ class Channel:
         self.title = title
         self._peer: types.InputPeerChannel | None = None
         self._protected = True
+        self.can_delete = False
+        self._published: dict[int, Any] = {}
         self._queue: set[int] = set()
         self._backup_ack: int | None = None
 
     async def connect(self) -> None:
         """Bind to an already connected user client. Never start a session."""
         self._peer = None
+        self.can_delete = False
+        self._published.clear()
         self._queue.clear()
         if self.client is None or not self.client.is_connected():
             raise RuntimeError("Owner Telegram session unavailable")
@@ -101,6 +105,7 @@ class Channel:
             raise RuntimeError("Wrong Telegram account")
         room = await self.client.get_entity(self.room_id)
         _check_room(room, self.room_id, self.title)
+        self.can_delete = bool(room.creator or getattr(room.admin_rights, "delete_messages", False))
         self._protected = bool(room.noforwards)
         self._peer = utils.get_input_peer(room)
 
@@ -112,6 +117,7 @@ class Channel:
     async def snapshot(self) -> tuple[list, list]:
         """Queue first, so a scheduled post moving to history never falls between reads."""
         self._queue.clear()
+        self._published.clear()
         peer = self._ready()
         response = await self.client(functions.messages.GetScheduledHistoryRequest(peer=peer, hash=0))
         pending = getattr(response, "messages", None)
@@ -134,8 +140,32 @@ class Channel:
             delivered.append(item)
         if not delivered:
             raise RuntimeError("Empty Telegram course history")
+        self._published = {item.id: item for item in delivered}
         self._queue = scheduled
         return delivered, pending
+
+    async def pdf_content(self, item, size: int) -> bytes:
+        self._ready()
+        _message_id(item, self.room_id)
+        doc = item.media.document
+        if (not 0 < size <= 49_000_000 or doc.size != size or doc.mime_type != "application/pdf"):
+            raise ValueError("Unexpected PDF")
+        data = await self.client.download_media(item, file=bytes)
+        if not isinstance(data, bytes) or len(data) != size or not data.startswith(b"%PDF-"):
+            raise ValueError("Unverified PDF")
+        return data
+
+    async def remove_copy(self, keep, extra) -> None:
+        peer = self._ready()
+        keep_id = _message_id(keep, self.room_id)
+        mid = _message_id(extra, self.room_id)
+        if (not self.can_delete or keep_id == mid or getattr(extra, "pinned", False)
+                or self._published.get(keep_id) is not keep or self._published.get(mid) is not extra):
+            raise RuntimeError("Course duplicate not confirmed")
+        self._published.clear()
+        await self.client(functions.channels.DeleteMessagesRequest(
+            channel=utils.get_input_channel(peer), id=[mid],
+        ))
 
     async def release(self, message_id: int) -> None:
         if message_id not in self._queue:

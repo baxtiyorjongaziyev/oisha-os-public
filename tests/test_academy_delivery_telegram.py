@@ -263,3 +263,29 @@ async def test_self_acknowledgement_reads_exact_message_despite_index_lag(channe
         client.saved.append(expected)
         assert await channel.saved_videos() == [expected]
         assert client.get_messages.await_count == 1
+
+
+async def test_delete_only_one_verified_published_id_on_this_peer(channel, client):
+    client.room.admin_rights.delete_messages = True
+    client.history.append(video(12))  # ID also exists in the independent queue.
+    await channel.connect()
+    (keep, extra), pending = await channel.snapshot()
+    with pytest.raises(RuntimeError):
+        await channel.remove_copy(keep, pending[0])
+    with pytest.raises(RuntimeError):
+        await channel.remove_copy(keep, keep)
+    await channel.remove_copy(keep, extra)
+    deleted = [r for r in client.calls if isinstance(r, functions.channels.DeleteMessagesRequest)]
+    assert len(deleted) == 1 and deleted[0].id == [12]
+    assert deleted[0].channel.channel_id == PEER.channel_id
+    with pytest.raises(RuntimeError):
+        await channel.remove_copy(keep, extra)
+
+
+async def test_missing_delete_permission_keeps_all_posts(channel, client):
+    client.history.append(video(12))
+    await channel.connect()
+    (keep, extra), _ = await channel.snapshot()
+    with pytest.raises(RuntimeError):
+        await channel.remove_copy(keep, extra)
+    assert not any(isinstance(r, functions.channels.DeleteMessagesRequest) for r in client.calls)
