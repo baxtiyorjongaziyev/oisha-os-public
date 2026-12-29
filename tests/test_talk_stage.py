@@ -280,7 +280,8 @@ def test_amo_requests_wait_out_the_rate_limit_only():
 
     retry = amo_session().get_adapter("https://x").max_retries
     assert all(retry.is_retry(method, 429) for method in ("GET", "PATCH", "POST"))
-    assert not retry.is_retry("PATCH", 504)  # bajarilgan boʻlishi mumkin
+    # Bajarilgan boʻlishi mumkin: Retry-After sarlavhasi boʻlsa ham qaytarilmaydi.
+    assert not any(retry.is_retry("POST", code, has_retry_after=True) for code in (413, 500, 503, 504))
     assert retry.connect == retry.read == 0 and retry.raise_on_status is False
 
 

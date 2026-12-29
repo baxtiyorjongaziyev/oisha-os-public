@@ -232,7 +232,8 @@ def amo_session() -> Any:
 
     session = requests.Session()
     session.mount("https://", HTTPAdapter(max_retries=Retry(
-        total=4, connect=0, read=0, backoff_factor=1, status_forcelist=[429], allowed_methods=None, raise_on_status=False)))
+        total=4, connect=0, read=0, backoff_factor=1, status_forcelist=[429], allowed_methods=None,
+        raise_on_status=False, respect_retry_after_header=False)))  # aks holda 503 + Retry-After ham qaytariladi
     return session
 
 
