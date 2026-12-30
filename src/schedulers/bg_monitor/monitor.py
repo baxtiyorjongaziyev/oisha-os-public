@@ -128,6 +128,7 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
                     await self._job_call_quality_daily(now)
 
                 await self._job_owner_panel(now)
+                await self._job_sales_previews(now)
 
                 # Haftalik: ideal skript + playbook takliflari (dushanba 10:00)
                 if now.weekday() == 0 and now.hour == 10 and now.minute < 5:
