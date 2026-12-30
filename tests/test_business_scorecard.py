@@ -1,6 +1,7 @@
 """Unit tests for the 15-metric business scorecard and financial check-up."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -10,6 +11,8 @@ import pytest
 from src.handlers.msg_pipeline.admin_commands import process_admin_commands
 from src.schedulers.business_scorecard_scheduler import (
     business_scorecard_due,
+    business_scorecard_weekly_loop,
+    scorecard_month,
     send_weekly_business_scorecard,
 )
 from src.services.core.finance.business_scorecard import (
@@ -173,6 +176,50 @@ def test_zero_and_negative_actual_cash_balances_are_retained():
     assert c_neg.net_liquid_conservative_uzs == pytest.approx(-250_000.0)
 
 
+def test_partial_actual_cash_falls_back_to_ledger_per_account():
+    accounts = [
+        {"id": "a1", "fields": {"Joriy balans (UZS)": 100, "Fakt qoldiq (UZS ekvivalenti)": 150}},
+        {"id": "a2", "fields": {"Joriy balans (UZS)": 900}},
+        {"id": "a3", "fields": {"Joriy balans (UZS)": 0}},
+    ]
+    card = compute_business_scorecard(
+        pnl_records=[], project_records=[], client_records=[],
+        account_records=accounts, liability_records=[], month="2026-12",
+    )
+    assert card.cash_airtable_uzs == pytest.approx(1_000.0)
+    assert card.cash_fakt_uzs == pytest.approx(150.0)
+    assert card.net_liquid_conservative_uzs == pytest.approx(1_050.0)
+    assert card.cash_fakt_missing == 1
+    assert "fakt kiritilmagan hisoblar: 1 ta" in format_scorecard_html(card)
+
+
+@pytest.mark.parametrize(
+    ("day", "expected"),
+    [
+        (datetime(2027, 1, 4, 9, 5, tzinfo=TASHKENT), "2026-12"),
+        (datetime(2027, 1, 7, 9, 5, tzinfo=TASHKENT), "2026-12"),
+        (datetime(2027, 1, 11, 9, 5, tzinfo=TASHKENT), "2027-01"),
+        (datetime(2027, 3, 1, 9, 5, tzinfo=TASHKENT), "2027-02"),
+    ],
+)
+def test_scorecard_month_reports_closed_month_in_first_week(day, expected):
+    assert scorecard_month(day) == expected
+
+
+@pytest.mark.asyncio
+async def test_weekly_loop_sends_closed_month_on_first_monday(monkeypatch):
+    mod = "src.schedulers.business_scorecard_scheduler"
+    send = AsyncMock()
+    monkeypatch.setattr(f"{mod}.send_weekly_business_scorecard", send)
+    monkeypatch.setattr(f"{mod}._claim_week", lambda _key: True)
+    monkeypatch.setattr("src.time_utils.get_local_now", lambda: datetime(2027, 1, 4, 9, 5, tzinfo=TASHKENT))
+    # Startup delay passes, then the first post-send sleep stops the endless loop.
+    monkeypatch.setattr(f"{mod}.asyncio", SimpleNamespace(sleep=AsyncMock(side_effect=[None, asyncio.CancelledError])))
+    with pytest.raises(asyncio.CancelledError):
+        await business_scorecard_weekly_loop("bot")
+    send.assert_awaited_once_with(bot_client="bot", month="2026-12")
+
+
 def test_format_scorecard_html_is_bounded_and_clean():
     pnl, projects, clients, accounts, liabilities, dashboard = _sample_records()
     card = compute_business_scorecard(
@@ -181,7 +228,9 @@ def test_format_scorecard_html_is_bounded_and_clean():
         month="2026-12",
     )
     html = format_scorecard_html(card)
-    assert "15 metrika" in html
+    assert "Biznes metrikalar" in html
+    assert "15 metrika" not in html
+    assert "fakt kiritilmagan" not in html
     assert "Moliyaviy Chek-up" in html
     assert "nomaʼlum" in html
     assert "recPrj1" not in html
@@ -250,7 +299,7 @@ async def test_admin_commands_routes_biznes_15_for_owner_only(monkeypatch):
     owner_ev = _make_event(999001, "/biznes_15")
     assert await process_admin_commands(owner_ev, **common) is True
     assert owner_ev.respond.await_count == 2
-    assert "15 metrika" in owner_ev.respond.await_args_list[1].args[0]
+    assert "Biznes metrikalar" in owner_ev.respond.await_args_list[1].args[0]
 
     staff_ev = _make_event(999002, "/scorecard")
     assert await process_admin_commands(staff_ev, **common) is False

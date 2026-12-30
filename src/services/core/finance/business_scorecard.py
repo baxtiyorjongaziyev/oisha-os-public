@@ -66,6 +66,7 @@ class BusinessScorecard:
     cycle_days_median: Optional[float]
     cash_airtable_uzs: float
     cash_fakt_uzs: Optional[float]
+    cash_fakt_missing: int
     receivables_active_uzs: float
     receivables_stopped_uzs: float
     liabilities_current_uzs: float
@@ -177,22 +178,25 @@ def _analyze_cash_and_liabilities(
     account_records: Iterable[dict[str, Any]],
     liability_records: Iterable[dict[str, Any]],
     month: str,
-) -> tuple[float, Optional[float], float, float]:
-    cash_air = 0.0
-    fakt_values: list[float] = []
+) -> tuple[float, Optional[float], float, int, float, float]:
+    cash_air = cash_base = 0.0
+    cash_fakt: Optional[float] = None
+    fakt_missing = 0
     for rec in account_records:
         fields = rec.get("fields") or {}
-        cash_air += _num(fields.get("Joriy balans (UZS)")) or 0.0
+        ledger = _num(fields.get("Joriy balans (UZS)")) or 0.0
         fakt_val = _num(fields.get("Fakt qoldiq (UZS ekvivalenti)"))
+        cash_air += ledger
+        cash_base += ledger if fakt_val is None else fakt_val
         if fakt_val is not None:
-            fakt_values.append(fakt_val)
-    cash_fakt = sum(fakt_values) if fakt_values else None
+            cash_fakt = (cash_fakt or 0.0) + fakt_val
+        elif ledger:
+            fakt_missing += 1
 
     # Liabilities older than 2 months before reporting month are flagged as stale/unlinked.
     ref_dt = datetime.strptime(month + "-01", "%Y-%m-%d")
     stale_cutoff = (ref_dt - timedelta(days=45)).strftime("%Y-%m-%d")
-    liab_current = 0.0
-    liab_stale = 0.0
+    liab_current = liab_stale = 0.0
     for rec in liability_records:
         fields = rec.get("fields") or {}
         status = str(fields.get("Qarz — hisobiy holat") or fields.get("Holat") or "").strip().lower()
@@ -206,7 +210,7 @@ def _analyze_cash_and_liabilities(
             liab_stale += qoldiq
         else:
             liab_current += qoldiq
-    return cash_air, cash_fakt, liab_current, liab_stale
+    return cash_air, cash_fakt, cash_base, fakt_missing, liab_current, liab_stale
 
 
 def compute_business_scorecard(
@@ -225,7 +229,7 @@ def compute_business_scorecard(
     dash = list(dashboard_records or [])
     proj = _analyze_projects(project_records, target_month)
     ltv, repeat_pct = _analyze_clients(client_records)
-    cash_air, cash_fakt, liab_cur, liab_stale = _analyze_cash_and_liabilities(
+    cash_air, cash_fakt, cash_base, fakt_missing, liab_cur, liab_stale = _analyze_cash_and_liabilities(
         account_records, liability_records, target_month
     )
 
@@ -256,9 +260,6 @@ def compute_business_scorecard(
     net_margin = (net_margin_raw * 100.0) if (net_margin_raw is not None and revenue) else None
     roi = (_safe_div(net_profit, expense) * 100.0) if (net_profit is not None and expense) else None
 
-    base_cash = cash_fakt if cash_fakt is not None else cash_air
-    net_liquid_cons = base_cash + proj["rec_active"] - liab_cur
-
     return BusinessScorecard(
         month=target_month,
         deals_count=deals,
@@ -283,11 +284,12 @@ def compute_business_scorecard(
         cycle_days_median=proj["cycle_med"],
         cash_airtable_uzs=cash_air,
         cash_fakt_uzs=cash_fakt,
+        cash_fakt_missing=fakt_missing,
         receivables_active_uzs=proj["rec_active"],
         receivables_stopped_uzs=proj["rec_stopped"],
         liabilities_current_uzs=liab_cur,
         liabilities_stale_uzs=liab_stale,
-        net_liquid_conservative_uzs=net_liquid_cons,
+        net_liquid_conservative_uzs=cash_base + proj["rec_active"] - liab_cur,
         usd_rate=proj["usd_rate"],
     )
 
@@ -323,7 +325,7 @@ def format_scorecard_html(card: BusinessScorecard) -> str:
         else "nomaʼlum"
     )
     lines = [
-        f"📊 <b>JonBranding — 15 metrika va Moliyaviy Chek-up ({m})</b>",
+        f"📊 <b>JonBranding — Biznes metrikalar va Moliyaviy Chek-up ({m})</b>",
         "",
         "<b>1. P × Q va Moliya</b>",
         f"• Loyihalar soni (Q): <b>{card.deals_count} ta</b>",
@@ -342,7 +344,8 @@ def format_scorecard_html(card: BusinessScorecard) -> str:
         f"• Loyiha sikli uzunligi: {cycle_str}",
         "",
         "<b>3. Moliyaviy Chek-up</b>",
-        f"• Kassa (Fakt / Airtable): {_fmt_uzs(card.cash_fakt_uzs)} / {_fmt_uzs(card.cash_airtable_uzs)}",
+        f"• Kassa (Fakt / Airtable): {_fmt_uzs(card.cash_fakt_uzs)} / {_fmt_uzs(card.cash_airtable_uzs)}"
+        + (f" (fakt kiritilmagan hisoblar: {card.cash_fakt_missing} ta)" if card.cash_fakt_missing else ""),
         f"• Debitor (faol / toʻxtatilgan): <b>{_fmt_uzs(card.receivables_active_uzs)}</b> / {_fmt_uzs(card.receivables_stopped_uzs)}",
         f"• Kreditor (joriy / eski bogʻlanmagan): {_fmt_uzs(card.liabilities_current_uzs)} / {_fmt_uzs(card.liabilities_stale_uzs)}",
         f"• Sof likvid balans (konservativ): <b>{_fmt_uzs(card.net_liquid_conservative_uzs)}</b>",

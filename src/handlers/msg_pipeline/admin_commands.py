@@ -64,7 +64,7 @@ async def _handle_business_scorecard(event: Any, text: str, *, is_owner: bool) -
         return False
     if not is_owner:
         return False
-    await event.respond("⏳ 15 metrika va Moliyaviy Chek-up hisoblanmoqda...")
+    await event.respond("⏳ Biznes metrikalar va Moliyaviy Chek-up hisoblanmoqda...")
     try:
         from src.services.core.finance.business_scorecard import (
             fetch_and_build_scorecard,
@@ -75,7 +75,7 @@ async def _handle_business_scorecard(event: Any, text: str, *, is_owner: bool) -
         await event.respond(format_scorecard_html(card), parse_mode="html")
     except Exception as exc:
         logger.error("[ADMIN_CMD] /biznes_15 error: %s", exc, exc_info=True)
-        await event.respond(f"❌ 15 metrika hisobotida xatolik: {exc}")
+        await event.respond(f"❌ Biznes metrikalar hisobotida xatolik: {exc}")
     return True
 
 
