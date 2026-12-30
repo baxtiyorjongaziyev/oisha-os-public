@@ -198,6 +198,14 @@ def _spawn_attribution_and_team_loops(bot_runtime: Any) -> None:
     except ImportError as exc:
         logger.warning("[JAMOA-RITM] scheduler unavailable: %s", exc)
 
+    try:
+        from src.schedulers.business_scorecard_scheduler import (
+            business_scorecard_weekly_loop,
+        )
+        _spawn(business_scorecard_weekly_loop(bot_runtime), "business_scorecard_weekly_loop")
+    except ImportError as exc:
+        logger.warning("[SCORECARD] weekly scheduler unavailable: %s", exc)
+
     # Takroriy ish detektori: bitta detektor — systematizer/repetition_advisor.py
     # (BackgroundMonitor orqali, 10:30). Jamoa transkripti va tasks manbalari unga
     # qoʻshilgan; alohida repeat_work loop olib tashlandi (ikki marta yubormaslik uchun).
