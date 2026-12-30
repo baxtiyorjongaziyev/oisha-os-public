@@ -1,4 +1,6 @@
 """Eski suhbatlar jim tahlil qilinadi: faqat karta izohi. Maʼlumotlar oʻylab topilgan."""
+import subprocess
+import sys
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -60,7 +62,8 @@ def test_done_ids_read_both_kinds_of_analysis():
 @pytest.mark.asyncio
 async def test_live_run_only_adds_card_notes():
     analyzer = _analyzer([_call("55")])
-    for name in ("_notify_telegram_call_analysis", "_create_follow_up_task", "_log_call_analysis", "_queue_salescoach_voice"):
+    for name in ("_notify_telegram_call_analysis", "_create_follow_up_task", "_log_call_analysis",
+                 "_queue_salescoach_voice"):
         setattr(analyzer, name, MagicMock(side_effect=AssertionError(name)))
 
     assert await script.run(analyzer, 30, SINCE, UNTIL, True) == 0
@@ -85,6 +88,33 @@ async def test_preview_writes_nothing_and_logs_no_conversation(capsys):
     analyzer._fetch_audio_bytes.assert_not_called()
     analyzer.amocrm.add_lead_note.assert_not_called()
     assert capsys.readouterr().out == "Tahlilsiz suhbat: 1\n14.11.2026 15:20 (1:11): kutmoqda\n"
+
+
+@pytest.mark.asyncio
+async def test_analysis_on_another_lead_of_the_contact_counts():
+    analyzer = _analyzer([_call("55")])
+    analyzer.amocrm.get_contact_linked_leads.return_value = [{"id": 1}, {"id": 2}]
+    analyzer.amocrm.get_lead.side_effect = lambda lead_id: {**LEAD, "id": lead_id, "price": 9 if lead_id == 1 else 0}
+    other = [{"params": {"text": "[AI_CALL_ANALYSIS] Profil | ID: 55"}}]
+    analyzer.amocrm.get_lead_notes.side_effect = lambda lead_id: other if lead_id == 2 else []
+    lines = []
+    assert await script.run(analyzer, 30, SINCE, UNTIL, False, lines.append) == 0
+    assert lines == ["Tahlilsiz suhbat: 0"]
+
+
+@pytest.mark.asyncio
+async def test_first_conversation_is_not_scored_as_a_follow_up():
+    analyzer = _analyzer([_call("55"), _call("56", DAY + timedelta(days=1))])
+    await script.run(analyzer, 30, SINCE, UNTIL, True)
+    modes = [call.kwargs["omnichannel_context"].is_follow_up for call in analyzer.analyze_transcript.await_args_list]
+    assert modes == [False, True]
+
+
+def test_app_output_is_dropped_and_the_report_stays():
+    code = ("from scripts.prod.old_calls_backfill import quiet_stdout; import sys; keep = sys.stdout; "
+            "say = quiet_stdout(); print('suhbat matni', file=keep, flush=True); say('holat')")
+    shown = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=30)
+    assert shown.stdout == "holat\n"
 
 
 @pytest.mark.asyncio

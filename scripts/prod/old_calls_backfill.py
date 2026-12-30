@@ -8,10 +8,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import re
 import sys
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 MARK = "Oisha-OS: eski suhbat tahlili"  # jonli tahlil belgisi emas: vazifa yopuvchi uni yangi dalil deb olmaydi
 MIN_SECONDS = 10
@@ -47,6 +48,13 @@ def pick(analyzer: Any, calls: List[Dict[str, Any]], done: set[str], since: date
     return rows
 
 
+def talked_before(analyzer: Any, calls: List[Dict[str, Any]], note: Dict[str, Any]) -> bool:
+    """Shu suhbatdan oldin mijoz bilan gaplashilganmi. Birinchi suhbat qayta aloqa deb baholanmaydi."""
+    start = int(note.get("created_at") or 0)
+    return any(int(item.get("created_at") or 0) < start
+               and analyzer._extract_call_duration_seconds(item) >= MIN_SECONDS for item in calls)
+
+
 def freeze_clock(when: datetime) -> None:
     """"Ertaga" suhbat boʻlgan kunga nisbatan hisoblanadi, bugunga emas."""
     from src.services.call_analytics import helpers, scorer
@@ -56,11 +64,13 @@ def freeze_clock(when: datetime) -> None:
 
 def build_note(analyzer: Any, analysis: Dict[str, Any], transcript: str, call_id: str, title: str) -> str:
     # Bugungi CRM holati eski suhbatga tegishli emas, shu sabab kontekst bloki yozilmaydi.
-    body = analyzer._build_amocrm_note(analysis={**analysis, "omnichannel_context": None}, transcript_snippet=transcript)
+    clean = {**analysis, "omnichannel_context": None}
+    body = analyzer._build_amocrm_note(analysis=clean, transcript_snippet=transcript)
     return f"{MARK}, {title} | ID: {call_id}\n" + body.split("\n", 1)[-1]
 
 
-async def analyze(analyzer: Any, note: Dict[str, Any], seconds: int, lead_id: int) -> Optional[Tuple[str, Dict[str, Any]]]:
+async def analyze(analyzer: Any, note: Dict[str, Any], seconds: int, lead_id: int,
+                  follow_up: bool) -> Optional[Tuple[str, Dict[str, Any]]]:
     from src.services.call_analytics.helpers import _transcript_impossible_for_duration
     from src.services.call_analytics.omnichannel_context import OmnichannelContext
 
@@ -74,12 +84,13 @@ async def analyze(analyzer: Any, note: Dict[str, Any], seconds: int, lead_id: in
     if not transcript or _transcript_impossible_for_duration(transcript, seconds):
         return None
     freeze_clock(called_at(note))
-    context = OmnichannelContext(lead_id=lead_id, is_follow_up=True)
+    context = OmnichannelContext(lead_id=lead_id, is_follow_up=follow_up)
     analysis = await analyzer.analyze_transcript(transcript, duration_seconds=seconds, omnichannel_context=context)
     return None if not analysis or analysis.get("_analysis_failed") else (transcript, analysis)
 
 
-async def find_lead(amocrm: Any, contact_id: int) -> int:
+async def find_lead(amocrm: Any, contact_id: int) -> Tuple[int, List[int]]:
+    """(izoh yoziladigan bitim, kontaktning barcha bitimlari)."""
     from src.services.call_analytics.contact_routing import choose_lead
 
     linked = await amocrm.get_contact_linked_leads(contact_id)
@@ -87,36 +98,46 @@ async def find_lead(amocrm: Any, contact_id: int) -> int:
     lead, several_open = choose_lead(leads) if all(leads) else (None, False)
     if lead is None or several_open:
         raise RuntimeError("bitim aniq emas")
-    return int(lead["id"])
+    return int(lead["id"]), [int(item["id"]) for item in leads]
 
 
-async def run(analyzer: Any, contact_id: int, since: date, until: date, live: bool) -> int:
+async def run(analyzer: Any, contact_id: int, since: date, until: date, live: bool,
+              say: Callable[[str], Any] = print) -> int:
     """Tahlil boʻlmay qolgan suhbatlar soni."""
     from src.time_utils import get_local_now
 
     amocrm = analyzer.amocrm
-    lead_id = await find_lead(amocrm, contact_id)
+    lead_id, all_leads = await find_lead(amocrm, contact_id)
     calls = await amocrm.get_notes("contacts", entity_id=contact_id, note_types=["call_in", "call_out"])
     if amocrm.last_error:
         raise RuntimeError("qoʻngʻiroqlar oʻqilmadi")
-    notes = await amocrm.get_lead_notes(lead_id)
-    if amocrm.last_error:
-        raise RuntimeError("karta oʻqilmadi")
-    rows, left = pick(analyzer, calls, done_ids(notes), since, until, get_local_now()), 0
-    print(f"Tahlilsiz suhbat: {len(rows)}", flush=True)
+    done: set[str] = set()
+    for item in all_leads:  # tahlil boshqa bitim kartasida ham turgan boʻlishi mumkin
+        done |= done_ids(await amocrm.get_lead_notes(item))
+        if amocrm.last_error:
+            raise RuntimeError("karta oʻqilmadi")
+    rows, left = pick(analyzer, calls, done, since, until, get_local_now()), 0
+    say(f"Tahlilsiz suhbat: {len(rows)}")
     for note, call_id, seconds in rows:
         title, state = label(note, seconds), "kutmoqda"
         if live:
             try:
-                found = await analyze(analyzer, note, seconds, lead_id)
+                found = await analyze(analyzer, note, seconds, lead_id, talked_before(analyzer, calls, note))
                 text = build_note(analyzer, found[1], found[0], call_id, title) if found else ""
                 saved = bool(text) and bool(await asyncio.to_thread(amocrm.add_lead_note, lead_id, text))
                 state = "yozildi" if saved else ("kartaga yozilmadi" if text else "tahlil boʻlmadi")
             except Exception as exc:  # noqa: BLE001 - xato matnida mijoz maʼlumoti boʻlishi mumkin
                 state = f"xato {type(exc).__name__}"
             left += state != "yozildi"
-        print(f"{title}: {state}", flush=True)
+        say(f"{title}: {state}")
     return left
+
+
+def quiet_stdout() -> Callable[[str], Any]:
+    """Ilova jurnali (structlog) stdoutʼga suhbat parchasini yozishi mumkin: u yopiladi, faqat hisobot chiqadi."""
+    report = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+    return lambda line: print(line, file=report, flush=True)
 
 
 def main() -> int:
@@ -130,15 +151,16 @@ def main() -> int:
     from scripts.prod.receipt_read_check import load_service_env
 
     load_service_env()
+    say = quiet_stdout()
     logging.disable(logging.CRITICAL)
     try:
         from src.services.core.call_analyzer import CallAnalyzer
         from src.services.core.crm.amocrm_sync import AmoCRMSync
 
         analyzer = CallAnalyzer(amocrm=AmoCRMSync(), db=None)
-        return 1 if asyncio.run(run(analyzer, args.contact, args.since, args.until, args.live)) else 0
+        return 1 if asyncio.run(run(analyzer, args.contact, args.since, args.until, args.live, say)) else 0
     except Exception as exc:  # noqa: BLE001
-        print(f"toʻxtadi: {type(exc).__name__}")
+        say(f"toʻxtadi: {type(exc).__name__}")
         return 1
 
 
