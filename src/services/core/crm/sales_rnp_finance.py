@@ -57,9 +57,8 @@ def _seller(links):
 
 
 def _whole_uzs(amount):
+    """Whole soʻm. Currency conversion leaves tiyin; drop them so a bonus is never overstated."""
     if type(amount) not in (int, float) or not 0 <= amount < 2**53 or not math.isfinite(amount):
-        raise ReceiptsUnavailable
-    if amount != int(amount):
         raise ReceiptsUnavailable
     return int(amount)
 
