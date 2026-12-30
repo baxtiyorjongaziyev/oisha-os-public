@@ -110,6 +110,22 @@ async def test_first_conversation_is_not_scored_as_a_follow_up():
     assert modes == [False, True]
 
 
+@pytest.mark.asyncio
+async def test_model_is_told_the_card_was_withheld_not_empty():
+    analyzer = _analyzer([])
+    del analyzer.analyze_transcript
+    seen = []
+
+    async def answer(prompt, *_):
+        seen.append(prompt)
+        return {"summary": "x"}
+
+    analyzer._analyze_with_claude_max = answer
+    await analyzer.analyze_transcript("Mijoz: Salom", 20, script.CallOnlyContext(True))
+    assert "ataylab berilmadi" in seen[0] and "QAYTA ALOQA" in seen[0]
+    assert "Ko'rsatilmagan" not in seen[0] and "mavjud emas" not in seen[0]
+
+
 def test_app_output_is_dropped_and_the_report_stays():
     code = ("from scripts.prod.old_calls_backfill import quiet_stdout; import sys; keep = sys.stdout; "
             "say = quiet_stdout(); print('suhbat matni', file=keep, flush=True); say('holat')")
