@@ -59,19 +59,19 @@ async def _handle_sync_and_scraper(event: Any, text: str, client: Any, lead_scra
     return False
 
 
-async def _handle_business_scorecard(event: Any, text: str, *, is_owner: bool) -> bool:
+async def _handle_business_scorecard(event: Any, text: str, msg_controller: Any, *, is_owner: bool) -> bool:
     if text not in ("/biznes_15", "/scorecard"):
         return False
     if not is_owner:
         return False
     await event.respond("⏳ Biznes metrikalar va Moliyaviy Chek-up hisoblanmoqda...")
     try:
-        from src.services.core.finance.business_scorecard import (
-            fetch_and_build_scorecard,
-            format_scorecard_html,
-        )
+        from src.schedulers.business_scorecard_scheduler import shared_amocrm_client
+        from src.services.core.finance.business_scorecard import fetch_and_build_scorecard
+        from src.services.core.finance.business_scorecard_format import format_scorecard_html
 
-        card = await fetch_and_build_scorecard()
+        amocrm = getattr(getattr(msg_controller, "crm", None), "amocrm", None)
+        card = await fetch_and_build_scorecard(amocrm=amocrm or shared_amocrm_client())
         await event.respond(format_scorecard_html(card), parse_mode="html")
     except Exception as exc:
         logger.error("[ADMIN_CMD] /biznes_15 error: %s", exc, exc_info=True)
@@ -236,7 +236,7 @@ async def process_admin_commands(
         return True
     if await _handle_sync_and_scraper(event, text, client, lead_scraper, TN5_GROUP_ID, TN5_TOPIC_ID):
         return True
-    if await _handle_business_scorecard(event, text, is_owner=(owner_id is not None and sender_id == owner_id)):
+    if await _handle_business_scorecard(event, text, msg_controller, is_owner=(owner_id is not None and sender_id == owner_id)):
         return True
     if await _handle_reports(event, text, msg_controller, get_surgical_integration):
         return True
