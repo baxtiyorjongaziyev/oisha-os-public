@@ -6,7 +6,7 @@ import logging
 from collections import defaultdict
 from typing import Any, Optional
 
-from src.services.core.attendance import presence_chat, presence_location, presence_others, presence_talk
+from src.services.core.attendance import holiday_talk, presence_chat, presence_location, presence_others, presence_talk
 from src.time_utils import get_local_now
 
 logger = logging.getLogger(__name__)
@@ -115,6 +115,10 @@ async def handle_private_answer(message: Any, person: presence_chat.Person, db: 
                 if not await presence_talk.expects_voice(db, person.telegram_id, get_local_now()):
                     return False
                 text = await _see_and_hear(message)
+            about_day = await holiday_talk.staff_says(db, person, text, get_local_now()) if text else None
+            if about_day:
+                await message.answer(about_day, parse_mode=None)
+                return True
             reply_msg = _real_reply(message)
             turn = await presence_talk.listen(
                 db, person, text, get_local_now(), sent_at=getattr(message, "date", None),
@@ -210,6 +214,10 @@ async def handle_answer(message: Any, db: Any) -> None:
         logger.error("[PRESENCE] Boshqa odam javobida xato.", exc_info=True)
         return
     try:
+        about_day = await holiday_talk.staff_says(db, person, message.text, now) if person else None
+        if about_day:
+            await message.reply(about_day, parse_mode=None)
+            return
         reply, need_location = await presence_chat.record_answer(
             db, telegram_id=uid, name=person.name if person else "Xodim",
             asked=asked,
@@ -245,6 +253,9 @@ def register_presence_chat_handlers(dispatcher: Any) -> None:
     if getattr(dispatcher, "message", None) is None:
         return
     from src.database_pool import db_pool
+    from src.handlers.holiday_reply import register_holiday_handlers
+
+    register_holiday_handlers(dispatcher, db_pool)
 
     async def _filter(message: Any) -> bool:
         return await is_answer(message, db_pool)

@@ -9,7 +9,7 @@ import html
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from src.services.core.attendance import bootstrap, linking, repo, reports, rules
+from src.services.core.attendance import bootstrap, holidays, linking, repo, reports, rules
 from src.services.core.attendance.schema import init_attendance_tables
 from src.services.core.attendance.service import AttendanceError
 
@@ -112,7 +112,7 @@ def _absent_line(
 async def has_scheduled_or_present(db, day: date) -> bool:
     """Shu kuni kamida bitta ulangan xodimning ish kuni yoki keldi/ketdi belgisi bormi."""
     await init_attendance_tables(db)
-    iso, cal = day.isoformat(), rules.Calendar()
+    iso, cal = day.isoformat(), await holidays.calendar(db, day)
     roster = await repo.office_roster(db)
     office_ids = {int(r["id"]) for r in roster}
     if any(int(e["employee_id"]) in office_ids for e in await repo.events_between(db, iso, iso)):
@@ -136,7 +136,7 @@ async def has_scheduled_or_present(db, day: date) -> bool:
 async def today_lines(db, day: date, *, public: bool = False, only: int | None = None) -> list[str]:
     """Har xodimga bitta qator. ``public`` — guruh uchun (kasallik aytilmaydi), ``only`` — bitta odam."""
     await init_attendance_tables(db)
-    iso, cal = day.isoformat(), rules.Calendar()
+    iso, cal = day.isoformat(), await holidays.calendar(db, day)
     board = await reports.dashboard(db, day, cal)
     by_emp: dict[int, dict] = {}
     for e in board["events"]:

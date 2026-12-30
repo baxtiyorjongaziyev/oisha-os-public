@@ -17,7 +17,9 @@ from pydantic import BaseModel, Field
 
 from src.api.rbac import Permission, Principal, require_permissions
 from src.services.core.attendance import admin as att_admin
-from src.services.core.attendance import audit, bootstrap, export, kiosk, qr_tokens, reports, repo, rules, summary
+from src.services.core.attendance import (
+    audit, bootstrap, export, holidays, kiosk, qr_tokens, reports, repo, rules, summary,
+)
 from src.services.core.attendance.secrets_util import qr_secret
 from src.services.core.attendance.geofence import LocationFix
 from src.services.core.attendance.notifier import default_notifier
@@ -271,9 +273,8 @@ async def kiosk_qr(request: Request, kiosk_id: str = Query("main", pattern="^[A-
 @router.get("/admin/dashboard")
 async def admin_dashboard(principal: Principal = _READ_ALL, day: date | None = None):
     db = await _ready_db()
-    svc = _service(db)
     d = day or datetime.now(timezone(timedelta(hours=5))).date()
-    return await reports.dashboard(db, d, svc.calendar)
+    return await reports.dashboard(db, d, await holidays.calendar(db, d))
 
 
 @router.get("/admin/reports")

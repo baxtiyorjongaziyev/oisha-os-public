@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 
-from src.services.core.attendance import class_hours, presence_chat as pc, presence_others, presence_talk, repo, rules
+from src.services.core.attendance import (
+    class_hours, holidays, presence_chat as pc, presence_others, presence_talk, repo, rules,
+)
 
 ASK_BEFORE = timedelta(minutes=60)
 ASK_BEFORE_AFTER_CLASS = timedelta(minutes=30)  # undan oldin xodim hali darsda
@@ -38,7 +40,7 @@ async def work_start(db, person: pc.Person, now: datetime) -> Optional[datetime]
     emp_id, iso = int(emp["id"]), day.isoformat()
     shift = await class_hours.shift_for(db, emp_id, iso)
     start, end = shift.window(day)
-    if not rules.is_required_day(shift, day, rules.Calendar()):
+    if not rules.is_required_day(shift, day, await holidays.calendar(db, day)):
         return None
     before = ASK_BEFORE_AFTER_CLASS if class_hours.starts_with_class(person.telegram_id, day) else ASK_BEFORE
     if not start - before <= now < min(end, start + ASK_WINDOW):

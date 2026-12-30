@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 
-from src.services.core.attendance import class_hours, repo, rules
+from src.services.core.attendance import class_hours, holidays, repo, rules
 
 
 @dataclass
@@ -82,7 +82,7 @@ def _apply_day(s: EmployeeSummary, shift: rules.Shift, day: date, cal: rules.Cal
 async def period_summary(db, start: date, end: date, cal: rules.Calendar | None = None,
                          today: date | None = None, employee_id: int | None = None) -> list[dict]:
     """Faqat davomat ishga tushgan kundan ``today`` gacha bo'lgan kunlar hisoblanadi."""
-    cal = cal or rules.Calendar()
+    cal = cal or await holidays.calendar(db, start, end)
     counted_until = min(end, today or date.today())
     live = await repo.go_live_date(db)
     if live:
