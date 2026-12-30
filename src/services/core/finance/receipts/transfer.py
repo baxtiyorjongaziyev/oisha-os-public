@@ -30,8 +30,15 @@ def title(kind: str) -> str:
 
 
 def _found(text: str) -> List[Tuple[str, str]]:
-    """Matndagi hisoblar tartib bilan: [("bank", "dan"), ("korp", "ga")]."""
-    return [(next(key for key in _KEYS if match[key]), match["way"] or "") for match in _NAME_RE.finditer(text)]
+    """Matndagi hisoblar tartib bilan: [("bank", "dan"), ("korp", "ga")]. "NBU → TBC" ham shu: strelka yoʻnalishni aytadi."""
+    matches, arrow = list(_NAME_RE.finditer(text)), _ARROW_RE.search(text)
+    ways = [match["way"] or "" for match in matches]
+    if arrow:
+        before = [i for i, match in enumerate(matches) if match.end() <= arrow.start()]
+        after = [i for i, match in enumerate(matches) if match.start() >= arrow.end()]
+        if before and after:
+            ways[before[-1]], ways[after[0]] = "dan", "ga"
+    return [(next(key for key in _KEYS if match[key]), way) for match, way in zip(matches, ways)]
 
 
 def is_request(line: str) -> bool:
@@ -40,8 +47,7 @@ def is_request(line: str) -> bool:
         return True
     found = _found(line)
     ways = {way for _, way in found}
-    return {"dan", "ga"} <= ways or (len(found) > 1 and bool(_ARROW_RE.search(line))) \
-        or bool(found and (_LABELLED_RE.match(line) or (_WORD_RE.match(line) and ways != {""})))
+    return {"dan", "ga"} <= ways or bool(found and (_LABELLED_RE.match(line) or (_WORD_RE.match(line) and ways != {""})))
 
 
 def route(text: str, known: Optional[str] = None, received: bool = False) -> Tuple[Optional[str], Optional[str]]:
@@ -78,8 +84,11 @@ def apply(draft: Dict[str, Any], line: str, caption: str) -> Optional[str]:
     source, dest = said_from or source, said_to or dest
     problem = NO_USD if draft.get("currency") == "USD" or "usd" in (source, dest) else \
         HOW if (source and source == dest) or (len(said) > 1 and not (said_from and said_to)) else None
-    if not moving and draft.get("commission"):  # komissiya xarajat, koʻchgan pulga qoʻshilmaydi
-        draft.update(amount=round(draft["amount"] - draft["commission"], 2), fee=draft["commission"], commission=0.0)
+    if not moving:  # komissiya xarajat, koʻchgan pulga qoʻshilmaydi
+        fee = draft.get("commission") or 0.0
+        if draft.get("amount"):
+            draft.update(amount=round(draft["amount"] - fee, 2), fee=fee)
+        draft["commission"] = 0.0
     choices = draft["accounts"] if len(draft["accounts"]) > 1 else SOURCES
     draft.update(kind=MOVE, to=None if problem else dest, category_fixed=False, duty=None,
                  accounts=[source] if source else [key for key in choices if key != dest])

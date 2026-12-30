@@ -194,3 +194,26 @@ def test_calling_the_bot_itself_still_gets_an_answer(env):  # noqa: F811
     message = env.chat.message(600, caption=None, text="@oisha_bot nima gap", reply=env.chat.sent[-1][0])
     message.reply_to_message.from_user = SimpleNamespace(username="oisha_bot")
     assert asyncio.run(flow.handle_correction(message, db=env.db)) == "unclear"
+
+
+@pytest.mark.parametrize("caption", [
+    "#transfer #TBC\nNBU → TBC", "#transfer #TBC\nNBU -> TBC karta", "#transfer #NBU\nNBU → TBC", "#transfer\nNBU => TBC",
+])
+def test_arrow_states_the_direction_whichever_account_is_tagged(caption):
+    draft = d.build(d.MOVE, caption, dict(RECEIPT), TODAY)
+    assert (draft["accounts"], draft["to"]) == (["nbu"], "tbc")
+
+
+def test_arrow_in_a_correction_reverses_a_wrong_direction():
+    draft = d.build(d.MOVE, "#transfer #TBC\nTBC → NBU", dict(RECEIPT), TODAY)
+    fixed, errors = d.correct(draft, "NBU → TBC", TODAY)
+    assert not errors and (fixed["accounts"], fixed["to"]) == (["nbu"], "tbc")
+
+
+@pytest.mark.parametrize("caption,own", [("#transfer #bank", False), ("", True)])
+def test_dollar_receipt_with_a_fee_still_gets_a_card(caption, own):
+    receipt = {**RECEIPT, "amount": 400, "commission": 5, "total": 405, "currency": "USD", "bank": "TBC", "own_transfer": own}
+    draft = d.build(d.MOVE if caption else d.OUT, caption, receipt, TODAY)
+    assert draft["kind"] == d.MOVE and not draft["amount"]
+    assert "summa" in d.missing(draft)
+    assert not draft["commission"] and not draft["fee"]  # oʻqilmagan summaning komissiyasi koʻrsatilmaydi
