@@ -15,10 +15,8 @@ from src.services.call_analytics.helpers import (
     _transcript_impossible_for_duration,
 )
 from src.services.call_analytics.note_extractor import NoteExtractorMixin
-from src.services.call_analytics.normalizer import (
-    _normalise_category,
-    _normalise_mood,
-)
+from src.services.call_analytics.contact_routing import dispatch_flags
+from src.services.call_analytics.normalizer import _normalise_category, _normalise_mood
 from src.services.core.call_events import CallEventLog
 
 logger = logging.getLogger(__name__)
@@ -199,7 +197,7 @@ class CallRunnerMixin(NoteExtractorMixin):
         responsible_user_id: Optional[int], manager_name: str, audio_url: str,
         category: str, summary: str, client_mood: str, next_steps: str,
         transcript: str, analysis: Dict[str, Any], note_texts: List[str],
-        call_manager_id: Optional[int] = None,
+        call_manager_id: Optional[int] = None, automate: bool = True, notify: bool = True,
     ) -> None:
         for nt in note_texts:
             try:
@@ -218,19 +216,21 @@ class CallRunnerMixin(NoteExtractorMixin):
             agreed_datetime=analysis.get("kelishilgan_vaqt"),
             conversion_advice=analysis.get("konversiya_tavsiyalari"),
         )
-        await route_call_crm(self.db, self.amocrm, lead_id, analysis, responsible_user_id, transcript)
+        if automate:
+            await route_call_crm(self.db, self.amocrm, lead_id, analysis, responsible_user_id, transcript)
         await self._log_call_analysis(
             call_id=call_id, lead_id=lead_id, category=category, summary=summary,
             client_mood=client_mood, next_steps=next_steps, transcript=transcript,
             audio_url=audio_url, caller_phone=phone, task_id=task_id, analysis=analysis,
             duration_seconds=duration, manager_id=responsible_user_id, manager_name=manager_name,
         )
-        await self._notify_telegram_call_analysis(
-            lead_id=lead_id, call_id=call_id, category=category, summary=summary,
-            client_mood=client_mood, next_steps=next_steps, duration_seconds=duration,
-            manager_name=manager_name, caller_phone=phone, analysis=analysis, task_id=task_id,
-            call_manager_id=call_manager_id if call_manager_id != responsible_user_id else None,
-        )
+        if notify:
+            await self._notify_telegram_call_analysis(
+                lead_id=lead_id, call_id=call_id, category=category, summary=summary,
+                client_mood=client_mood, next_steps=next_steps, duration_seconds=duration,
+                manager_name=manager_name, caller_phone=phone, analysis=analysis, task_id=task_id,
+                call_manager_id=call_manager_id if call_manager_id != responsible_user_id else None,
+            )
         await self._sync_call_to_customer_360(
             lead_id=lead_id, phone=phone, call_id=call_id, duration=duration,
             manager_name=manager_name, category=category, summary=summary,
@@ -337,7 +337,7 @@ class CallRunnerMixin(NoteExtractorMixin):
                     lead_id, phone, call_id, duration, responsible_user_id, manager_name,
                     audio_url, category, summary, client_mood, next_steps, transcript,
                     analysis, [note1, note2],
-                    call_manager_id=note.get("responsible_user_id"),
+                    call_manager_id=note.get("responsible_user_id"), **dispatch_flags(note, category),
                 )
             if event_log:
                 await event_log.mark_analyzed(call_id)

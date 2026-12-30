@@ -3,6 +3,7 @@ import structlog
 import requests as _requests
 from src.services.utils.scan_shutdown import scan_checkpoint
 from src.time_utils import get_local_now
+from src.services.call_analytics.contact_routing import route_shared_contact_call
 from src.services.call_analytics.helpers import *
 
 logger = structlog.get_logger()
@@ -211,7 +212,7 @@ class CallBackfillMixin:
         include_transcript: bool = True,
         min_call_duration_seconds: int = 0,
     ) -> Dict[str, Any]:
-        """Analyze contact-level recordings only when they map to one linked lead."""
+        """Analyze contact-level recordings; for a contact with several leads pick the working one."""
         await self._load_persisted_cooldown()
         getter = getattr(self.amocrm, "get_recent_contact_call_notes", None)
         linked_leads_getter = getattr(self.amocrm, "get_contact_linked_leads", None)
@@ -246,15 +247,15 @@ class CallBackfillMixin:
                 stats["contact_calls_unlinked"] += 1
                 continue
             linked_leads = await _maybe_await(linked_leads_getter(int(contact_id)))
-            if len(linked_leads) != 1:
-                key = (
-                    "contact_calls_unlinked"
-                    if not linked_leads
-                    else "contact_calls_ambiguous"
-                )
-                stats[key] += 1
+            if not linked_leads:
+                stats["contact_calls_unlinked"] += 1
                 continue
             lead = linked_leads[0]
+            if len(linked_leads) > 1:
+                lead, note = await route_shared_contact_call(self, note, linked_leads, min_call_duration_seconds)
+                if lead is None:
+                    stats["contact_calls_ambiguous"] += 1
+                    continue
             lead_id = lead.get("id")
             if not lead_id:
                 stats["contact_calls_unlinked"] += 1
