@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Iterable, Optional
 
-from src.services.core.airtable.constants import is_done_stage
+from src.services.core.airtable.constants import is_inactive_stage
 
 PROJECTS_TABLE_ID = "tblJbUobSlygSwYAI"
 MAX_SECTION_ITEMS = 8
@@ -124,8 +124,8 @@ def _inspect_record(
     rid = str(rec.get("id") or "")
     v1 = str(fields.get("Loyiha bosqichi") or "").strip()
     v2 = str(fields.get("Jarayon bosqichi (V2)") or "").strip()
-    v1_done = is_done_stage(v1)
-    v2_done = is_done_stage(v2)
+    v1_done = is_inactive_stage(v1)
+    v2_done = is_inactive_stage(v2)
     is_active = (bool(v2) and not v2_done) or (not v2 and not v1_done)
 
     pm_ids = fields.get("PM") or []

@@ -100,6 +100,7 @@ PROJECT_ALLOWED_FIELDS = {
     "Xulosa",
 }
 
+# Successfully completed stages only (used by Advocacy / client_journey).
 DONE_STAGES = [
     "Yakunlangan",
     "Done",
@@ -107,6 +108,11 @@ DONE_STAGES = [
     "Topshirildi",
     "Arxiv",
     "Fayllarni yetkazib berish va topshirish",
+]
+
+# Stopped, paused, or cancelled stages — inactive for deadlines/stagnation,
+# but NEVER treated as successful completion for Advocacy testimonials.
+INACTIVE_STAGES = [
     "To\u0027xtatilgan",
     "To\u2018xtatilgan",
     "To\u02bbxtatilgan",
@@ -150,13 +156,23 @@ _APOSTROPHE_TRANS = str.maketrans({
 _DONE_STAGES_NORMALIZED = frozenset(
     stage.strip().lower().translate(_APOSTROPHE_TRANS) for stage in DONE_STAGES
 )
+_INACTIVE_STAGES_NORMALIZED = _DONE_STAGES_NORMALIZED | frozenset(
+    stage.strip().lower().translate(_APOSTROPHE_TRANS) for stage in INACTIVE_STAGES
+)
 
 
 def is_done_stage(stage: str | None) -> bool:
-    """Return True when a V1 or V2 stage represents a finished, stopped, or paused card."""
+    """Return True only when a stage represents successful completion."""
     if not stage or not isinstance(stage, str):
         return False
     return stage.strip().lower().translate(_APOSTROPHE_TRANS) in _DONE_STAGES_NORMALIZED
+
+
+def is_inactive_stage(stage: str | None) -> bool:
+    """Return True when a V1 or V2 stage is completed, stopped, paused, or cancelled."""
+    if not stage or not isinstance(stage, str):
+        return False
+    return stage.strip().lower().translate(_APOSTROPHE_TRANS) in _INACTIVE_STAGES_NORMALIZED
 
 
 def sync_stage_fields(next_stage: str) -> dict[str, str]:

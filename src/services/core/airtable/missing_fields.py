@@ -139,9 +139,27 @@ def _fetch_all(client, table_id: str, fields: Optional[list[str]] = None) -> lis
         params["offset"] = offset
 
 
+def _join_html_bounded(parts: list[str], max_chars: int = 3950) -> str:
+    """HTML teglarini buzmasdan, faqat toʻliq qatorlar chegarasida cheklaydi."""
+    combined = "\n\n".join(parts)
+    if len(combined) <= max_chars:
+        return combined
+    suffix = "\n… (qolgani Airtableʼda)"
+    budget = max_chars - len(suffix)
+    kept: list[str] = []
+    used = 0
+    for line in combined.splitlines():
+        extra = len(line) + (1 if kept else 0)
+        if used + extra > budget:
+            break
+        kept.append(line)
+        used += extra
+    return ("\n".join(kept).rstrip() + suffix) if kept else suffix.strip()
+
+
 def build_report_message(today: date, client=None) -> Optional[str]:
     """Airtableʼdan oʻqib, gigiyena va boʻsh maydonlar hisobotini qaytaradi."""
-    from src.services.core.airtable.constants import is_done_stage
+    from src.services.core.airtable.constants import is_inactive_stage
     from src.services.core.airtable.hygiene import (
         HYGIENE_FETCH_FIELDS,
         collect_hygiene_issues,
@@ -165,7 +183,7 @@ def build_report_message(today: date, client=None) -> Optional[str]:
     active_projects = [
         rec
         for rec in projects
-        if not is_done_stage(
+        if not is_inactive_stage(
             str(
                 (rec.get("fields") or {}).get("Jarayon bosqichi (V2)")
                 or (rec.get("fields") or {}).get("Loyiha bosqichi")
@@ -177,5 +195,4 @@ def build_report_message(today: date, client=None) -> Optional[str]:
     parts = [part for part in (hygiene_text, gaps_text) if part]
     if not parts:
         return None
-    combined = "\n\n".join(parts)
-    return combined[:3950] if len(combined) > 3950 else combined
+    return _join_html_bounded(parts)

@@ -7,7 +7,7 @@ import logging
 from datetime import datetime, timedelta
 
 
-from src.services.core.airtable.constants import is_done_stage, sync_stage_fields
+from src.services.core.airtable.constants import is_inactive_stage, sync_stage_fields
 
 logger = logging.getLogger("AirtableSync")
 
@@ -93,7 +93,7 @@ class ProjectsMixin:
             deadline_str = self._get_field(fields, "deadline")
             stage = self._get_field(fields, "stage") or ""
 
-            if deadline_str and not is_done_stage(stage):
+            if deadline_str and not is_inactive_stage(stage):
                 try:
                     deadline = datetime.strptime(deadline_str[:10], "%Y-%m-%d")
                     if deadline.date() < today:
@@ -235,7 +235,7 @@ class ProjectsMixin:
             deadline_str = self._get_field(fields, "deadline")
             stage = self._get_field(fields, "stage") or ""
 
-            if deadline_str and not is_done_stage(stage):
+            if deadline_str and not is_inactive_stage(stage):
                 try:
                     deadline_date = datetime.strptime(str(deadline_str)[:10], "%Y-%m-%d").date()
                     if today <= deadline_date <= limit_date:

@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 
 from src.database import Database
 from src.services.core.agent_loop import AgentTask
-from src.services.core.airtable.constants import is_done_stage
+from src.services.core.airtable.constants import is_inactive_stage
 from src.services.core.airtable_sync import AirtableSync
 from src.services.core.tool_adapters import (
     build_default_tool_registry,
@@ -38,7 +38,7 @@ def _filter_stalled_projects(projects: List[Dict[str, Any]], now: datetime.datet
     for project in projects:
         fields = project.get("fields", {})
         stage = _safe_text(AirtableSync._get_field(fields, "stage"), "")
-        if is_done_stage(stage) or stage in AirtableSync.DONE_STAGES:
+        if is_inactive_stage(stage) or stage in AirtableSync.DONE_STAGES:
             continue
         deadline = AirtableSync._get_field(fields, "deadline")
         mgr_raw = AirtableSync._get_field(fields, "manager")

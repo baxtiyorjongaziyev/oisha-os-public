@@ -4,9 +4,14 @@ from __future__ import annotations
 from datetime import date, datetime
 from unittest.mock import Mock
 
-from src.services.core.airtable.constants import is_done_stage, sync_stage_fields
+from src.services.core.airtable.constants import (
+    DONE_STAGES,
+    is_done_stage,
+    is_inactive_stage,
+    sync_stage_fields,
+)
 from src.services.core.airtable.hygiene import collect_hygiene_issues, format_hygiene_section
-from src.services.core.airtable.missing_fields import build_report_message
+from src.services.core.airtable.missing_fields import _join_html_bounded, build_report_message
 from src.services.core.airtable_sync import AirtableSync
 from src.services.proactive.airtable_stagnation import (
     UNASSIGNED_PM_LABEL,
@@ -43,7 +48,7 @@ def test_normalize_fields_allows_valid_linked_ids_and_drops_raw_strings():
     assert "Client Phone" not in result
 
 
-def test_stage_sync_and_done_stage_variants():
+def test_stage_sync_and_inactive_vs_done_separation():
     assert sync_stage_fields("Ish jarayonida") == {
         "Jarayon bosqichi (V2)": "Ish jarayonida",
         "Loyiha bosqichi": "Ishlab chiqarish",
@@ -52,11 +57,26 @@ def test_stage_sync_and_done_stage_variants():
         "Jarayon bosqichi (V2)": "Yakunlangan",
         "Loyiha bosqichi": "Yakunlangan",
     }
-    assert is_done_stage("To\u2018xtatilgan")
-    assert is_done_stage("To\u0027xtatilgan")
-    assert is_done_stage("Pauza")
+    # Stopped/paused stages are inactive for deadlines/hygiene, NEVER successful DONE_STAGES
+    assert "Pauza" not in DONE_STAGES
+    assert "To\u2018xtatilgan" not in DONE_STAGES
+    assert not is_done_stage("Pauza")
+    assert not is_done_stage("To\u2018xtatilgan")
     assert is_done_stage("Yakunlangan")
-    assert not is_done_stage("Ish jarayonida")
+    assert is_inactive_stage("To\u2018xtatilgan")
+    assert is_inactive_stage("To\u0027xtatilgan")
+    assert is_inactive_stage("Pauza")
+    assert is_inactive_stage("Yakunlangan")
+    assert not is_inactive_stage("Ish jarayonida")
+
+
+def test_join_html_bounded_never_splits_anchor_or_bold_tags():
+    lines = [f"• <a href=\"https://airtable.com/appX/tblY/rec{i:04d}\">Project {i} Long Name</a> — PM yoʻq" for i in range(80)]
+    bounded = _join_html_bounded(["\n".join(lines)], max_chars=800)
+    assert len(bounded) <= 800
+    assert bounded.count("<a ") == bounded.count("</a>")
+    assert bounded.count("<b>") == bounded.count("</b>")
+    assert "Airtableʼda" in bounded
 
 
 def test_upcoming_deadlines_catches_today_and_skips_stopped(monkeypatch):
