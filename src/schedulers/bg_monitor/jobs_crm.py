@@ -79,6 +79,15 @@ class JobsCrmMixin:
             except Exception as exc:
                 logger.error("[%s] daily preview failed: %s", tag, type(exc).__name__)
 
+    async def _job_group_reports(self, now: datetime) -> None:
+        """Haftalik/oylik CRM hisoboti va sotuvchilar qoʻngʻiroqlari (sotuv guruhi)."""
+        try:
+            from src.schedulers.bg_monitor.group_reports import run_group_reports
+
+            await run_group_reports(now, self.bot_client, self._get_db())
+        except Exception as exc:
+            logger.error("[GROUP_REPORTS] Error: %s", exc)
+
     async def _job_name_check_digest(self, now: datetime) -> None:
         """Kappanboyga javob kutayotgan nom tekshiruvlari roʻyxati (09:30, kuniga bir marta)."""
         try:
