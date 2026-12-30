@@ -70,7 +70,7 @@ def _parse_date(value) -> Optional[date]:
 
 def _card_label(fields: dict, record_id: str) -> str:
     pid = str(fields.get("Loyiha ID") or "").strip()
-    name = str(fields.get("Loyiha nomi") or fields.get("Loyihani nomi?") or "").strip()
+    name = str(fields.get("Loyiha nomi") or "").strip() or str(fields.get("Loyihani nomi?") or "").strip()
     if pid and name:
         return f"{pid} {name}"
     return name or pid or record_id
