@@ -202,6 +202,17 @@ async def sync_airtable(rows: List[Dict[str, Any]]) -> bool:
     return ok
 
 
+async def resolve_stale_fixes(rows: List[Dict[str, Any]], month: str, now: datetime) -> int:
+    """Bugungi roʻyxatda yoʻq eski "Tuzatish kerak" qatorlarini hal boʻldi deb belgilaydi (oʻchirmaydi)."""
+    prefix = f"{month}|Tuzatish|"
+    current = {row["fields"]["Kalit"] for row in rows}
+    saved = await _at_list(quote(PANEL_TABLE), ["Kalit"], f"AND(FIND('{prefix}',{{Kalit}})=1,{{Holat}}='{MISSING}')")
+    keys = [next(iter((rec.get("fields") or {}).values()), "") for rec in saved]
+    stale = [{"fields": {"Kalit": key, "Koʻrsatkich": "Hal boʻldi", "Izoh": "", "Holat": OK, "Yangilandi": now.isoformat()}}
+             for key in keys if str(key).startswith(prefix) and key not in current]
+    return len(stale) if stale and await sync_airtable(stale) else 0
+
+
 async def run_panel(amocrm: Any, db: Any, bot: Any, now: datetime, mode: Optional[str] = None, force: bool = False) -> Dict[str, Any]:
     mode = mode or get_mode()
     result: Dict[str, Any] = {"mode": mode, "sent": False, "airtable": False}
@@ -221,7 +232,13 @@ async def run_panel(amocrm: Any, db: Any, bot: Any, now: datetime, mode: Optiona
             await db.release_job_run(job, day)
         raise
     result.update(data)
-    result["airtable"] = await sync_airtable(airtable_rows(data["metrics"], data["fixes"], data["month"], now))
+    rows = airtable_rows(data["metrics"], data["fixes"], data["month"], now)
+    result["airtable"] = await sync_airtable(rows)
+    if result["airtable"] and not data["errors"]:  # manba uzilgan boʻlsa roʻyxat toʻliq emas
+        try:
+            await resolve_stale_fixes(rows, data["month"], now)
+        except Exception as e:  # noqa: BLE001 — asoschi xabari baribir ketsin
+            logger.warning("[Panel] stale rows not resolved: %s", type(e).__name__)
     text = format_founder(data["metrics"], data["fixes"], data["month"], now)
     result["text"] = text
     from src.services.core.crm.stage_sla import _leader_chat, _send
@@ -247,5 +264,5 @@ __all__ = [
     "address_name", "airtable_rows", "build_metrics", "cash", "change",
     "clients_by_month", "collect", "crm_by_month", "fetch_crm", "finance_by_month",
     "fix_list", "format_founder", "get_mode", "metric", "month_bounds",
-    "prev_month", "receivables", "run_panel", "sales_rnp", "sync_airtable",
+    "prev_month", "receivables", "resolve_stale_fixes", "run_panel", "sales_rnp", "sync_airtable",
 ]
