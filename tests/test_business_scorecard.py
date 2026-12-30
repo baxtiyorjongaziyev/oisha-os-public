@@ -1,0 +1,257 @@
+"""Unit tests for the 15-metric business scorecard and financial check-up."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from src.handlers.msg_pipeline.admin_commands import process_admin_commands
+from src.schedulers.business_scorecard_scheduler import (
+    business_scorecard_due,
+    send_weekly_business_scorecard,
+)
+from src.services.core.finance.business_scorecard import (
+    BusinessScorecard,
+    compute_business_scorecard,
+    format_scorecard_html,
+)
+
+TASHKENT = timezone(timedelta(hours=5))
+
+
+def _sample_records():
+    pnl = [
+        {
+            "id": "recPnlDec",
+            "fields": {
+                "P&L — Oy kaliti": "2026-12-01",
+                "P&L — Daromad (UZS) [sof]": 40_000_000,
+                "P&L — Xarajat (UZS) [sof]": 60_000_000,
+                "Hisobiy sof foyda (UZS)": -21_600_000,
+                "Sof foyda marjasi (%)": -0.54,
+                "CAC — Jami acquisition (UZS)": 12_000_000,
+                "CAC — Paid Ads (UZS)": 3_000_000,
+                "CAC — yangi mijozlar (proksi soni)": 6,
+            },
+        },
+    ]
+    projects = [
+        {
+            "id": "recPrj1",
+            "fields": {
+                "Start sana": "2026-12-05",
+                "Jami loyiha narxi (UZS)": 15_000_000,
+                "Loyiha Yalpi Foydasi (UZS)": 13_500_000,
+                "Qoldiq to‘lov (UZS)": 5_000_000,
+                "Jarayon bosqichi (V2)": "Mijozda / feedback",
+                "Loyiha Davomiyligi": "20 kun",
+                "Kurs": 12_000,
+            },
+        },
+        {
+            "id": "recPrj2",
+            "fields": {
+                "Start sana": "2026-12-12",
+                "Jami loyiha narxi (UZS)": 5_000_000,
+                "Loyiha Yalpi Foydasi (UZS)": 4_500_000,
+                "Qoldiq to‘lov (UZS)": 0,
+                "Jarayon bosqichi (V2)": "Yakunlangan",
+                "Loyiha Davomiyligi": "10 kun",
+                "Kurs": 12_000,
+            },
+        },
+        {
+            "id": "recPrj3",
+            "fields": {
+                "Start sana": "2026-11-10",
+                "Jami loyiha narxi (UZS)": 20_000_000,
+                "Loyiha Yalpi Foydasi (UZS)": 18_000_000,
+                "Qoldiq to‘lov (UZS)": 10_000_000,
+                "Jarayon bosqichi (V2)": "To‘xtatilgan",
+                "Loyiha Davomiyligi": "30 kun",
+                "Kurs": 12_000,
+            },
+        },
+    ]
+    clients = [
+        {"id": "recC1", "fields": {"LTV (real tushum)": 20_000_000, "Loyiha soni": 2}},
+        {"id": "recC2", "fields": {"LTV (real tushum)": 10_000_000, "Loyiha soni": 1}},
+        {"id": "recC3", "fields": {"LTV (real tushum)": 0, "Loyiha soni": 0}},
+    ]
+    accounts = [
+        {"id": "recA1", "fields": {"Joriy balans (UZS)": 3_000_000, "Fakt qoldiq (UZS ekvivalenti)": 4_000_000}},
+        {"id": "recA2", "fields": {"Joriy balans (UZS)": 500_000, "Fakt qoldiq (UZS ekvivalenti)": 500_000}},
+    ]
+    liabilities = [
+        {"id": "recL1", "fields": {"Qoldiq (UZS)": 2_000_000, "Muddat": "2026-12-25", "Qarz — hisobiy holat": "MUDDATIDAN O‘TGAN"}},
+        {"id": "recL2", "fields": {"Qoldiq (UZS)": 1_500_000, "Muddat": "2027-01-05", "Qarz — hisobiy holat": "TO‘LOV KUTILMOQDA"}},
+        {"id": "recL3", "fields": {"Qoldiq (UZS)": 7_000_000, "Muddat": "2026-09-25", "Qarz — hisobiy holat": "MUDDATIDAN O‘TGAN"}},
+        {"id": "recL4", "fields": {"Qoldiq (UZS)": 0, "Muddat": "2026-12-10", "Qarz — hisobiy holat": "YOPILGAN"}},
+    ]
+    dashboard = [
+        {"id": "recD1", "fields": {"Kalit": "2026-12|Sotuv|lidlar", "Qiymat": 100}},
+        {"id": "recD2", "fields": {"Kalit": "2026-12|Marketing|romi", "Qiymat": None}},
+    ]
+    return pnl, projects, clients, accounts, liabilities, dashboard
+
+
+def test_compute_business_scorecard_15_metrics_and_checkup():
+    pnl, projects, clients, accounts, liabilities, dashboard = _sample_records()
+    card = compute_business_scorecard(
+        pnl_records=pnl,
+        project_records=projects,
+        client_records=clients,
+        account_records=accounts,
+        liability_records=liabilities,
+        dashboard_records=dashboard,
+        month="2026-12",
+    )
+    assert isinstance(card, BusinessScorecard)
+    assert card.deals_count == 2
+    assert card.avg_check_uzs == pytest.approx(10_000_000.0)
+    assert card.avg_deal_size_usd == pytest.approx(10_000_000.0 / 12_000.0)
+    assert card.conversion_pct == pytest.approx(2.0)
+    assert card.cac_uzs == pytest.approx(2_000_000.0)
+    assert card.cpl_uzs == pytest.approx(30_000.0)
+    assert card.cost_per_deal_uzs == pytest.approx(6_000_000.0)
+    assert card.romi_pct is None
+    assert card.ltv_uzs == pytest.approx(15_000_000.0)
+    assert card.repeat_purchase_rate_pct == pytest.approx(50.0)
+    # Without cohort/loss data, retention and churn remain unknown (never fabricated).
+    assert card.retention_rate_pct is None
+    assert card.churn_rate_pct is None
+    assert card.gross_margin_pct == pytest.approx(90.0)
+    assert card.net_profit_margin_pct == pytest.approx(-54.0)
+    assert card.roi_pct == pytest.approx(-36.0)
+    assert card.cycle_days_avg == pytest.approx(20.0)
+    assert card.cycle_days_median == pytest.approx(20.0)
+
+    assert card.cash_airtable_uzs == pytest.approx(3_500_000.0)
+    assert card.cash_fakt_uzs == pytest.approx(4_500_000.0)
+    assert card.receivables_active_uzs == pytest.approx(5_000_000.0)
+    assert card.receivables_stopped_uzs == pytest.approx(10_000_000.0)
+    assert card.liabilities_current_uzs == pytest.approx(3_500_000.0)
+    assert card.liabilities_stale_uzs == pytest.approx(7_000_000.0)
+    assert card.net_liquid_conservative_uzs == pytest.approx(6_000_000.0)
+
+
+def test_missing_gross_profit_or_kurs_stays_unknown():
+    projects = [
+        {"id": "p1", "fields": {"Start sana": "2026-12-05", "Jami loyiha narxi (UZS)": 10_000_000}},
+    ]
+    card = compute_business_scorecard(
+        pnl_records=[],
+        project_records=projects,
+        client_records=[],
+        account_records=[],
+        liability_records=[],
+        dashboard_records=[],
+        month="2026-12",
+    )
+    assert card.gross_margin_pct is None
+    assert card.usd_rate is None
+    assert card.avg_deal_size_usd is None
+    assert "$" not in format_scorecard_html(card)
+
+
+def test_zero_and_negative_actual_cash_balances_are_retained():
+    zero_acc = [{"id": "a1", "fields": {"Joriy balans (UZS)": 1_000_000, "Fakt qoldiq (UZS ekvivalenti)": 0}}]
+    neg_acc = [{"id": "a2", "fields": {"Joriy balans (UZS)": 1_000_000, "Fakt qoldiq (UZS ekvivalenti)": -250_000}}]
+    c_zero = compute_business_scorecard(
+        pnl_records=[], project_records=[], client_records=[],
+        account_records=zero_acc, liability_records=[], month="2026-12",
+    )
+    c_neg = compute_business_scorecard(
+        pnl_records=[], project_records=[], client_records=[],
+        account_records=neg_acc, liability_records=[], month="2026-12",
+    )
+    assert c_zero.cash_fakt_uzs == pytest.approx(0.0)
+    assert c_zero.net_liquid_conservative_uzs == pytest.approx(0.0)
+    assert c_neg.cash_fakt_uzs == pytest.approx(-250_000.0)
+    assert c_neg.net_liquid_conservative_uzs == pytest.approx(-250_000.0)
+
+
+def test_format_scorecard_html_is_bounded_and_clean():
+    pnl, projects, clients, accounts, liabilities, dashboard = _sample_records()
+    card = compute_business_scorecard(
+        pnl_records=pnl, project_records=projects, client_records=clients,
+        account_records=accounts, liability_records=liabilities, dashboard_records=dashboard,
+        month="2026-12",
+    )
+    html = format_scorecard_html(card)
+    assert "15 metrika" in html
+    assert "Moliyaviy Chek-up" in html
+    assert "nomaʼlum" in html
+    assert "recPrj1" not in html
+    assert len(html) <= 3950
+
+
+def test_business_scorecard_due_30min_monday_retry_window():
+    assert business_scorecard_due(datetime(2026, 12, 28, 9, 4, tzinfo=TASHKENT)) is False
+    assert business_scorecard_due(datetime(2026, 12, 28, 9, 5, tzinfo=TASHKENT)) is True
+    assert business_scorecard_due(datetime(2026, 12, 28, 9, 34, tzinfo=TASHKENT)) is True
+    assert business_scorecard_due(datetime(2026, 12, 28, 9, 35, tzinfo=TASHKENT)) is False
+    assert business_scorecard_due(datetime(2026, 12, 29, 9, 5, tzinfo=TASHKENT)) is False
+
+
+@pytest.mark.asyncio
+async def test_send_weekly_business_scorecard_sends_to_owner_only(monkeypatch):
+    pnl, projects, clients, accounts, liabilities, dashboard = _sample_records()
+    sample_card = compute_business_scorecard(
+        pnl_records=pnl, project_records=projects, client_records=clients,
+        account_records=accounts, liability_records=liabilities, dashboard_records=dashboard,
+        month="2026-12",
+    )
+    monkeypatch.setattr(
+        "src.schedulers.business_scorecard_scheduler.fetch_and_build_scorecard",
+        AsyncMock(return_value=sample_card),
+    )
+    bot = MagicMock()
+    bot.send_message = AsyncMock()
+    html = await send_weekly_business_scorecard(bot_client=bot, target_chat_id=123456)
+    assert html is not None
+    bot.send_message.assert_awaited_once()
+    args, kwargs = bot.send_message.call_args
+    assert args[0] == 123456
+    assert kwargs.get("parse_mode") == "HTML"
+
+
+@pytest.mark.asyncio
+async def test_admin_commands_routes_biznes_15_for_owner_only(monkeypatch):
+    import src.config as cfg
+
+    pnl, projects, clients, accounts, liabilities, dashboard = _sample_records()
+    sample_card = compute_business_scorecard(
+        pnl_records=pnl, project_records=projects, client_records=clients,
+        account_records=accounts, liability_records=liabilities, dashboard_records=dashboard,
+        month="2026-12",
+    )
+    monkeypatch.setattr(cfg, "OWNER_ID", 999001, raising=False)
+    monkeypatch.setattr(cfg, "WHITELIST_IDS", [999002], raising=False)
+    monkeypatch.setattr(
+        "src.services.core.finance.business_scorecard.fetch_and_build_scorecard",
+        AsyncMock(return_value=sample_card),
+    )
+
+    def _make_event(sender_id: int, text: str):
+        ev = SimpleNamespace(is_private=True, sender_id=sender_id, message=SimpleNamespace(text=text))
+        ev.respond = AsyncMock()
+        return ev
+
+    common = dict(
+        client=None, bot_client=None, msg_controller=None, settings=None,
+        meeting_scheduler=None, get_surgical_integration=None, _negotiation_int=None,
+        lead_scraper=None, audit_agent=None, auto_lead_agent=None, admin_bot=None,
+        TN5_GROUP_ID=None, TN5_TOPIC_ID=None,
+    )
+
+    owner_ev = _make_event(999001, "/biznes_15")
+    assert await process_admin_commands(owner_ev, **common) is True
+    assert owner_ev.respond.await_count == 2
+    assert "15 metrika" in owner_ev.respond.await_args_list[1].args[0]
+
+    staff_ev = _make_event(999002, "/scorecard")
+    assert await process_admin_commands(staff_ev, **common) is False
+    assert staff_ev.respond.await_count == 0
