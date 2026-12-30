@@ -55,6 +55,19 @@ def talked_before(analyzer: Any, calls: List[Dict[str, Any]], note: Dict[str, An
                and analyzer._extract_call_duration_seconds(item) >= MIN_SECONDS for item in calls)
 
 
+class CallOnlyContext:
+    """Karta maʼlumoti ataylab berilmaydi, model esa buni "kartada yoʻq" deb yozmasligi kerak."""
+
+    def __init__(self, is_follow_up: bool) -> None:
+        self.is_follow_up = is_follow_up
+
+    def format_crm_prompt_block(self) -> str:
+        return (
+            "Bu eski suhbat. CRM, izoh, Telegram va Instagram maʼlumotlari bu tahlilga ataylab berilmadi. "
+            "Faqat transkripsiyaga tayaning. Byudjet, izoh yoki yozishma yoʻqligi haqida HECH NARSA yozmang."
+        )
+
+
 def freeze_clock(when: datetime) -> None:
     """"Ertaga" suhbat boʻlgan kunga nisbatan hisoblanadi, bugunga emas."""
     from src.services.call_analytics import helpers, scorer
@@ -69,10 +82,9 @@ def build_note(analyzer: Any, analysis: Dict[str, Any], transcript: str, call_id
     return f"{MARK}, {title} | ID: {call_id}\n" + body.split("\n", 1)[-1]
 
 
-async def analyze(analyzer: Any, note: Dict[str, Any], seconds: int, lead_id: int,
+async def analyze(analyzer: Any, note: Dict[str, Any], seconds: int,
                   follow_up: bool) -> Optional[Tuple[str, Dict[str, Any]]]:
     from src.services.call_analytics.helpers import _transcript_impossible_for_duration
-    from src.services.call_analytics.omnichannel_context import OmnichannelContext
 
     url = analyzer._find_audio_url(note)
     recovery = {"note": note} if (note.get("params") or {}).get("source") == "moizvonkiru" else {}
@@ -84,7 +96,7 @@ async def analyze(analyzer: Any, note: Dict[str, Any], seconds: int, lead_id: in
     if not transcript or _transcript_impossible_for_duration(transcript, seconds):
         return None
     freeze_clock(called_at(note))
-    context = OmnichannelContext(lead_id=lead_id, is_follow_up=follow_up)
+    context = CallOnlyContext(follow_up)
     analysis = await analyzer.analyze_transcript(transcript, duration_seconds=seconds, omnichannel_context=context)
     return None if not analysis or analysis.get("_analysis_failed") else (transcript, analysis)
 
@@ -122,7 +134,7 @@ async def run(analyzer: Any, contact_id: int, since: date, until: date, live: bo
         title, state = label(note, seconds), "kutmoqda"
         if live:
             try:
-                found = await analyze(analyzer, note, seconds, lead_id, talked_before(analyzer, calls, note))
+                found = await analyze(analyzer, note, seconds, talked_before(analyzer, calls, note))
                 text = build_note(analyzer, found[1], found[0], call_id, title) if found else ""
                 saved = bool(text) and bool(await asyncio.to_thread(amocrm.add_lead_note, lead_id, text))
                 state = "yozildi" if saved else ("kartaga yozilmadi" if text else "tahlil boʻlmadi")
