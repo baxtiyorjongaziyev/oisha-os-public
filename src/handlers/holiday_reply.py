@@ -9,6 +9,7 @@ from src.services.core.attendance import holiday_talk, presence_chat
 from src.time_utils import get_local_now
 
 logger = logging.getLogger(__name__)
+_NOT_HEARD = "Ovozingizni eshita olmadim, shuni yozib yuborsangiz."
 _one_at_a_time = asyncio.Lock()
 
 
@@ -43,8 +44,11 @@ async def handle_owner(message: Any, db: Any) -> bool:
         try:
             text = getattr(message, "text", None) or ""
             if (not text and any(getattr(message, kind, None) for kind in _SPEECH)
-                    and await holiday_talk.expects_voice(db, get_local_now(), reply_to)):
+                    and await holiday_talk.expects_voice(db, get_local_now(), reply_to, here)):
                 text = await _see_and_hear(message)
+                if not text:
+                    await message.answer(_NOT_HEARD, parse_mode=None)
+                    return True
             answer = await holiday_talk.hear(db, text, get_local_now(), reply_to=reply_to, here=here) if text else None
         except Exception:
             logger.error("[HOLIDAY] Rahbarning javobi tushunilmadi.", exc_info=True)

@@ -1,4 +1,5 @@
 """Bayram kunlari: rasmiy kalendar, rahbardan soʻrab aniqlash va davomat soʻralmasligi."""
+import json
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace as NS
 
@@ -148,7 +149,8 @@ async def test_unclear_answer_is_asked_again_and_then_dropped(boss):
     assert "Tushunmadim" in replies[0].reply and replies[2] is None and await decided(boss.db) == {}
 
 
-@pytest.mark.parametrize("text", ["3-yanvargacha dam", "31-dekabrdan dam olamiz", "4-yanvardan ishlaymiz"])
+@pytest.mark.parametrize("text", ["3-yanvargacha dam", "31-dekabrdan dam olamiz", "4-yanvardan ishlaymiz",
+                                  "yakshanbagacha dam", "dushanbadan ishga chiqamiz"])
 def test_open_ended_range_is_left_to_ai(text):
     assert words.by_rules(text, [D31, J1], D30) == {}
 
@@ -251,3 +253,32 @@ async def test_owner_message_reaches_the_talk_and_the_rest_passes_on(boss, monke
         assert await dispatcher.message.trigger(message) is not UNHANDLED
     assert passed == ["Hisobotni yubor"] and len(replies) == 1
     assert boss.bot.sent[-1][0] == SIGMONA and (await talk._load(boss.db, D30))[0].message_id == 900
+
+
+@pytest.mark.parametrize("heard,topic,said", [
+    ("Xullas, 31 yakshanbagacha dam, dushanbadan ishga chiqamiz.", None, "3-yanvar dam olamiz, 4-yanvar ishlaymiz"),
+    ("", None, "eshita olmadim"),
+    ("Xullas, 31 yakshanbagacha dam, dushanbadan ishga chiqamiz.", 42, None),  # boshqa mavzudagi ovoz ochilmaydi
+])
+async def test_voice_answer_is_heard_without_a_reply(boss, monkeypatch, heard, topic, said):
+    opened, replies = [], []
+
+    async def listen(message):
+        opened.append(message)
+        return heard
+
+    async def model(system, prompt):
+        return json.dumps({"kunlar": {**{str(d): "off" for d in (D31, J1, J2, J3)}, str(J4): "work"}})
+
+    async def answer(text, **kw):
+        replies.append(text)
+        return NS(message_id=900)
+    monkeypatch.setattr(presence_chat_reply, "_see_and_hear", listen)
+    monkeypatch.setattr(holiday_reply, "get_local_now", lambda: at(D30, "11:01"))
+    monkeypatch.setitem(talk.hear.__kwdefaults__, "generate", model)
+    await boss.holiday(at(D30))
+    message = NS(text=None, voice=NS(file_id="v"), from_user=NS(id=OWNER, is_bot=False), bot=boss.bot, answer=answer,
+                 chat=NS(id=OWNER, type="private"), reply_to_message=None, message_thread_id=topic)
+    assert await holiday_reply.handle_owner(message, boss.db) is (said is not None)
+    assert len(opened) == (said is not None) and [said in r for r in replies] == [True] * (said is not None)
+    assert len(await decided(boss.db)) == (5 if heard and topic is None else 0)
