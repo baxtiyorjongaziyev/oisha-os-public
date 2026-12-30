@@ -43,10 +43,10 @@ def senders(monkeypatch):
 ])
 async def test_each_report_has_its_own_slot_and_goes_once(senders, now, periods, calls):
     db = _Db()
-    for _ in range(2):
-        await gr.run_group_reports(now, MagicMock(), db)
-    assert [c.args[0] for c in senders[0].await_args_list] == periods
+    await gr.run_group_reports(now, MagicMock(), db)
     assert senders[1].await_count == calls
+    await gr.run_group_reports(now, MagicMock(), db)
+    assert [c.args[0] for c in senders[0].await_args_list] == periods
 
 
 @pytest.mark.asyncio
@@ -81,3 +81,18 @@ async def test_daily_report_is_not_lost_when_the_cycle_misses_minute_zero(minute
         setattr(monitor, name, AsyncMock())
     await monitor._run_daytime_jobs(datetime(2026, 12, 30, 18, minute))
     assert monitor._job_daily_report.await_count == expected
+
+
+@pytest.mark.asyncio
+async def test_only_the_seller_whose_report_failed_is_retried(monkeypatch):
+    from src.schedulers import remote_staff_checkin_scheduler as staff
+    from src.schedulers import seller_daily_calls_report as calls
+
+    monkeypatch.setenv("SELLER_DAILY_CALLS_REPORT_ENABLED", "1")
+    monkeypatch.setattr(staff, "get_reps", lambda: [{"key": "a"}, {"key": "b"}])
+    send = AsyncMock(side_effect=[1, 0, 1])
+    monkeypatch.setattr(calls, "send_seller_daily_call_reports", send)
+    db, now = _Db(), datetime(2026, 12, 30, 19, 9)
+    for _ in range(3):
+        await gr.run_group_reports(now, MagicMock(), db)
+    assert [c.kwargs["reps"][0]["key"] for c in send.await_args_list] == ["a", "b", "b"]

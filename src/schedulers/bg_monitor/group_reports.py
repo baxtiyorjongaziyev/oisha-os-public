@@ -27,10 +27,18 @@ async def _send_period(period: str, now: datetime, bot: Any) -> bool:
     return True
 
 
-async def _send_seller_calls(now: datetime) -> bool:
+async def _send_seller_calls(now: datetime, db: Any) -> None:
+    """Har sotuvchi uchun alohida belgi: bittasiga ketmasa, faqat oʻshanga qayta urinadi."""
+    from src.schedulers.remote_staff_checkin_scheduler import get_reps
     from src.schedulers.seller_daily_calls_report import is_enabled, send_seller_daily_call_reports
 
-    return bool(is_enabled() and await send_seller_daily_call_reports(now))
+    if not is_enabled():
+        return
+    for rep in get_reps():
+        async def send(rep: Any = rep) -> bool:
+            return bool(await send_seller_daily_call_reports(now, reps=[rep]))
+
+        await _once(db, f"seller_daily_calls:{rep.get('key')}", now, send)
 
 
 async def _once(db: Any, job: str, now: datetime, send: Callable[[], Awaitable[bool]]) -> None:
@@ -56,4 +64,4 @@ async def run_group_reports(now: datetime, bot: Any, db: Any) -> None:
         if now.day == 1:
             await _once(db, "crm_monthly_group_report", now, lambda: _send_period("monthly", now, bot))
     if (19, 5) <= (now.hour, now.minute) < (22, 0) and now.weekday() != 6:
-        await _once(db, "seller_daily_calls", now, lambda: _send_seller_calls(now))
+        await _send_seller_calls(now, db)
