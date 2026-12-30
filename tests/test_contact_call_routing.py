@@ -55,6 +55,12 @@ def test_lost_lead_is_used_only_when_nothing_else_is_left():
     assert choose_lead([]) == (None, False)
 
 
+def test_synthetic_leads_are_never_chosen():
+    fake = {"id": 7, "name": "Synthetic test 1", "status_id": OPEN, "created_at": 500}
+    assert choose_lead([fake, MAIN]) == (MAIN, False)
+    assert choose_lead([fake, {**fake, "id": 8}]) == (None, False)
+
+
 @pytest.mark.asyncio
 async def test_scan_analyzes_a_fresh_call_of_a_contact_with_several_leads():
     analyzer = _analyzer([PAYMENT, REPEAT, MAIN])

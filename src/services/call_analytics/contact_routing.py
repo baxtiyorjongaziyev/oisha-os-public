@@ -29,8 +29,8 @@ def _newest(lead: Dict[str, Any]) -> Tuple[int, int]:
 
 
 def choose_lead(leads: List[Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], bool]:
-    """``(bitim, bir nechta ochiq bitim bormi)``. Raqamdan oʻzi ochilgan boʻsh lidlar oxirida turadi."""
-    pool = [ld for ld in leads if is_real_lead(ld)] or leads
+    """``(bitim, bir nechta ochiq bitim bormi)``. Sinov va nomaʼlum raqam lidlari olinmaydi."""
+    pool = [ld for ld in leads if is_real_lead(ld)]
     if not pool:
         return None, False
     is_open = [ld for ld in pool if _int(ld.get("status_id")) not in (STATUS_WON, STATUS_LOST)]
