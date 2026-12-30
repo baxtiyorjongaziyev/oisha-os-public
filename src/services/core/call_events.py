@@ -143,7 +143,7 @@ def is_answered(duration_seconds: Any) -> bool:
 
 def format_duration(seconds: float) -> str:
     """Soniyani `mm:ss` ko'rinishida."""
-    total = max(0, int(seconds))
+    total = max(0, round(seconds))
     return f"{total // 60:02d}:{total % 60:02d}"
 
 
