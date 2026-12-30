@@ -373,3 +373,17 @@ async def test_admin_commands_routes_biznes_15_for_owner_only(monkeypatch):
     staff_ev = _make_event(999002, "/scorecard")
     assert await process_admin_commands(staff_ev, **common) is False
     assert staff_ev.respond.await_count == 0
+
+
+def test_shared_amocrm_client_comes_from_message_controller(monkeypatch):
+    from types import SimpleNamespace
+
+    from src.context import app_ctx
+    from src.schedulers.business_scorecard_scheduler import shared_amocrm_client
+
+    crm = object()
+    controller = SimpleNamespace(crm=SimpleNamespace(amocrm=crm))
+    monkeypatch.setattr(app_ctx, "msg_controller", controller, raising=False)
+    assert shared_amocrm_client() is crm
+    monkeypatch.setattr(app_ctx, "msg_controller", None, raising=False)
+    assert shared_amocrm_client() is None

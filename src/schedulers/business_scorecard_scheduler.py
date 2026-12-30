@@ -49,11 +49,11 @@ def _release_week(week_key: str) -> None:
 
 
 def shared_amocrm_client() -> Any:
-    """Shared amoCRM client, or None: the finance part must not depend on the CRM."""
+    """Shared amoCRM client from the running message controller, or None: the finance part must not depend on the CRM."""
     try:
-        from src.controllers.surgical_integration import get_surgical_integration
+        from src.context import app_ctx
 
-        return get_surgical_integration().amocrm
+        return app_ctx.msg_controller.crm.amocrm
     except Exception as exc:  # noqa: BLE001
         logger.warning("[SCORECARD] amoCRM client unavailable: %s", exc)
         return None
