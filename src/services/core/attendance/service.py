@@ -10,11 +10,11 @@ import json
 import logging
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Callable
 from zoneinfo import ZoneInfo
 
-from src.services.core.attendance import audit, class_hours, geofence as gf, qr_tokens as qr, repo, rules
+from src.services.core.attendance import audit, class_hours, geofence as gf, holidays, qr_tokens as qr, repo, rules
 from src.services.core.attendance.notifier import NullNotifier, ReviewNotifier, format_event, format_review
 
 logger = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ class AttendanceService:
         # shift berilsa (testlar) — hamma uchun shu; aks holda xodimning shaxsiy grafigi bazadan.
         self._use_db_shifts = shift is None
         self.shift = shift or rules.Shift()
-        self.calendar = calendar or rules.Calendar()
+        self.calendar = calendar  # None: bayramlar va rahbar qarorlari bazadan
 
     # ---- helpers ----
     async def _load(self, sid: str, actor: Actor):
@@ -235,7 +235,8 @@ class AttendanceService:
         pol = await self._policy(int(s["branch_id"]))
         classify = rules.classify_check_in if s["kind"] == "check_in" else rules.classify_check_out
         shift = await self._shift_for(actor.employee_id, s["work_date"])
-        c = classify(shift, pol, self.calendar, now)
+        cal = self.calendar or await holidays.calendar(self.db, date.fromisoformat(s["work_date"]))
+        c = classify(shift, pol, cal, now)
         review = self._review_reasons(await repo.verifications(self.db, sid)) + c.notes
         status = rules.PENDING_REVIEW if review else c.status
         from src.local_storage import atomic_if_local

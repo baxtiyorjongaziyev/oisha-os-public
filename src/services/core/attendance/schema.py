@@ -266,6 +266,31 @@ CREATE TABLE IF NOT EXISTS attendance_office_networks (
 )
 """
 
+# Rahbarning kun haqidagi qarori: "dam olamiz" (off) yoki "ishlaymiz" (work). Rasmiy kundan ustun.
+_CREATE_DAY_DECISIONS = """
+CREATE TABLE IF NOT EXISTS attendance_day_decisions (
+    day TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('off', 'work')),
+    source TEXT NOT NULL,
+    decided_at INTEGER NOT NULL
+)
+"""
+
+# Shu qarorni bilish uchun rahbar bilan suhbat (bitta bayram: bitta qator).
+_CREATE_HOLIDAY_TALK = """
+CREATE TABLE IF NOT EXISTS attendance_holiday_talk (
+    first_day TEXT PRIMARY KEY,
+    days TEXT NOT NULL,
+    turns TEXT NOT NULL DEFAULT '[]',
+    askers TEXT NOT NULL DEFAULT '[]',
+    asks INTEGER NOT NULL DEFAULT 0,
+    unclear INTEGER NOT NULL DEFAULT 0,
+    said_at INTEGER NOT NULL DEFAULT 0,
+    message_id INTEGER,
+    is_open INTEGER NOT NULL DEFAULT 1
+)
+"""
+
 _INDEXES = [
     "CREATE INDEX IF NOT EXISTS ix_geofences_branch ON geofences (branch_id)",
     "CREATE INDEX IF NOT EXISTS ix_shift_assign_emp ON shift_assignments (employee_id, valid_from)",
@@ -306,6 +331,8 @@ MIGRATIONS: list[str] = [
     _CREATE_KIOSK_TOKENS,
     _CREATE_LINK_REQUESTS,
     _CREATE_OFFICE_NETWORKS,
+    _CREATE_DAY_DECISIONS,
+    _CREATE_HOLIDAY_TALK,
     *_INDEXES,
 ]
 

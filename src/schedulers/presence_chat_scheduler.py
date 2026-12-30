@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
 
 from src.services.core.attendance import (
-    presence_chat, presence_location, presence_others, presence_plan, presence_talk,
+    holiday_talk, presence_chat, presence_location, presence_others, presence_plan, presence_talk,
 )
 from src.time_utils import get_local_now
 
@@ -38,6 +38,43 @@ async def _others_today(now: datetime) -> list[str]:
         logger.debug("[PRESENCE] guruh gaplari oʻqilmadi", exc_info=True)
         return []
     return [r["text"] for r in rows if r.get("role") == ROLE_MEMBER]
+
+
+async def _owner_in_group(owner_id: int, since: int) -> list[str]:
+    """Rahbarning jamoa guruhidagi gaplari: bayram haqida allaqachon aytgan boʻlishi mumkin."""
+    from src.services.core.jamoa_ritm.store import JamoaStore
+
+    try:
+        return await JamoaStore().member_texts(presence_chat.group_id(), owner_id, since)
+    except Exception:
+        logger.debug("[HOLIDAY] guruh gaplari oʻqilmadi", exc_info=True)
+        return []
+
+
+async def holiday_tick(db: Any, bot: Any, now: datetime) -> bool:
+    """Yaqin bayramni rahbardan aniqlaydi: avval guruhdagi gapini oʻqiydi, topilmasa oʻzidan soʻraydi."""
+    from src.handlers.holiday_reply import tell_askers
+    from src.services.core.telegram.telegram_ai_features import get_owner_topic_id
+    from src.settings import settings
+
+    owner_id = int(getattr(settings, "OWNER_ID", 0) or 0)
+    if not owner_id:
+        return False
+    for talk in await holiday_talk.current(db, now):
+        heard = await _owner_in_group(owner_id, holiday_talk.listen_from(talk, now))
+        answer = await holiday_talk.from_group(db, talk, heard, now)
+        if answer is not None and answer.talk is not None:
+            text, talk = answer.reply, answer.talk
+        elif holiday_talk.time_to_ask(talk, now):
+            text, talk = await holiday_talk.ask(db, talk, now)
+        else:
+            continue
+        sent = await bot.send_message(owner_id, text, parse_mode=None, message_thread_id=get_owner_topic_id("hr"))
+        await holiday_talk.sent(db, talk, int(sent.message_id))
+        if answer is not None:
+            await tell_askers(bot, answer)
+        return True
+    return False
 
 
 def _unreachable(exc: Exception) -> bool:
@@ -91,6 +128,8 @@ async def _to_private(db: Any, bot: Any, step: presence_plan.Step, now: datetime
 async def tick(db: Any, bot: Any, now: datetime, notify_owner: Callable[[str], Awaitable[Any]],
                *, generate: Optional[presence_chat.Generate] = None) -> Optional[str]:
     """Bir qadam: koʻpi bilan bitta savol yoki rahbarga bitta xabar."""
+    if await holiday_talk.waiting(db, now.date()):
+        return None  # xodim "bugun bayram-ku" degan, rahbarning javobi kutilyapti
     step = await presence_plan.next_step(db, now, presence_chat.staff())
     if step is None:
         return None
@@ -139,6 +178,10 @@ async def presence_chat_loop(bot_runtime: Any) -> None:
                     await bootstrap.run(db_pool)  # shaxsiy ish kunlari
                 logger.info("[PRESENCE] tayyor, ulandi: %s", linked)
                 prepared = True
+            try:
+                await holiday_tick(db_pool, bot, get_local_now())
+            except Exception:
+                logger.error("[HOLIDAY] Bayram kuni aniqlanmadi.", exc_info=True)
             await tick(db_pool, bot, get_local_now(), _notify)
         except asyncio.CancelledError:
             raise
