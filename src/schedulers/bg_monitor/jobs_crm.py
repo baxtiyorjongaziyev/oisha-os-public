@@ -202,6 +202,7 @@ class JobsCrmMixin:
                         report_html = f"📊 <b>KUNLIK HISOBOT</b>\n\n{report}"
                         fin_group = getattr(self.settings, "HISOBCHI_FINANCE_GROUP_ID", None) if self.settings else None
                         pnl_topic = getattr(self.settings, "HISOBCHI_PNL_TOPIC_ID", None) if self.settings else None
+                        delivered = False
                         if fin_group:
                             send_kwargs = {"parse_mode": "html"}
                             if pnl_topic:
@@ -234,6 +235,7 @@ class JobsCrmMixin:
                     if alert:
                         target_group = self.settings.STAGNATION_GROUP_ID if self.settings else None
                         target_topic = self.settings.STAGNATION_TOPIC_ID if self.settings else None
+                        delivered = False
                         if target_group:
                             if self.bot_client:
                                 try:
