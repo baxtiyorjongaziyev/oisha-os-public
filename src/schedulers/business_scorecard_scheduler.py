@@ -17,8 +17,8 @@ _CLAIM_DIR = "data/job_claims"
 
 
 def business_scorecard_due(now: datetime) -> bool:
-    """Run every Monday at 09:05 local time."""
-    return now.weekday() == 0 and now.hour == 9 and now.minute == 5
+    """Eligible on Mondays from 09:05 to 09:34 local time (30-min retry window)."""
+    return now.weekday() == 0 and (9, 5) <= (now.hour, now.minute) < (9, 35)
 
 
 def _claim_week(week_key: str) -> bool:

@@ -25,7 +25,6 @@ TASHKENT = timezone(timedelta(hours=5))
 DEFAULT_BASE_ID = "app8xoyx1XCumYFXV"
 MAX_PAGES = 30
 MAX_HTML_CHARS = 3950
-DEFAULT_USD_RATE = 12_200.0
 
 TABLE_PNL = "tblAgVaGlVory2yAW"
 TABLE_PROJECTS = "tblJbUobSlygSwYAI"
@@ -66,13 +65,13 @@ class BusinessScorecard:
     cycle_days_avg: Optional[float]
     cycle_days_median: Optional[float]
     cash_airtable_uzs: float
-    cash_fakt_uzs: float
+    cash_fakt_uzs: Optional[float]
     receivables_active_uzs: float
     receivables_stopped_uzs: float
     liabilities_current_uzs: float
     liabilities_stale_uzs: float
     net_liquid_conservative_uzs: float
-    usd_rate: float
+    usd_rate: Optional[float]
 
 
 def _num(val: Any) -> Optional[float]:
@@ -116,6 +115,7 @@ def _parse_duration_days(raw: Any) -> Optional[int]:
 
 def _analyze_projects(project_records: Iterable[dict[str, Any]], month: str) -> dict[str, Any]:
     deals_count, agreed_sum, gp_sum, rec_active, rec_stopped = 0, 0.0, 0.0, 0.0, 0.0
+    gp_complete = True
     durations: list[int] = []
     rates: list[float] = []
     for rec in project_records:
@@ -138,20 +138,24 @@ def _analyze_projects(project_records: Iterable[dict[str, Any]], month: str) -> 
         if start == month and agreed > 0:
             deals_count += 1
             agreed_sum += agreed
-            gp_sum += _num(fields.get("Loyiha Yalpi Foydasi (UZS)")) or 0.0
+            gp_val = _num(fields.get("Loyiha Yalpi Foydasi (UZS)"))
+            if gp_val is None:
+                gp_complete = False
+            else:
+                gp_sum += gp_val
     return {
         "deals_count": deals_count,
         "agreed_sum": agreed_sum,
-        "gp_sum": gp_sum,
+        "gp_sum": gp_sum if gp_complete else None,
         "rec_active": rec_active,
         "rec_stopped": rec_stopped,
         "cycle_avg": (sum(durations) / len(durations)) if durations else None,
         "cycle_med": float(median(durations)) if durations else None,
-        "usd_rate": (sum(rates[-20:]) / len(rates[-20:])) if rates else DEFAULT_USD_RATE,
+        "usd_rate": (sum(rates[-20:]) / len(rates[-20:])) if rates else None,
     }
 
 
-def _analyze_clients(client_records: Iterable[dict[str, Any]]) -> tuple[Optional[float], Optional[float], Optional[float]]:
+def _analyze_clients(client_records: Iterable[dict[str, Any]]) -> tuple[Optional[float], Optional[float]]:
     ltv_values: list[float] = []
     repeat_count = 0
     for rec in client_records:
@@ -165,20 +169,24 @@ def _analyze_clients(client_records: Iterable[dict[str, Any]]) -> tuple[Optional
             if proj_cnt >= 2:
                 repeat_count += 1
     if not ltv_values:
-        return None, None, None
-    avg_ltv = sum(ltv_values) / len(ltv_values)
-    repeat_pct = (repeat_count / len(ltv_values)) * 100.0
-    churn_pct = 100.0 - repeat_pct
-    return avg_ltv, repeat_pct, churn_pct
+        return None, None
+    return sum(ltv_values) / len(ltv_values), (repeat_count / len(ltv_values)) * 100.0
 
 
 def _analyze_cash_and_liabilities(
     account_records: Iterable[dict[str, Any]],
     liability_records: Iterable[dict[str, Any]],
     month: str,
-) -> tuple[float, float, float, float]:
-    cash_air = sum(_num((r.get("fields") or {}).get("Joriy balans (UZS)")) or 0.0 for r in account_records)
-    cash_fakt = sum(_num((r.get("fields") or {}).get("Fakt qoldiq (UZS ekvivalenti)")) or 0.0 for r in account_records)
+) -> tuple[float, Optional[float], float, float]:
+    cash_air = 0.0
+    fakt_values: list[float] = []
+    for rec in account_records:
+        fields = rec.get("fields") or {}
+        cash_air += _num(fields.get("Joriy balans (UZS)")) or 0.0
+        fakt_val = _num(fields.get("Fakt qoldiq (UZS ekvivalenti)"))
+        if fakt_val is not None:
+            fakt_values.append(fakt_val)
+    cash_fakt = sum(fakt_values) if fakt_values else None
 
     # Liabilities older than 2 months before reporting month are flagged as stale/unlinked.
     ref_dt = datetime.strptime(month + "-01", "%Y-%m-%d")
@@ -216,7 +224,7 @@ def compute_business_scorecard(
     pnl = _extract_pnl_month(pnl_records, target_month)
     dash = list(dashboard_records or [])
     proj = _analyze_projects(project_records, target_month)
-    ltv, repeat_pct, churn_pct = _analyze_clients(client_records)
+    ltv, repeat_pct = _analyze_clients(client_records)
     cash_air, cash_fakt, liab_cur, liab_stale = _analyze_cash_and_liabilities(
         account_records, liability_records, target_month
     )
@@ -238,13 +246,17 @@ def compute_business_scorecard(
     cac = _safe_div(acq_cost, new_clients) if (acq_cost and new_clients) else None
     cpl = _safe_div(paid_ads, leads) if (paid_ads and leads) else None
     cost_per_deal = _safe_div(acq_cost, float(deals)) if (acq_cost and deals) else None
-    gross_margin = (_safe_div(proj["gp_sum"], proj["agreed_sum"]) * 100.0) if proj["agreed_sum"] > 0 else None
+    gross_margin = (
+        (_safe_div(proj["gp_sum"], proj["agreed_sum"]) * 100.0)
+        if (proj["gp_sum"] is not None and proj["agreed_sum"] > 0)
+        else None
+    )
 
     net_margin_raw = _num(pnl.get("Sof foyda marjasi (%)"))
     net_margin = (net_margin_raw * 100.0) if (net_margin_raw is not None and revenue) else None
     roi = (_safe_div(net_profit, expense) * 100.0) if (net_profit is not None and expense) else None
 
-    base_cash = cash_fakt if cash_fakt > 0 else cash_air
+    base_cash = cash_fakt if cash_fakt is not None else cash_air
     net_liquid_cons = base_cash + proj["rec_active"] - liab_cur
 
     return BusinessScorecard(
@@ -262,8 +274,8 @@ def compute_business_scorecard(
         romi_pct=(romi_dash * 100.0) if romi_dash is not None else None,
         ltv_uzs=ltv,
         repeat_purchase_rate_pct=repeat_pct,
-        retention_rate_pct=repeat_pct,
-        churn_rate_pct=churn_pct,
+        retention_rate_pct=None,
+        churn_rate_pct=None,
         gross_margin_pct=gross_margin,
         net_profit_margin_pct=net_margin,
         roi_pct=roi,

@@ -154,19 +154,3 @@ async def cmd_creatives(event, **ctx):
         await event.respond(f"❌ Xatolik: {e}")
 
 
-@register_command("/biznes_15", "/scorecard")
-async def cmd_business_scorecard(event, **ctx):
-    await event.respond("⏳ 15 metrika va Moliyaviy Chek-up hisoblanmoqda...")
-    try:
-        from src.services.core.finance.business_scorecard import (
-            fetch_and_build_scorecard,
-            format_scorecard_html,
-        )
-
-        card = await fetch_and_build_scorecard()
-        await event.respond(format_scorecard_html(card), parse_mode="html")
-    except Exception as e:
-        logger.error("Exception handled in %s", __name__, exc_info=True)
-        await event.respond(f"❌ 15 metrika hisobotida xatolik: {e}")
-
-
