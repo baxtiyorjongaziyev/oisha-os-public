@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from src.services.core.finance.business_scorecard import (
@@ -19,6 +19,12 @@ _CLAIM_DIR = "data/job_claims"
 def business_scorecard_due(now: datetime) -> bool:
     """Eligible on Mondays from 09:05 to 09:34 local time (30-min retry window)."""
     return now.weekday() == 0 and (9, 5) <= (now.hour, now.minute) < (9, 35)
+
+
+def scorecard_month(now: datetime) -> str:
+    """Month to report: the closed previous month during days 1-7, else the current one."""
+    day = now.replace(day=1) - timedelta(days=1) if now.day <= 7 else now
+    return day.strftime("%Y-%m")
 
 
 def _claim_week(week_key: str) -> bool:
@@ -74,7 +80,7 @@ async def business_scorecard_weekly_loop(bot_client: Any) -> None:
             if business_scorecard_due(now) and last_sent_week != week_key:
                 if _claim_week(week_key):
                     try:
-                        await send_weekly_business_scorecard(bot_client=bot_client)
+                        await send_weekly_business_scorecard(bot_client=bot_client, month=scorecard_month(now))
                         last_sent_week = week_key
                     except Exception as exc:
                         _release_week(week_key)
