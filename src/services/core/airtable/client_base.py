@@ -290,8 +290,18 @@ class ClientBaseMixin:
         self._record_url_cache[cache_key] = None
         return None
 
+    @staticmethod
+    def _is_valid_record_id_list(value) -> bool:
+        return (
+            isinstance(value, list)
+            and len(value) > 0
+            and all(isinstance(item, str) and item.startswith("rec") and len(item) >= 4 for item in value)
+        )
+
     def _normalize_fields_for_table(self, fields: dict) -> dict:
         """Translate legacy field names to the actual Airtable schema and drop unknown keys."""
+        from src.services.core.airtable.constants import LINKED_RECORD_FIELDS
+
         normalized = dict(fields or {})
         if self.table_name != "Loyihalar":
             return normalized
@@ -300,15 +310,14 @@ class ClientBaseMixin:
         dropped_originals = []
         for key, value in normalized.items():
             actual_key = self.PROJECT_WRITE_ALIASES.get(key, key)
-            if actual_key in {
-                "Client Phone",
-                "AmoCRM_ID",
-                "Manager",
-                "PM",
-                "Mijoz nomi",
-                "Loyiha ID",
-            }:
+            if actual_key in {"Client Phone", "AmoCRM_ID", "Manager", "Loyiha ID"}:
                 dropped_originals.append(key)
+                continue
+            if actual_key in LINKED_RECORD_FIELDS:
+                if self._is_valid_record_id_list(value):
+                    translated[actual_key] = value
+                else:
+                    dropped_originals.append(key)
                 continue
             if actual_key in self.PROJECT_ALLOWED_FIELDS:
                 translated[actual_key] = value

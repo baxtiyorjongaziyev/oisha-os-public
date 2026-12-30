@@ -11,6 +11,7 @@ from typing import Any, Dict, List
 
 from src.database import Database
 from src.services.core.agent_loop import AgentTask
+from src.services.core.airtable.constants import is_inactive_stage
 from src.services.core.airtable_sync import AirtableSync
 from src.services.core.tool_adapters import (
     build_default_tool_registry,
@@ -29,19 +30,22 @@ from src.services.core.notification_quality import notification_is_publishable
 logger = logging.getLogger(__name__)
 
 
+UNASSIGNED_PM_LABEL = "PM belgilanmagan"
+
+
 def _filter_stalled_projects(projects: List[Dict[str, Any]], now: datetime.datetime) -> List[Dict[str, Any]]:
     stalled = []
     for project in projects:
         fields = project.get("fields", {})
         stage = _safe_text(AirtableSync._get_field(fields, "stage"), "")
-        if stage in AirtableSync.DONE_STAGES:
+        if is_inactive_stage(stage) or stage in AirtableSync.DONE_STAGES:
             continue
         deadline = AirtableSync._get_field(fields, "deadline")
         mgr_raw = AirtableSync._get_field(fields, "manager")
         if not mgr_raw or str(mgr_raw).strip() in ("", "None", "null", "[]"):
             mgr_raw = (
                 fields.get("PM")
-                or fields.get("Mas'ul")
+                or fields.get("Mas\u0027ul")
                 or fields.get("Masul")
                 or fields.get("Responsible")
                 or fields.get("Dizayner")
@@ -50,9 +54,9 @@ def _filter_stalled_projects(projects: List[Dict[str, Any]], now: datetime.datet
         mgr_name = AirtableSync.resolve_pm_name(mgr_raw) if mgr_raw else ""
         if (
             not notification_is_publishable(mgr_name)
-            or mgr_name in ("PM", "Mas'ul belgilanmagan")
+            or mgr_name in ("PM", "Mas\u0027ul belgilanmagan")
         ):
-            continue
+            mgr_name = UNASSIGNED_PM_LABEL
 
         age = _project_age_days(project)
         is_overdue = False
