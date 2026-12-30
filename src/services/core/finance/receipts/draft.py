@@ -10,10 +10,11 @@ from typing import Any, Dict, List, Optional
 
 from src.services.core.finance.payment_card import CATEGORIES as INCOME_RULES
 from src.services.core.finance.payment_card import ACCOUNTS, MIN_UZS, category_for, parse_request
+from src.services.core.finance.receipts import transfer
+from src.services.core.finance.receipts.transfer import IN, MOVE, OUT
 
-IN, OUT = "Kirim", "Chiqim"
 UZS, USD = "UZS", "USD"
-SUM_ONLY = ("nbu", "tbc", "bank")  # bu hisoblar soʻmda, dollar faqat naqd boʻladi
+SUM_ONLY = ("nbu", "tbc", "bank", "korp")  # bu hisoblar soʻmda, dollar faqat naqd boʻladi
 MAX_AGE_DAYS = 370
 OLD_DAYS = 3  # dam olish kunlaridan keyin yuborilgan chek ogohlantirilmaydi
 UNKNOWN_ACCOUNTS = ["nbu", "tbc", "bank"]
@@ -61,7 +62,7 @@ _USD_RE = re.compile(r"\$|\busd\b|\bdollar\b")
 _SUM_RE = re.compile(r"\b(?:som|sum|uzs|сум)\b")
 _PLACE_RE = re.compile(r"tushdi\s*:\s*(.+)", re.IGNORECASE)
 _USD_AMOUNT_RE = re.compile(r"(?:(?:\$|usd|dollar)\s*)?(\d[\d\s.,]*(?:mln|million|млн)?)\s*(?:(?:\$|usd|dollar)\s*)*")
-_ACCOUNT_RE = (("tbc", r"\btbc\b"), ("nbu", r"\bnbu\b|\bmilliy\b|national bank"), ("bank", r"\bbank\b|\bfirma"),
+_ACCOUNT_RE = (("korp", r"\bkorp(?:orativ)?\b"), ("tbc", r"\btbc\b"), ("nbu", r"\bnbu\b|\bmilliy\b|national bank"), ("bank", r"\bbank\b|\bfirma"),
                ("usd", _USD_RE.pattern), ("naqd", r"\bnaqd\b"))  # karta yozilgan boʻlsa, dollar belgisi uni yashirmaydi
 
 
@@ -139,6 +140,8 @@ def account_in(text: Any) -> Optional[str]:
 
 def kind_of(caption: str, topic_id: Optional[int], in_topic: int, out_topic: int) -> Optional[str]:
     tags = " ".join(plain(t).replace(" ", "") for t in _TAG_RE.findall(caption or ""))
+    if transfer.TAG_RE.search(tags):
+        return MOVE
     if re.search(r"#kiri?m", tags):
         return IN
     if "#chiqim" in tags:
@@ -151,6 +154,8 @@ def purpose_in(caption: str) -> str:
 
 
 def categorize(kind: str, text: str) -> List[str]:
+    if kind == MOVE:
+        return list(transfer.CATEGORY)
     if kind == IN:
         return list(category_for(text))
     name = next((n for pattern, n in _OUT_RULES if pattern.search(plain(text))), "Boshqa xarajat")
@@ -162,12 +167,12 @@ def build(kind: str, caption: str, receipt: Optional[Dict[str, Any]], today: dat
     receipt = receipt or {}
     paid, fee = number(receipt.get("amount")), number(receipt.get("commission")) or 0.0
     draft: Dict[str, Any] = {
-        "kind": kind, "caption": caption or "", "date": day(receipt.get("date"), today), "commission": 0.0,
+        "kind": IN if kind == IN else OUT, "caption": caption or "", "date": day(receipt.get("date"), today), "commission": 0.0,
         "currency": UZS, "receipt_no": re.sub(r"[^A-Za-z0-9-]", "", str(receipt.get("receipt_no") or ""))[:40],
-        "client": None, "service": None, "seller": None, "duty": None, "notes": [],
+        "client": None, "service": None, "seller": None, "duty": None, "to": None, "fee": 0.0, "notes": [],
     }
     tagged = account_in(" ".join(_TAG_RE.findall(caption or "")))
-    if kind == OUT:
+    if kind != IN:
         total = number(receipt.get("total"))
         # Hisobdan komissiya bilan birga yechiladi: qoldiq mos kelishi uchun jami yoziladi.
         if paid and not (total and paid <= total <= paid * 1.1 + 10_000):
@@ -184,7 +189,8 @@ def build(kind: str, caption: str, receipt: Optional[Dict[str, Any]], today: dat
     age = (today - date.fromisoformat(draft["date"])).days if draft["date"] else 0
     if age > OLD_DAYS:  # soliq talabnomasi yoki shartnoma sanasi toʻlov sanasi deb oʻqilgan boʻlishi mumkin
         draft["notes"].append(f"Sana {age} kun oldingi. Pul shu kuni oʻtganini tekshiring.")
-    draft["category"] = categorize(kind, draft["service"] or draft["purpose"])
+    transfer.settle(draft, kind, receipt.get("own_transfer") is True, kind_of(caption, None, -1, -2), plain(caption))
+    draft["category"] = categorize(draft["kind"], draft["service"] or draft["purpose"])
     return draft
 
 
@@ -251,6 +257,8 @@ def _build_income(draft: Dict[str, Any], caption: str, receipt: Dict[str, Any], 
 
 def missing(draft: Dict[str, Any]) -> List[str]:
     labels = {"amount": "summa", "date": "sana", "purpose": "maqsad"}
+    if draft["kind"] == MOVE:
+        labels["to"] = "qabul qiluvchi hisob"
     return [label for key, label in labels.items() if not draft.get(key)]
 
 
@@ -272,6 +280,8 @@ def _correct_amount(draft: Dict[str, Any], value: str) -> Optional[str]:
     currency = currency or currency_of(draft)
     accounts = draft["accounts"]
     if currency == USD:
+        if draft["kind"] == MOVE:
+            return transfer.NO_USD
         if len(accounts) == 1 and accounts[0] in SUM_ONLY:
             return f"{ACCOUNTS[accounts[0]][0]} soʻmda yuritiladi. Soʻmdagi summani yozing yoki naqd boʻlsa: hisob: naqd dollar"
         draft.update(accounts=["usd"], duty=None)
@@ -279,14 +289,16 @@ def _correct_amount(draft: Dict[str, Any], value: str) -> Optional[str]:
         return f"Kirim {money(amount)} juda kam. Dollar boʻlsa, {value.strip()}$ deb yozing."
     elif accounts == ["usd"]:
         draft["accounts"] = ["naqd"]
-    draft.update(amount=amount, currency=currency, commission=0.0)
+    draft.update(amount=amount, currency=currency, commission=0.0, fee=0.0)
     return None
 
 
 def _correct_account(draft: Dict[str, Any], value: str) -> Optional[str]:
     account = account_in(value)
     if not account:
-        return "Hisob: NBU, TBC, bank, naqd yoki naqd dollar boʻlishi kerak."
+        return "Hisob: NBU, TBC, bank, korporativ, naqd yoki naqd dollar boʻlishi kerak."
+    if draft["kind"] == MOVE:
+        return transfer.apply(draft, plain(value), "")
     if account == "naqd" and currency_of(draft) == USD and not _SUM_RE.search(plain(value)):
         account = "usd"
     currency = ACCOUNTS[account][2]
@@ -298,6 +310,8 @@ def _correct_account(draft: Dict[str, Any], value: str) -> Optional[str]:
 
 def _correct_line(draft: Dict[str, Any], label: str, value: str, today: date) -> Optional[str]:
     """Bitta qiymatni qoʻyadi; tushunilmasa xato matnini qaytaradi."""
+    if label == "transfer" or (label in ("turi", "kategoriya") and transfer.is_request(plain(value))):
+        return transfer.apply(draft, plain(value), plain(draft["caption"]))
     if label == "summa":
         return _correct_amount(draft, value)
     if label in ("hisob", "karta"):
@@ -309,6 +323,8 @@ def _correct_line(draft: Dict[str, Any], label: str, value: str, today: date) ->
         if not parsed:
             return f"Sanani tushunmadim: {value}"
         draft["date"] = parsed
+    elif label == "kategoriya" and draft["kind"] == MOVE:
+        return "Ichki oʻtkazmaning kategoriyasi oʻzgarmaydi. Xarajat boʻlsa, turi: chiqim deb yozing."
     elif label == "kategoriya":
         found = _find_category(draft["kind"], value)
         if not found:
@@ -318,7 +334,9 @@ def _correct_line(draft: Dict[str, Any], label: str, value: str, today: date) ->
     elif label == "turi":
         kind = {"kirim": IN, "chiqim": OUT}.get(plain(value))
         if not kind:
-            return "Turi: kirim yoki chiqim boʻlishi kerak."
+            return "Turi: kirim, chiqim yoki transfer boʻlishi kerak."
+        if draft["kind"] == MOVE:
+            transfer.leave(draft, kind)
         if kind != draft["kind"]:
             draft.update(kind=kind, category_fixed=False)
     elif label in ("mijoz", "loyiha", "sotuvchi"):
@@ -338,8 +356,10 @@ def _guess_label(line: str) -> Optional[str]:
         return "sana"
     if amount_in(line)[0]:
         return "summa"
-    if re.fullmatch(r"(p2p |karta |hisob ){0,2}(tbc|nbu|bank|naqd|dollar|usd)( karta| hisob| dollar| usd| som)?", plain(line)):
+    if re.fullmatch(r"(p2p |karta |hisob ){0,2}(tbc|nbu|bank|korporativ|naqd|dollar|usd)( karta(?:ga)?| hisob| dollar| usd| som)?", plain(line)):
         return "hisob"
+    if transfer.is_request(plain(line)):
+        return "transfer"
     return "turi" if plain(line) in ("kirim", "chiqim") else None
 
 
@@ -367,10 +387,11 @@ def changes(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
     """Nima oʻzgargani: moliyachi tuzatishi toʻgʻri tushunilganini shu yerda koʻradi."""
     def shown(draft: Dict[str, Any]) -> Dict[str, str]:
         return {
-            "Turi": draft["kind"],
+            "Turi": transfer.title(draft["kind"]),
             "Summa": money(draft["amount"], currency_of(draft)) if draft.get("amount") else "",
             "Sana": draft.get("date") or "", "Maqsad": draft.get("purpose") or "",
             "Hisob": " yoki ".join(ACCOUNTS[key][0] for key in draft["accounts"]),
+            "Qayerga": ACCOUNTS[draft["to"]][0] if draft.get("to") else "",
             "Kategoriya": draft["category"][0], "Mijoz": draft.get("client") or "",
             "Sotuvchi": draft.get("seller") or "",
         }

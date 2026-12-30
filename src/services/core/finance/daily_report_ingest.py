@@ -18,6 +18,7 @@ from src.services.core.finance.daily_report_check import (
     balance_errors,
     check_accounts,
     flow_errors,
+    is_complete,
     ledger_at,
     money,
     parse_amount,
@@ -50,6 +51,8 @@ def is_daily_report(text: str) -> bool:
 
 def _parse_balance_line(line: str) -> tuple[str, float] | None:
     label, raw = split_amount(line)
+    if "korporativ" in label.split():  # "Korporativ", "TBC korporativ karta"
+        label = "korporativ karta"
     key = next((k for k in ACCOUNT_MAP if k.lower() == label), None)
     if not key:
         return None
@@ -113,7 +116,7 @@ def build_reconcile_reply(
     errors.extend(flow_errors(report, ledger))
     if errors:
         return "\n".join(errors), True
-    return success(ledger), False
+    return success(ledger, len(report.balances)), False
 
 
 async def _write_airtable(record_id: str, fields: dict) -> bool:
@@ -213,10 +216,11 @@ async def ingest_daily_report(
     rdate = report.report_date
     if not rdate or not 0 <= (message_date - rdate).days <= MAX_DATE_SKEW_DAYS:
         return "⚠️ Sanani tekshiring. Airtable’ga yozilmadi."
-    if report.invalid or set(report.balances) != set(ACCOUNTS):
+    if not is_complete(report):
         return (
             "⚠️ «Kun oxiri pul» boʻlimi toʻliq yoki aniq emas. Har bir hisobni bir martadan "
-            "kiriting: P2P NBU, P2P TBC, Naqd UZS, Naqd USD, Bank. Saldo yozilmadi."
+            "kiriting: P2P NBU, P2P TBC, Naqd UZS, Naqd USD, Bank. "
+            "Korporativ kartada pul boʻlsa, uni ham yozing. Saldo yozilmadi."
         )
     # A corrected report can arrive while its original is waiting for a receipt.
     # Keep only the latest valid version and never block a different day's wait.

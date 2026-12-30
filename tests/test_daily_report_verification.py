@@ -24,6 +24,7 @@ REPORT = (
 TBC = "recq0KsnYhoiDqLIR"
 NBU = "recNtlN2Sj7LDtkMG"
 BANK = "recHVOcCQkisfitiD"
+KORP = "rec2nqxFmK0Iu0eB8"
 
 
 def test_both_cards_are_parsed_before_control_block():
@@ -49,7 +50,7 @@ def accounts():
             for rid, name, value in (
                 (NBU, "P2P karta NBU", 100_200.45), (TBC, "P2P karta TBC", 300_500.2700000001),
                 (BANK, "Bank UZS", 871.9), ("recTZ8GgVFBdZGf8s", "Naqd UZS", 0),
-                ("recseGjV7hF4L1vl7", "Naqd USD", 0),
+                ("recseGjV7hF4L1vl7", "Naqd USD", 0), (KORP, "Korporativ karta", 0),
             )]
 
 
@@ -322,3 +323,54 @@ async def test_small_bank_fee_does_not_alert_but_is_admitted(check):
     reply = await check()
     assert reply.startswith("✅") and "1 000 soʻmgacha" in reply
     check.notify.assert_not_awaited()
+
+
+def with_card(line):
+    return REPORT.replace("871,9\n", f"871,9\n{line}\n")
+
+
+def fund_card(check, amount, day="2026-12-19"):
+    """Firma hisobidan korporativ kartaga oʻtkazma: Airtable ikkala qoldiqni ham oʻzgartirgan."""
+    row = expense(day=day, card=BANK)
+    row["id"] = "test-card"
+    row["fields"].update({"Turi": "Transfer", "Transfer — qabul qiluvchi hisob": [KORP], "Chiqim UZS": 0,
+                          "Manba harakati (11.10+, valyutada)": -amount, "Qabul harakati (11.10+, valyutada)": amount})
+    check.tx.append(row)
+    check.rows[-1]["fields"][JORIY_FIELD] = amount
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("line", ["Korporativ karta — 700 000", "Korporativ: 700 000", "TBC korporativ karta — 700 000 soʻm"])
+async def test_corporate_card_balance_is_checked_and_saved(check, line):
+    fund_card(check, 700_000)
+    reply = await check(with_card(line))
+    assert reply.startswith("✅") and "6/6" in reply
+    assert "chiqim 350 000 soʻm" in reply  # oʻtkazma kunlik chiqimga qoʻshilmaydi
+    assert check.rows[-1]["fields"][FAKT_FIELD] == 700_000
+    check.notify.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_money_on_an_unreported_corporate_card_is_pointed_out(check):
+    fund_card(check, 700_000)
+    reply = await check()
+    assert "✅" not in reply and "Korporativ karta hisobotda yoʻq" in reply and "700 000" in reply
+    assert FAKT_FIELD not in check.rows[-1]["fields"]  # yozilmagan qoldiq nol deb saqlanmaydi
+    assert check.rows[2]["fields"][FAKT_FIELD] == 871.9
+    check.notify.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_card_funded_the_next_day_does_not_disturb_an_earlier_report(check):
+    fund_card(check, 700_000, day="2026-12-20")
+    check.rows[2]["fields"][JORIY_FIELD] = round(871.9 - 700_000, 2)
+    reply = await check()
+    assert reply.startswith("✅") and "5/5" in reply
+
+
+@pytest.mark.asyncio
+async def test_wrong_corporate_card_balance_is_a_discrepancy(check):
+    fund_card(check, 700_000)
+    reply = await check(with_card("Korporativ karta — 500 000"))
+    assert "⚠️ Korporativ karta: Airtable 700 000 soʻm, hisobot 500 000 soʻm" in reply
+    check.notify.assert_awaited_once()

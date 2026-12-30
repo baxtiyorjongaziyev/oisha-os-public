@@ -13,12 +13,14 @@ from src.services.core.airtable_config import airtable_request_headers
 from src.services.core.crm.airtable_payment_sync import TX_DATE, TX_NAME, TX_NOTE, TX_PROJECT, _airtable_list
 from src.services.core.finance import payment_record as pr
 from src.services.core.finance.payment_card import ACCOUNTS
-from src.services.core.finance.receipts.draft import IN, USD, UZS, currency_of, money
+from src.services.core.finance.receipts.draft import IN, MOVE, OUT, USD, UZS, currency_of, money
 from src.settings import settings
 
 logger = logging.getLogger("ReceiptLedger")
 
 TX_FILE = "fldaD2ScyJd6Bet8N"
+TX_TO = "fldxvILuE9LtyC642"  # Transfer: qabul qiluvchi hisob
+TX_NATURE = "fld7EKURijeY3rrAV"  # Moliyaviy mohiyat
 NEAR_DAYS = 1  # moliyachi chekni ertasi kuni kiritsa, sana bir kunga farq qilishi mumkin
 MAX_ATTACHMENT = 5 * 1024 * 1024  # Airtable uploadAttachment chegarasi
 NUMBER_LABEL = "Chek raqami:"
@@ -38,7 +40,9 @@ def match(draft: Dict[str, Any], link: str, rows: List[Dict[str, Any]]) -> Optio
     """`exact`: aynan shu chek. `similar`: turi, summasi va sanasi bir xil yozuv, odam hal qiladi."""
     number, similar = _number_of(draft), None
     paid_on = date.fromisoformat(draft["date"])
-    amounts = {draft["amount"], round(draft["amount"] - (draft.get("commission") or 0.0), 2)}
+    amounts = {draft["amount"], round(draft["amount"] - (draft.get("commission") or 0.0), 2),
+               round(draft["amount"] + (draft.get("fee") or 0.0), 2)}
+    kinds = (MOVE, OUT) if draft["kind"] == MOVE else (draft["kind"],)  # oʻtkazma avval xarajat deb yozilgan boʻlishi mumkin
     for row in rows:
         fields = row.get("fields") or {}
         note = str(fields.get(TX_NOTE) or "")
@@ -51,7 +55,7 @@ def match(draft: Dict[str, Any], link: str, rows: List[Dict[str, Any]]) -> Optio
             return {**found, "kind": "exact"}
         if similar or (number and known and known.group(1) != number):
             continue  # ikkala chekning raqami bor va har xil: bu boshqa toʻlov
-        if fields.get(pr.TX_TYPE) != draft["kind"] or not found["date"] or found["currency"] != currency_of(draft):
+        if fields.get(pr.TX_TYPE) not in kinds or not found["date"] or found["currency"] != currency_of(draft):
             continue
         near = abs((date.fromisoformat(found["date"][:10]) - paid_on).days) <= NEAR_DAYS
         if near and any(abs(found["amount"] - amount) < 1 for amount in amounts):
@@ -77,6 +81,9 @@ async def build_fields(draft: Dict[str, Any], account: str, approver: str, link:
     currency = currency_of(draft)
     if ACCOUNTS[account][2] != currency:
         raise ValueError("Hisob valyutasi summaga mos emas")
+    moving, to = draft["kind"] == MOVE, draft.get("to")
+    if moving and (not to or to == account or ACCOUNTS[to][2] != currency):
+        raise ValueError("Oʻtkazmaning qabul qiluvchi hisobi notoʻgʻri")
     if currency == USD and not draft.get("usd_rate"):  # kurssiz dollar hisobotda notoʻgʻri soʻmga aylanadi
         raise RuntimeError("CBU kursi olinmadi")
     note = [draft["caption"].strip(), "",
@@ -85,8 +92,11 @@ async def build_fields(draft: Dict[str, Any], account: str, approver: str, link:
         note.append(f"{NUMBER_LABEL} {draft['receipt_no']}")
     if draft.get("commission"):
         note.append(f"Shundan komissiya: {money(draft['commission'], currency)}")
+    if moving and draft.get("fee"):
+        note.append(f"Komissiya {money(draft['fee'], currency)} bu summaga kirmagan, alohida chiqim.")
+    name = f"{ACCOUNTS[account][0]} → {ACCOUNTS[to][0]} ({draft['purpose']})" if moving else draft["purpose"]
     fields: Dict[str, Any] = {
-        TX_NAME: f"🤖 {draft['kind']} - {draft['purpose']}",
+        TX_NAME: f"🤖 {draft['kind']} - {name}",
         TX_DATE: draft["date"],
         pr.TX_TYPE: draft["kind"],
         pr.TX_AMOUNT: draft["amount"],
@@ -98,6 +108,8 @@ async def build_fields(draft: Dict[str, Any], account: str, approver: str, link:
     }
     if draft.get("usd_rate"):
         fields[pr.TX_RATE] = draft["usd_rate"]
+    if moving:
+        fields.update({TX_TO: [ACCOUNTS[to][1]], TX_NATURE: "Ichki transfer"})
     if draft["kind"] == IN:
         if draft.get("duty"):
             fields[pr.TX_DUTY] = draft["duty"]

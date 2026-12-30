@@ -28,6 +28,7 @@ ACCOUNTS: Dict[str, tuple[str, str, str]] = {
     "tbc": ("TBC karta", "recq0KsnYhoiDqLIR", "UZS"),
     "naqd": ("Naqd soʻm", "recTZ8GgVFBdZGf8s", "UZS"),
     "bank": ("Firma hisobi", "recHVOcCQkisfitiD", "UZS"),
+    "korp": ("Korporativ karta", "rec2nqxFmK0Iu0eB8", "UZS"),
     "usd": ("Naqd dollar", "recseGjV7hF4L1vl7", "USD"),
 }
 # Birinchi mos kelgani olinadi.

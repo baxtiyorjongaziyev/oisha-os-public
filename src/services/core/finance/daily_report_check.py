@@ -20,7 +20,10 @@ ACCOUNTS = {
     "Bank": ("recHVOcCQkisfitiD", "UZS", "Bank UZS"),
     "Naqd UZS": ("recTZ8GgVFBdZGf8s", "UZS", "Naqd UZS"),
     "Naqd USD": ("recseGjV7hF4L1vl7", "USD", "Naqd USD"),
+    "Korporativ karta": ("rec2nqxFmK0Iu0eB8", "UZS", "Korporativ karta"),
 }
+# Hisobotda boʻlmasligi mumkin: karta boʻsh boʻlsa jim, pul boʻlsa balance_errors aytadi.
+OPTIONAL = {"Korporativ karta"}
 BY_ID = {rid: key for key, (rid, _, _) in ACCOUNTS.items()}
 CONTROL = "Balans nazorati (11.10.2026 dan)"
 SOURCE = "Manba harakati (11.10+, valyutada)"
@@ -31,7 +34,7 @@ CENT = Decimal("0.01")
 TOLERANCE_UZS = Decimal(1000)  # egasi qarori, 2026-12-26: shu summagacha farq xato emas
 _SEPARATOR = re.compile(r"[:—–-]")
 _LABELS = {k.lower(): k for k in ACCOUNTS}
-_LABELS.update({"nbu": "P2P NBU", "tbc": "P2P TBC"})
+_LABELS.update({"nbu": "P2P NBU", "tbc": "P2P TBC", "korporativ": "Korporativ karta"})
 
 
 @dataclass
@@ -87,11 +90,15 @@ def parse_amount(raw: str, currency: str | None = None) -> float | None:
     return float(s.replace(",", "."))
 
 
+def is_complete(report: DailyReport) -> bool:
+    return not report.invalid and ACCOUNTS.keys() - OPTIONAL <= report.balances.keys() <= ACCOUNTS.keys()
+
+
 def check_accounts(report: DailyReport, rows: list[dict]) -> list[str]:
     """Never write into an ambiguous, renamed, stale or incomplete account set."""
     errors = []
-    if report.invalid or set(report.balances) != set(ACCOUNTS):
-        missing = ", ".join(sorted(set(ACCOUNTS) - report.balances.keys()))
+    if not is_complete(report):
+        missing = ", ".join(sorted(ACCOUNTS.keys() - OPTIONAL - report.balances.keys()))
         errors.append("⚠️ «Kun oxiri pul» qatorlarini tekshiring. " + missing)
     ids = [r.get("id") for r in rows if r.get("fields", {}).get("Faol")]
     known = [r.get("id") for r in rows if r.get("id") in BY_ID]
@@ -119,10 +126,14 @@ def balance_errors(report: DailyReport, rows: list[dict], later: dict[str, Decim
     for key, (rid, currency, _) in ACCOUNTS.items():
         current = money(by_id.get(rid, {}).get(JORIY_FIELD))
         stated = money(report.balances.get(key))
-        if current is None or stated is None:
+        if current is None or (stated is None and key not in OPTIONAL):
             errors.append(f"❔ {key} qoldigʻi toʻliq emas.")
             continue
         closing = current - later.get(key, Decimal(0))
+        if stated is None:
+            if not _matches_recorded_money(closing, Decimal(0), currency):
+                errors.append(f"❔ {key} hisobotda yoʻq, Airtableʼda {fmt(closing, currency)}. Qoldigʻini ham yozing.")
+            continue
         if not _matches_recorded_money(closing, stated, currency):
             errors.append(
                 f"⚠️ {key}: Airtable {fmt(closing, currency)}, hisobot {fmt(stated, currency)}, "
@@ -244,10 +255,10 @@ def flow_errors(report: DailyReport, ledger: Ledger) -> list[str]:
     return errors
 
 
-def success(ledger: Ledger) -> str:
+def success(ledger: Ledger, accounts: int) -> str:
     income, cost = ledger.totals["Kirim", ""], ledger.totals["Chiqim", ""]
     return (
-        f"✅ Airtable bilan 5/5 qoldiq va kunlik jami summalar mos ({ledger.count} ta yozuv; 1 000 soʻmgacha farq xato hisoblanmadi)."
+        f"✅ Airtable bilan {accounts}/{accounts} qoldiq va kunlik jami summalar mos ({ledger.count} ta yozuv; 1 000 soʻmgacha farq xato hisoblanmadi)."
         f"\nKirim {fmt(income)}, chiqim {fmt(cost)}, sof oqim {fmt(income - cost)}."
         "\nBank koʻchirmasi va alohida toʻlovlar tekshirilmadi."
     )
