@@ -60,7 +60,8 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
 
         await run_repetition_job(now, self)
 
-        if now.hour in [13, 17, 21] and now.minute == 0:
+        # Sikl 5 daqiqadan uzun, aniq 00-daqiqa oʻtib ketadi; takrorni kunlik kalit toʻsadi.
+        if now.hour in [13, 17, 21] and now.minute < 20:
             await self._job_status_notify(now)
 
         if now.weekday() == 4 and now.hour == 9 and now.minute == 0:
@@ -88,7 +89,7 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
         if is_pm_window:
             await self._job_pm_conflict_automation(now)
 
-        if now.hour == 18 and now.minute == 0:
+        if now.hour == 18 and now.minute < 20:
             await self._job_daily_report(now)
 
     async def _job_dot_bridge(self, now: datetime) -> None:
@@ -120,7 +121,7 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
                 await self._run_daytime_jobs(now)
 
                 # Stagnation alert (10:00, 22:00)
-                if now.hour in [10, 22] and now.minute == 0:
+                if now.hour in [10, 22] and now.minute < 20:
                     await self._job_stagnation_alert(now)
 
                 # Kunlik savdo sifati hisoboti (20:00)
@@ -129,6 +130,7 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
 
                 await self._job_owner_panel(now)
                 await self._job_sales_previews(now)
+                await self._job_group_reports(now)
 
                 # Haftalik: ideal skript + playbook takliflari (dushanba 10:00)
                 if now.weekday() == 0 and now.hour == 10 and now.minute < 5:
