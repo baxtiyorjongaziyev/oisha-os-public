@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import re
 from typing import Any, Dict, Optional
 
 from src.services.core.finance import cbu_exchange_rate
@@ -228,6 +229,15 @@ async def source_of(message: Any, *, db: Any) -> Optional[int]:
     return int(source) if isinstance(state, dict) and state.get("status") == "pending" else None
 
 
+def _to_person(message: Any) -> bool:
+    """Kartaga javob qilib hamkasbiga yozilgan gap: unda botdan boshqa odam belgilangan."""
+    if any(entity.type == "text_mention" for entity in getattr(message, "entities", None) or []):
+        return True
+    author = getattr(getattr(message, "reply_to_message", None), "from_user", None)
+    me = str(getattr(author, "username", None) or "").lower()
+    return any(name.lower() != me for name in re.findall(r"(?<!\w)@(\w{4,})", message.text or ""))
+
+
 async def handle_correction(message: Any, *, db: Any) -> str:
     chat_id = int(message.chat.id)
     source = await source_of(message, db=db)
@@ -238,6 +248,8 @@ async def handle_correction(message: Any, *, db: Any) -> str:
         if not isinstance(state, dict) or state.get("status") != "pending":
             return "closed"
         updated, errors = drafts.correct(state["draft"], message.text or "", get_local_now().date())
+        if errors and _to_person(message):
+            return "to_person"
         if errors:
             sent = await message.reply("\n".join(errors) + "\n\nShu xabarga javob qilib qayta yozing.", parse_mode=None)
             await db.set_state(reply_key(chat_id, int(sent.message_id)), source)

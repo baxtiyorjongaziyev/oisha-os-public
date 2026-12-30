@@ -76,7 +76,8 @@ def _records(p2p=142_068.0):
     vals = {"recNtlN2Sj7LDtkMG": p2p, "recHVOcCQkisfitiD": 4_384_599.9,
             "recTZ8GgVFBdZGf8s": 0, "recseGjV7hF4L1vl7": 900}
     vals["recq0KsnYhoiDqLIR"] = 0
-    names = ["P2P karta NBU", "Bank UZS", "Naqd UZS", "Naqd USD", "P2P karta TBC"]
+    vals["rec2nqxFmK0Iu0eB8"] = 0
+    names = ["P2P karta NBU", "Bank UZS", "Naqd UZS", "Naqd USD", "P2P karta TBC", "Korporativ karta"]
     return [{"id": k, "fields": {JORIY_FIELD: v, "Faol": True, "Hisob nomi": name,
             "Valyuta": "USD" if name == "Naqd USD" else "UZS", "Balansga olinmagan xatolar soni": 0}}
             for (k, v), name in zip(vals.items(), names)]

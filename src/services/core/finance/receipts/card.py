@@ -5,15 +5,18 @@ import html
 from typing import Any, Dict, List, Optional
 
 from src.services.core.finance.payment_card import ACCOUNTS
-from src.services.core.finance.receipts.draft import IN, currency_of, missing, money
+from src.services.core.finance.receipts.draft import IN, MOVE, currency_of, missing, money
 from src.services.core.finance.receipts.ledger import record_url
+from src.services.core.finance.receipts.transfer import title
 
 PREFIX = "chek:"
+ICONS = {IN: "🟢", MOVE: "🔁"}
 Rows = List[List[Dict[str, str]]]
 FIX_HELP = (
     "✏️ Toʻgʻri qiymatni shu xabarga javob qilib yozing, qolganini oʻzim topaman. Masalan:\n\n"
     "<code>500 000</code>\n<code>400$</code>\n<code>22.12.2026</code>\n<code>TBC</code>\n"
-    "<code>kategoriya: ijara</code>\n<code>maqsad: Targetologga toʻlov</code>\n\n"
+    "<code>kategoriya: ijara</code>\n<code>maqsad: Targetologga toʻlov</code>\n"
+    "<code>transfer: bankdan korporativ kartaga</code>\n\n"
     "Bir nechtasini alohida qatorlarda yozsa ham boʻladi."
 )
 
@@ -27,12 +30,17 @@ def summary(draft: Dict[str, Any], account: Optional[str] = None) -> str:
     amount = money(draft["amount"], currency) if draft.get("amount") else "oʻqilmadi"
     fee = f" (shundan komissiya {money(draft['commission'], currency)})" if draft.get("commission") else ""
     lines = [
-        f"{'🟢' if draft['kind'] == IN else '🔴'} {draft['kind']}: <b>{amount}</b>{fee}",
+        f"{ICONS.get(draft['kind'], '🔴')} {title(draft['kind'])}: <b>{amount}</b>{fee}",
         f"📅 Sana: {_day(draft.get('date'))}",
         f"📝 Maqsad: {html.escape(draft.get('purpose') or 'oʻqilmadi')}",
     ]
     accounts = [account] if account else draft["accounts"]
-    lines.append(f"🏦 Hisob: {ACCOUNTS[accounts[0]][0] if len(accounts) == 1 else 'tugmadan tanlang'}")
+    moving = draft["kind"] == MOVE
+    lines.append(f"🏦 {'Qayerdan' if moving else 'Hisob'}: {ACCOUNTS[accounts[0]][0] if len(accounts) == 1 else 'tugmadan tanlang'}")
+    if moving:
+        lines.append(f"🏦 Qayerga: {ACCOUNTS[draft['to']][0] if draft.get('to') else 'aniq emas'}")
+        if draft.get("fee"):
+            lines.append(f"💸 Komissiya {money(draft['fee'], currency)} bu summaga kirmaydi, alohida chiqim qilib yozing")
     lines.append(f"🗂 Kategoriya: {html.escape(draft['category'][0])}")
     if draft["kind"] == IN and draft.get("duty"):
         lines.append(f"🏛 Davlat boji: {money(draft['duty'])}")
@@ -73,6 +81,8 @@ def pending(draft: Dict[str, Any], message_id: int, duplicate: Optional[Dict[str
 
 def written(draft: Dict[str, Any], account: str, record_id: str, saved: float, attached: bool, who: str) -> str:
     text = f"🧾 <b>Chek</b>\n\n{summary(draft, account)}\n\n✅ {_link(record_id, 'Airtableʼga yozildi')}. 👤 {html.escape(who)}"
+    if draft.get("to") == "korp":
+        text += "\n📊 Kunlik hisobotda «Korporativ karta» qoldigʻini ham yozing."
     currency = currency_of(draft)
     if abs(saved - draft["amount"]) >= (0.01 if currency == "USD" else 1):  # Airtable tiyinni saqlamaydi, bu xato emas
         text += f"\n⚠️ Airtable summani {money(saved, currency) if saved else 'boʻsh'} deb saqladi, tekshiring."
