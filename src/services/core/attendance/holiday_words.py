@@ -14,7 +14,9 @@ _WORK = re.compile(rf"{_NOT_OFF}|\bishlay|\bishli[my]|\bish kuni|\bishga\s+(?:ke
 _YES = re.compile(r"(?:ha+|xa+|albatta|mayli|boʻ?ladi|ok|okey|xoʻ?p|hoʻ?p|shunday|toʻ?gʻ?ri)\b")
 _NO = re.compile(r"yoʻ?q\b")
 # Shartli gapni qoida emas, AI tushunadi: "faqat 1-yanvar dam olamiz".
-_TRICKY = re.compile(r"\bfaqat|\bqolgan|\blekin|\bammo|\bagar|\bbalki|\bkerak|\bboshqa|\bemas|\bkimdir|\byarim|\?")
+# "Dushanbadan ishlaymiz" ham shunday: u dushanbagacha dam degani.
+_TRICKY = re.compile(r"\bfaqat|\bqolgan|\blekin|\bammo|\bagar|\bbalki|\bkerak|\bboshqa|\bemas|\bkimdir|\byarim|\?"
+                     rf"|\b(?:{'|'.join(hd.WEEKDAYS)})")
 
 _WHEN = {"bugun": 0, "ertaga": 1, "indinga": 2, "indin": 2}
 _DAY = rf"(?:{'|'.join(_WHEN)}|\d{{1,2}}\s*-?\s*(?:{'|'.join(hd.MONTHS)}))"

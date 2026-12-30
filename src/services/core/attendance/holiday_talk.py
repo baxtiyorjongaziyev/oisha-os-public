@@ -188,6 +188,7 @@ async def understand(text: str, asked: list[date], turns: tuple[tuple[str, str],
         "JSON qaytar: {\"kunlar\": {\"YYYY-MM-DD\": \"off\" yoki \"work\"}}. off: jamoa dam oladi, work: ishlaydi. "
         "Faqat rahbar aytgan yoki soʻralgan kunlarni yoz; kun aytilmagan boʻlsa, gapi soʻralgan kunlarga tegishli. "
         "\"Faqat 1-yanvar dam\" degani: soʻralgan boshqa kunlar work. \"3 gacha dam\" degani: oraliqdagi hamma kun off. "
+        "\"Dushanbadan ishlaymiz\" degani: undan oldingi soʻralgan va oradagi kunlar off, dushanba work. "
         "Bir-ikki kishi ishlab, qolganlar dam olsa ham off. Gap boshqa ish haqida yoki noaniq boʻlsa, kunlar boʻsh. Taxmin qilma."
     )
     try:
@@ -236,18 +237,20 @@ async def _apply(db: Any, talk: Optional[Talk], days: dict[date, str], text: str
     return Answer(reply, done, tell)
 
 
-async def _talk_for(db: Any, text: str, now: datetime, reply_to: Optional[int], here: bool) -> Optional[Talk]:
-    """Rahbarning gapi qaysi savolga javob: reply yoki shu mavzuda yaqinda berilgan savolga qisqa javob."""
+async def _talk_for(db: Any, text: Optional[str], now: datetime, reply_to: Optional[int], here: bool) -> Optional[Talk]:
+    """Rahbarning gapi qaysi savolga javob: reply yoki shu mavzuda yaqinda berilgan savolga qisqa javob.
+
+    ``text`` None: ovoz hali oʻqilmagan, javob boʻlishi mumkinmi, shuni bildiradi."""
     talks = [t for t in await _load(db, now.date()) if t.asks]
     if reply_to is not None:
         return next((t for t in talks if t.message_id == reply_to), None)
     fresh = int((now - FREE_ANSWER).timestamp())
     ours = [t for t in talks if here and t.is_open and t.said_at >= fresh]
-    return max(ours, key=lambda t: t.said_at) if ours and words.answer_like(text) else None
+    return max(ours, key=lambda t: t.said_at) if ours and (text is None or words.answer_like(text)) else None
 
 
-async def expects_voice(db: Any, now: datetime, reply_to: Optional[int]) -> bool:
-    return reply_to is not None and await _talk_for(db, "", now, reply_to, False) is not None
+async def expects_voice(db: Any, now: datetime, reply_to: Optional[int], here: bool) -> bool:
+    return await _talk_for(db, None, now, reply_to, here) is not None
 
 
 async def hear(db: Any, text: str, now: datetime, *, reply_to: Optional[int] = None, here: bool = False,
