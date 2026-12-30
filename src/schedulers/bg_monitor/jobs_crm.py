@@ -46,6 +46,17 @@ class JobsCrmMixin:
         except Exception as exc:
             logger.error("[TASK_NOTIFIER] Error checking due tasks: %s", exc)
 
+    async def _job_owner_panel(self, now: datetime) -> None:
+        """Boshqaruv paneli: Airtable jadvali va asoschi raqamlari (kuniga bir marta)."""
+        try:
+            from src.services.core.owner_panel import PANEL_HOUR, run_panel
+
+            amocrm_client = self._get_amocrm_client()
+            if now.hour >= PANEL_HOUR and amocrm_client and self.bot_client:
+                await run_panel(amocrm_client, self._get_db(), self.bot_client, now)
+        except Exception as exc:
+            logger.error("[PANEL] daily run failed: %s", exc)
+
     async def _job_name_check_digest(self, now: datetime) -> None:
         """Kappanboyga javob kutayotgan nom tekshiruvlari roʻyxati (09:30, kuniga bir marta)."""
         try:
