@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -243,8 +244,14 @@ def listing(desk, query="", status=200):
     return response.json()
 
 
-def test_seller_sees_only_tasks_of_own_deals(desk):
-    fill(desk, int(time.time()))
+def freeze(monkeypatch):
+    """Task 3 is due exactly now: a real clock turns it overdue one second later."""
+    monkeypatch.setattr(my_tasks, "time", SimpleNamespace(time=lambda: NOON))
+
+
+def test_seller_sees_only_tasks_of_own_deals(desk, monkeypatch):
+    freeze(monkeypatch)
+    fill(desk, NOON)
     result = listing(desk)
     assert {i["lead_id"] for i in result["items"]} == {101} and result["counts"]["overdue"] == 2
     assert "sellers" not in result and "seller" not in result["items"][0]
@@ -252,8 +259,9 @@ def test_seller_sees_only_tasks_of_own_deals(desk):
     listing(desk, "?seller=5", 403)
 
 
-def test_manager_sees_everyone_and_can_choose_a_seller(desk):
-    fill(desk, int(time.time()))
+def test_manager_sees_everyone_and_can_choose_a_seller(desk, monkeypatch):
+    freeze(monkeypatch)
+    fill(desk, NOON)
     for member, name in zip(team_roster.get_active_staff(), ("A", "B")):
         member.name = name
     desk.who[0] = MANAGER
