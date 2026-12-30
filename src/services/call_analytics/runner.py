@@ -15,7 +15,7 @@ from src.services.call_analytics.helpers import (
     _transcript_impossible_for_duration,
 )
 from src.services.call_analytics.note_extractor import NoteExtractorMixin
-from src.services.call_analytics.contact_routing import dispatch_flags
+from src.services.call_analytics.private_calls import is_team_phone, is_team_talk, sounds_private, write_flags
 from src.services.call_analytics.normalizer import _normalise_category, _normalise_mood
 from src.services.core.call_events import CallEventLog
 
@@ -105,8 +105,6 @@ class CallRunnerMixin(NoteExtractorMixin):
             logger.warning("[CALL] Audio too large lead_id=%s call_id=%s", lead_id, call_id)
             return None, None
 
-        self._queue_salescoach_voice(audio_bytes, phone, mime_type)
-
         transcript = await self._transcribe_inline(audio_bytes, mime_type, caller_phone=phone, manager_name=manager_name)
         if not transcript or _transcript_impossible_for_duration(transcript, duration):
             return None, None
@@ -134,6 +132,9 @@ class CallRunnerMixin(NoteExtractorMixin):
         if analysis and analysis.get("_analysis_failed"):
             logger.warning("[CALL] Analysis unavailable, leaving call pending: %s", call_id)
             return transcript, None
+        category = str((analysis or {}).get("category") or "")
+        if analysis and not sounds_private(category, analysis) and not is_team_talk(category, analysis):
+            self._queue_salescoach_voice(audio_bytes, phone, mime_type)
         return transcript, analysis
 
     def _queue_salescoach_voice(self, audio_bytes: bytes, phone: str, mime_type: str) -> None:
@@ -210,7 +211,7 @@ class CallRunnerMixin(NoteExtractorMixin):
         except Exception as exc:
             logger.error("[CALL] Failed to add tag to lead %s: %s", lead_id, exc)
 
-        task_id = await self._create_follow_up_task(
+        task_id = "" if not notify else await self._create_follow_up_task(
             lead_id=lead_id, category=category, summary=summary, client_mood=client_mood,
             next_steps=next_steps, responsible_user_id=responsible_user_id,
             agreed_datetime=analysis.get("kelishilgan_vaqt"),
@@ -316,14 +317,14 @@ class CallRunnerMixin(NoteExtractorMixin):
         client_mood = _normalise_mood(analysis.get("client_mood"))
         summary = str(analysis.get("summary") or "").strip() or _clip(transcript, 350)
         next_steps = str(analysis.get("next_steps") or "N/A").strip() or "N/A"
+        if (flags := await write_flags(self, note, lead_id, call_id, category, analysis) if write else {}) is None:
+            return False
 
         note1 = self._build_amocrm_note(
             analysis=analysis, transcript_snippet=transcript if include_transcript else "",
             caller_phone=phone, call_id=call_id, duration_seconds=duration,
         )
-        note2 = self._build_client_profile_note(
-            analysis=analysis, phone=phone, call_id=call_id, duration_seconds=duration,
-        )
+        note2 = self._build_client_profile_note(analysis=analysis, phone=phone, call_id=call_id, duration_seconds=duration)
 
         if write:
             if getattr(self, "approval_service", None):
@@ -337,7 +338,7 @@ class CallRunnerMixin(NoteExtractorMixin):
                     lead_id, phone, call_id, duration, responsible_user_id, manager_name,
                     audio_url, category, summary, client_mood, next_steps, transcript,
                     analysis, [note1, note2],
-                    call_manager_id=note.get("responsible_user_id"), **dispatch_flags(note, category),
+                    call_manager_id=note.get("responsible_user_id"), **flags,
                 )
             if event_log:
                 await event_log.mark_analyzed(call_id)
@@ -346,8 +347,7 @@ class CallRunnerMixin(NoteExtractorMixin):
     def _is_excluded_phone(self, phone: str) -> bool:
         """Check whether the given phone number is excluded from call analysis."""
         from src.services.core.crm.phone_blacklist import is_excluded_phone
-
-        return is_excluded_phone(phone, self._settings)
+        return is_excluded_phone(phone, self._settings) or is_team_phone(phone)
 
     async def process_call_recordings_for_lead(
         self,
