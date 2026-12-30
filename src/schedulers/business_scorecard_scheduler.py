@@ -7,10 +7,8 @@ import os
 from datetime import datetime, timedelta
 from typing import Any, Optional
 
-from src.services.core.finance.business_scorecard import (
-    fetch_and_build_scorecard,
-    format_scorecard_html,
-)
+from src.services.core.finance.business_scorecard import fetch_and_build_scorecard
+from src.services.core.finance.business_scorecard_format import format_scorecard_html
 
 logger = logging.getLogger(__name__)
 _CLAIM_DIR = "data/job_claims"
@@ -50,6 +48,17 @@ def _release_week(week_key: str) -> None:
         logger.debug("[SCORECARD] Could not remove lock %s: %s", path, exc)
 
 
+def shared_amocrm_client() -> Any:
+    """Shared amoCRM client, or None: the finance part must not depend on the CRM."""
+    try:
+        from src.controllers.surgical_integration import get_surgical_integration
+
+        return get_surgical_integration().amocrm
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[SCORECARD] amoCRM client unavailable: %s", exc)
+        return None
+
+
 async def send_weekly_business_scorecard(
     bot_client: Any = None,
     target_chat_id: Optional[int] = None,
@@ -59,7 +68,7 @@ async def send_weekly_business_scorecard(
     from src.settings import settings
 
     owner_chat = target_chat_id or getattr(settings, "OWNER_ID", None) or getattr(settings, "TELEGRAM_ADMIN_CHAT_ID", None)
-    card = await fetch_and_build_scorecard(month=month)
+    card = await fetch_and_build_scorecard(month=month, amocrm=shared_amocrm_client())
     report_html = format_scorecard_html(card)
     if bot_client and owner_chat:
         await bot_client.send_message(owner_chat, report_html, parse_mode="HTML")
