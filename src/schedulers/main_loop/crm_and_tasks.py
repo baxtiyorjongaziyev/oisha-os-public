@@ -91,18 +91,6 @@ async def run_stagnation_and_tasks(now: datetime, monitor_fn: Any) -> None:
     except Exception as at_exc:
         logger.error("[AT→AMO] daily sync failed: %s", at_exc)
 
-    # Boshqaruv paneli: boʻlimlar + asoschi raqamlari (PANEL_HOUR dan keyin, kuniga 1)
-    try:
-        if amocrm_client and bot_rt:
-            from src.services.core.owner_panel import PANEL_HOUR, run_panel
-            from src.time_utils import get_local_now
-
-            local_now = get_local_now()
-            if local_now.hour >= PANEL_HOUR:
-                await run_panel(amocrm_client, db_inst, bot_rt, local_now)
-    except Exception as panel_exc:
-        logger.error("[Panel] daily run failed: %s", panel_exc)
-
     if m.msg_controller:
         if not hasattr(monitor_fn, "_lead_os"):
             monitor_fn._lead_os = LeadOperatingSystem(

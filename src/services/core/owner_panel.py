@@ -214,7 +214,12 @@ async def run_panel(amocrm: Any, db: Any, bot: Any, now: datetime, mode: Optiona
     day, job = now.strftime("%Y-%m-%d"), "owner_panel"
     if not force and not await db.claim_job_run(job, day):
         return result
-    data = await collect(amocrm, now)
+    try:
+        data = await collect(amocrm, now)
+    except Exception:
+        if not force:
+            await db.release_job_run(job, day)
+        raise
     result.update(data)
     result["airtable"] = await sync_airtable(airtable_rows(data["metrics"], data["fixes"], data["month"], now))
     text = format_founder(data["metrics"], data["fixes"], data["month"], now)
