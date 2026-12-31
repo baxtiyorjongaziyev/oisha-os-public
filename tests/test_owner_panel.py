@@ -75,6 +75,23 @@ def test_crm_conversion_and_cycle():
     assert crm["sources"]["Belgilanmagan"] == 4
 
 
+def test_all_lead_sources_written_including_dropped():
+    crm = {
+        M: {"leads": 3, "qualified": 0, "meetings": 0, "won_from_leads": 0,
+            "sources": {"Asoschi": 1, "Meta Ads": 2}, "ad_qualified": 0, "won": 0,
+            "cycle_days": [], "zero_price": 0, "no_source": 0},
+        P: {"leads": 10, "qualified": 0, "meetings": 0, "won_from_leads": 0,
+            "sources": {"Asoschi": 4, "Belgilanmagan": 6}, "ad_qualified": 0, "won": 0,
+            "cycle_days": [], "zero_price": 0, "no_source": 6},
+    }
+    fin = op.finance_by_month([], (M, P))
+    cli = op.clients_by_month([], (M, P))
+    by = {m["key"]: m for m in op.build_metrics(M, fin, cli, crm, None, None, {}, NOW, {})}
+    assert by["manba_Asoschi"]["cur"] == 1 and by["manba_Asoschi"]["prev"] == 4
+    assert by["manba_Meta Ads"]["cur"] == 2 and by["manba_Meta Ads"]["prev"] == 0
+    assert by["manba_Belgilanmagan"]["cur"] == 0 and by["manba_Belgilanmagan"]["prev"] == 6
+
+
 def test_missing_data_never_invented():
     fin = op.finance_by_month([tx(M, rev=24_000_000, project="p")], (M, P))
     cli = op.clients_by_month([], (M, P))
