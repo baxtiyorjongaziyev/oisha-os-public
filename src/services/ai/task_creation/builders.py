@@ -38,7 +38,7 @@ def estimate_due_hours(text: str) -> int:
     text_lower = text.lower().replace("hozircha", "").replace("hozirgi", "").replace("hozirgacha", "")
     words = "".join(char if char.isalnum() else " " for char in text_lower).split()
     if any(word in text_lower for word in ["hozir", "darhol", "bugun", "today"]) or any(
-        word.startswith("tez") and not word.startswith("tezis") for word in words
+        word.startswith("tez") and not word.startswith(("tezis", "tezlig")) for word in words
     ):
         return 2
     elif any(word in text_lower for word in ["ertaga", "tomorrow", "next day"]):
