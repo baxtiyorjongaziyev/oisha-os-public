@@ -99,7 +99,8 @@ function evidenceIds(value: unknown, allowedMessageIds: Set<number>): number[] {
 }
 
 function clientIntent(value: unknown): ClientIntent {
-  return value === 'warm' || value === 'hot' ? value : 'cold';
+  const intent = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return intent === 'warm' || intent === 'hot' ? intent : 'cold';
 }
 
 function dealRisk(value: unknown): DealRisk {
