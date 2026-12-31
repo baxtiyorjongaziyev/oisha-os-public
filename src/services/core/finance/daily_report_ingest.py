@@ -187,7 +187,9 @@ async def _process(report: DailyReport, read_records: Reader, read_transactions:
             ledger = ledger_at(rows, report.report_date)
         except (KeyError, TypeError, ValueError, ArithmeticError):
             logger.warning("[DAILY-REPORT] Invalid transaction data for %s", report.report_date)
-    moved = bank_written_as_cash(report, records, ledger.later) if ledger is not None else None
+    moved = None
+    if ledger is not None and not check_accounts(report, records):
+        moved = bank_written_as_cash(report, records, ledger.later)
     if moved:
         report = moved
     reply, alert = build_reconcile_reply(report, records, ledger)

@@ -69,9 +69,10 @@ def pending(draft: Dict[str, Any], message_id: int, duplicate: Optional[Dict[str
         "callback_data": f"{PREFIX}{action}:{message_id}:{key}",
     }] for key in accounts]
     if duplicate:
-        body += (f"\n\n⚠️ <b>Bu toʻlov Airtableʼda bor boʻlishi mumkin:</b>\n"
-                 f"{_link(duplicate['id'], duplicate['name'] or 'Yozuv')}, "
-                 f"{money(duplicate['amount'], duplicate.get('currency') or 'UZS')}, {_day(duplicate['date'])}")
+        body += "\n\n⚠️ <b>Bu toʻlov Airtableʼda bor boʻlishi mumkin:</b>"
+        for found in filter(None, (duplicate, duplicate.get("also"))):
+            body += (f"\n{_link(found['id'], found['name'] or 'Yozuv')}, "
+                     f"{money(found['amount'], found.get('currency') or 'UZS')}, {_day(found['date'])}")
         rows.append([{"text": "❌ Oʻsha, yozilmasin", "callback_data": f"{PREFIX}no:{message_id}"}])
     else:
         body += "\n\nToʻgʻri boʻlsa, tasdiqlang. Shundan keyin Airtableʼga yozaman."

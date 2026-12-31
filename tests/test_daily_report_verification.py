@@ -435,3 +435,12 @@ async def test_misplaced_bank_money_is_moved_after_a_late_rollup(check):
     reply = await check(MISPLACED, wait_receipts=AsyncMock(return_value={check.tx[0]["id"]}))
     assert reply.startswith("✅") and "ℹ️" in reply
     assert (saved(check, BANK), saved(check, CASH)) == (2_345_678.9, 0)
+
+
+@pytest.mark.asyncio
+async def test_blocked_report_still_shows_the_misplaced_line(check):
+    check.rows[2]["fields"][JORIY_FIELD] = 2_345_678.9
+    check.rows[0]["fields"]["Balansga olinmagan xatolar soni"] = 1
+    reply = await check(MISPLACED)
+    assert "⚠️ Bank" in reply and "⚠️ Naqd UZS" in reply and "yozilmadi" in reply and "ℹ️" not in reply
+    check.write.assert_not_awaited()

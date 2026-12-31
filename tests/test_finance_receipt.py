@@ -293,7 +293,10 @@ def test_bank_fee_with_the_number_of_its_payment_is_not_lost():
     for rows in ([payment, entered], [entered, payment]):
         assert (ledger.match(fee, LINK, rows)["id"], ledger.match(fee, LINK, rows)["kind"]) == ("recFEE", "exact")
     by_hand = {**row(1000), "id": "recHAND"}
-    assert ledger.match(fee, LINK, [payment, by_hand])["id"] == "recHAND"
+    both = ledger.match(fee, LINK, [payment, by_hand])
+    assert (both["id"], both["also"]["id"]) == ("recHAND", "recOLD")
+    text, _ = card.pending(fee, MSG, both)
+    assert "recHAND" in text and "recOLD" in text
 
 
 def _cbu(monkeypatch, body):

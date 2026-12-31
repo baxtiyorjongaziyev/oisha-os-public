@@ -64,6 +64,8 @@ def match(draft: Dict[str, Any], link: str, rows: List[Dict[str, Any]]) -> Optio
         near = abs((date.fromisoformat(found["date"][:10]) - paid_on).days) <= NEAR_DAYS
         if near and same_amount:
             similar = {**found, "kind": "similar"}
+    if similar and numbered:
+        similar["also"] = numbered  # odam ikkalasini ham koʻrib hal qiladi
     return similar or numbered
 
 
