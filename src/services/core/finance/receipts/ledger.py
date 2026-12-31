@@ -37,8 +37,8 @@ def _number_of(draft: Dict[str, Any]) -> str:
 
 
 def match(draft: Dict[str, Any], link: str, rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """`exact`: aynan shu chek. `similar`: turi, summasi va sanasi bir xil yozuv, odam hal qiladi."""
-    number, similar = _number_of(draft), None
+    """`exact`: aynan shu chek. `similar`: turi, summasi va sanasi yoki faqat raqami bir xil, odam hal qiladi."""
+    number, similar, numbered = _number_of(draft), None, None
     paid_on = date.fromisoformat(draft["date"])
     amounts = {draft["amount"], round(draft["amount"] - (draft.get("commission") or 0.0), 2),
                round(draft["amount"] + (draft.get("fee") or 0.0), 2)}
@@ -50,17 +50,21 @@ def match(draft: Dict[str, Any], link: str, rows: List[Dict[str, Any]]) -> Optio
         found = {"id": str(row["id"]), "name": str(fields.get(TX_NAME) or ""),
                  "date": str(fields.get(TX_DATE) or ""), "amount": float(fields.get(pr.TX_AMOUNT) or 0),
                  "currency": str(fields.get(pr.TX_CURRENCY) or UZS)}
-        if any(line.strip().endswith(link) for line in note.splitlines()) or \
-                (number and re.search(rf"(?<![A-Za-z0-9]){re.escape(number)}(?![A-Za-z0-9])", note)):
+        same_amount = any(abs(found["amount"] - amount) < 1 for amount in amounts)
+        same_number = bool(number and re.search(rf"(?<![A-Za-z0-9]){re.escape(number)}(?![A-Za-z0-9])", note))
+        if any(line.strip().endswith(link) for line in note.splitlines()) or (same_number and same_amount):
             return {**found, "kind": "exact"}
+        if same_number:  # bank toʻlov va uning komissiyasiga bitta raqam beradi
+            numbered = numbered or {**found, "kind": "similar"}
+            continue
         if similar or (number and known and known.group(1) != number):
             continue  # ikkala chekning raqami bor va har xil: bu boshqa toʻlov
         if fields.get(pr.TX_TYPE) not in kinds or not found["date"] or found["currency"] != currency_of(draft):
             continue
         near = abs((date.fromisoformat(found["date"][:10]) - paid_on).days) <= NEAR_DAYS
-        if near and any(abs(found["amount"] - amount) < 1 for amount in amounts):
+        if near and same_amount:
             similar = {**found, "kind": "similar"}
-    return similar
+    return similar or numbered
 
 
 async def find_duplicate(draft: Dict[str, Any], link: str) -> Optional[Dict[str, Any]]:

@@ -374,3 +374,64 @@ async def test_wrong_corporate_card_balance_is_a_discrepancy(check):
     reply = await check(with_card("Korporativ karta — 500 000"))
     assert "⚠️ Korporativ karta: Airtable 700 000 soʻm, hisobot 500 000 soʻm" in reply
     check.notify.assert_awaited_once()
+
+
+CASH = "recTZ8GgVFBdZGf8s"
+MISPLACED = REPORT.replace("Naqd UZS — 0", "Naqd UZS — 2 345 678,9").replace("871,9", "0")
+
+
+def saved(check, rid):
+    return next(r for r in check.rows if r["id"] == rid)["fields"].get(FAKT_FIELD)
+
+
+@pytest.mark.asyncio
+async def test_bank_money_on_the_cash_line_goes_to_bank(check):
+    check.rows[2]["fields"][JORIY_FIELD] = 2_345_678.9
+    reply = await check(MISPLACED)
+    assert reply.startswith("✅") and "«Bank»ka yozdim: 2 345 678,90 soʻm" in reply
+    assert (saved(check, BANK), saved(check, CASH)) == (2_345_678.9, 0)
+    check.notify.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_correct_report_is_saved_as_written(check):
+    check.rows[2]["fields"][JORIY_FIELD] = 2_345_678.9
+    reply = await check(REPORT.replace("871,9", "2 345 678,9"))
+    assert reply.startswith("✅") and "ℹ️" not in reply
+    assert (saved(check, BANK), saved(check, CASH)) == (2_345_678.9, 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bank,cash,stated", [
+    (2_350_000, 0, "2 350 000"),  # could really have been withdrawn in notes
+    (2_340_000.1, 0, "2 345 678,9"),  # amount differs from the bank ledger
+    (2_345_678.9, 90_000, "2 345 678,9"),  # Airtable has cash that the report calls bank
+])
+async def test_uncertain_cash_line_is_reported_not_moved(check, bank, cash, stated):
+    check.rows[2]["fields"][JORIY_FIELD] = bank
+    check.rows[3]["fields"][JORIY_FIELD] = cash
+    reply = await check(MISPLACED.replace("2 345 678,9", stated))
+    assert "✅" not in reply and "ℹ️" not in reply and "Naqd UZS" in reply
+    assert saved(check, BANK) == 0 and saved(check, CASH) > 2_000_000
+
+
+@pytest.mark.asyncio
+async def test_moved_line_does_not_hide_another_difference(check):
+    check.rows[2]["fields"][JORIY_FIELD] = 2_345_678.9
+    check.rows[0]["fields"][JORIY_FIELD] = 5_000
+    reply = await check(MISPLACED)
+    assert "✅" not in reply and "P2P NBU" in reply and "⚠️ Bank" not in reply and "ℹ️" in reply
+    check.notify.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_misplaced_bank_money_is_moved_after_a_late_rollup(check):
+    from copy import deepcopy
+
+    stale = deepcopy(check.rows)
+    stale[2]["fields"][JORIY_FIELD] = 9_000_000
+    check.rows[2]["fields"][JORIY_FIELD] = 2_345_678.9
+    check.read.side_effect = [(stale, True), (check.rows, True), (check.rows, True)]
+    reply = await check(MISPLACED, wait_receipts=AsyncMock(return_value={check.tx[0]["id"]}))
+    assert reply.startswith("✅") and "ℹ️" in reply
+    assert (saved(check, BANK), saved(check, CASH)) == (2_345_678.9, 0)

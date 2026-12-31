@@ -269,7 +269,8 @@ def test_course_payment_already_in_airtable_is_noticed():
 
 
 @pytest.mark.parametrize("other,expected", [
-    (row(note="Chek raqami: 1234567890", amount=1, day="2026-10-01"), "exact"),
+    (row(note="Chek raqami: 1234567890", day="2026-10-01"), "exact"),
+    (row(note="Chek raqami: 1234567890", amount=1), "similar"),
     (row(note=f"x\nManba: {LINK}", amount=1), "exact"),
     (row(note=f"Manba: {LINK}1", amount=1), None),
     (row(amount=500000.6), "similar"),
@@ -281,6 +282,18 @@ def test_course_payment_already_in_airtable_is_noticed():
 def test_duplicate_rules(other, expected):
     found = ledger.match(build(), LINK, [other])
     assert (found or {}).get("kind") == expected
+
+
+def test_bank_fee_with_the_number_of_its_payment_is_not_lost():
+    """Bank toʻlov va komissiyaga bitta hujjat raqami beradi. Komissiya jimgina tashlab ketilmaydi."""
+    fee = build("#chiqim #bank\n\nBank komissiya", {**RECEIPT, "amount": 1000, "total": 1000})
+    payment = row(note="Chek raqami: 1234567890", name="Chiqim - Namuna")
+    assert ledger.match(fee, LINK, [payment])["kind"] == "similar"
+    entered = {**row(1000, note="Chek raqami: 1234567890"), "id": "recFEE"}
+    for rows in ([payment, entered], [entered, payment]):
+        assert (ledger.match(fee, LINK, rows)["id"], ledger.match(fee, LINK, rows)["kind"]) == ("recFEE", "exact")
+    by_hand = {**row(1000), "id": "recHAND"}
+    assert ledger.match(fee, LINK, [payment, by_hand])["id"] == "recHAND"
 
 
 def _cbu(monkeypatch, body):
