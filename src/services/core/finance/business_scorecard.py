@@ -98,7 +98,7 @@ def _extract_pnl_month(pnl_records: Iterable[dict[str, Any]], month: str) -> dic
 
 
 def _parse_duration_days(raw: Any) -> Optional[int]:
-    text = str(raw or "").strip().lower()
+    text = " ".join(str(raw or "").lower().split())
     if not text.endswith(" kun"):
         return None
     try:
