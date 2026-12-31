@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -32,6 +32,7 @@ RECIPIENT = "Transfer — qabul qiluvchi hisob"
 TRANSACTION_FIELDS = ("Sana", "Turi", "Hisob", "Kirim UZS", "Chiqim UZS", CONTROL, SOURCE, DEST, RECIPIENT)
 CENT = Decimal("0.01")
 TOLERANCE_UZS = Decimal(1000)  # egasi qarori, 2026-12-26: shu summagacha farq xato emas
+SMALLEST_COIN = Decimal(50)  # soʻmda bundan mayda naqd pul yoʻq
 _SEPARATOR = re.compile(r"[:—–-]")
 _LABELS = {k.lower(): k for k in ACCOUNTS}
 _LABELS.update({"nbu": "P2P NBU", "tbc": "P2P TBC", "korporativ": "Korporativ karta"})
@@ -140,6 +141,31 @@ def balance_errors(report: DailyReport, rows: list[dict], later: dict[str, Decim
                 f"farq {fmt(stated - closing, currency)}"
             )
     return errors
+
+
+def bank_written_as_cash(report: DailyReport, rows: list[dict], later: dict[str, Decimal]) -> DailyReport | None:
+    """Exchange Bank and Naqd UZS when the accountant put the bank money on the cash line.
+
+    Airtable must agree with both exchanged lines and with neither line as written.
+    A sum that can exist in cash may really have been withdrawn, so a person checks it.
+    """
+    by_id = {r["id"]: r["fields"] for r in rows}
+    said, closing = {}, {}
+    for key in ("Bank", "Naqd UZS"):
+        said[key] = money(report.balances.get(key))
+        current = money(by_id.get(ACCOUNTS[key][0], {}).get(JORIY_FIELD))
+        if said[key] is None or current is None:
+            return None
+        closing[key] = current - later.get(key, Decimal(0))
+    bank, cash = said["Bank"], said["Naqd UZS"]
+    if cash <= 0 or cash % SMALLEST_COIN == 0:
+        return None
+    if _matches_recorded_money(closing["Bank"], bank) or _matches_recorded_money(closing["Naqd UZS"], cash):
+        return None
+    if not (_matches_recorded_money(closing["Bank"], cash) and _matches_recorded_money(closing["Naqd UZS"], bank)):
+        return None
+    balances = {**report.balances, "Bank": report.balances["Naqd UZS"], "Naqd UZS": report.balances["Bank"]}
+    return replace(report, balances=balances)
 
 
 @dataclass
