@@ -1,3 +1,4 @@
+from datetime import datetime
 import pytest
 from unittest.mock import patch, MagicMock
 
@@ -50,7 +51,8 @@ async def test_count_income_records_for_project():
 
 
 @pytest.mark.asyncio
-async def test_create_income_airtable_record_tranzaksiyalar():
+@pytest.mark.parametrize("today,linked", [("2026-12-31", True), ("2027-01-01", True), ("2027-12-31", True), ("2031-01-01", False)])
+async def test_create_income_airtable_record_tranzaksiyalar(today, linked):
     workflow = {
         "project_id": "recProject123",
         "project_name": "Test Project",
@@ -64,7 +66,8 @@ async def test_create_income_airtable_record_tranzaksiyalar():
     mock_sync_instance = MagicMock()
     mock_sync_instance.create_record.return_value = {"id": "recNewTrx", "fields": {}}
 
-    with patch("src.services.core.airtable_sync.AirtableSync") as MockSync:
+    with patch("src.services.core.airtable_sync.AirtableSync") as MockSync, \
+            patch("src.time_utils.get_local_now", return_value=datetime.fromisoformat(f"{today}T00:06")):
         MockSync.return_value = mock_sync_instance
         result = await create_income_airtable_record(workflow)
 
@@ -85,5 +88,6 @@ async def test_create_income_airtable_record_tranzaksiyalar():
         assert call_fields["Sotuvchi"] == ["recSeller456"]
         assert "Tranzaksiya" in call_fields
         assert call_fields["Tranzaksiya"].startswith("KIRIM-TG-")
-        assert PNL_LINK_FIELD in call_fields
+        assert call_fields["Sana"] == today
+        assert (PNL_LINK_FIELD in call_fields) is linked
         assert "Oylik P&L (Hisobot)" not in call_fields
