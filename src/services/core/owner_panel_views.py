@@ -72,9 +72,11 @@ def _sales_metrics(
     else:
         cc, cp = crm[month], crm[pm]
         ms.append(metric("Sotuv", "lidlar", "Lidlar soni (oy ichida yaratilgan)", cc["leads"], cp["leads"], "ta", SRC_AMO, "", 1))
-        for j, (src, n) in enumerate(sorted(cc["sources"].items(), key=lambda x: -x[1])[:8]):
-            ms.append(metric("Sotuv", f"manba_{src}", f"Lidlar — {src}", n, cp["sources"].get(src, 0), "ta",
-                             f"{SRC_AMO}: Lid manbasi maydoni", "", 10 + j))
+        srcs = sorted(set(cc["sources"]) | set(cp["sources"]),
+                      key=lambda s: (-cc["sources"].get(s, 0), -cp["sources"].get(s, 0), s))
+        for j, src in enumerate(srcs):
+            ms.append(metric("Sotuv", f"manba_{src}", f"Lidlar — {src}", cc["sources"].get(src, 0),
+                             cp["sources"].get(src, 0), "ta", f"{SRC_AMO}: Lid manbasi maydoni", "", 10 + j))
         conv_note = "Hozirgi bosqich boʻyicha; yopilgan (143) lidlar qaysi bosqichdan ketgani hisobga olinmaydi"
         ms.append(metric("Sotuv", "lid_uchrashuv", "Konversiya: lid → uchrashuv",
                          _pct(cc["meetings"], cc["leads"]), _pct(cp["meetings"], cp["leads"]), "%", SRC_AMO, conv_note, 2))
