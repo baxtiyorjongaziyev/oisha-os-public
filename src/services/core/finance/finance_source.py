@@ -198,7 +198,7 @@ class GoogleSheetsFinanceSource:
 
 
 class DatabaseFinanceSource:
-    """FinanceSource backed by Turso libSQL / SQLite hisobchi_transactions table."""
+    """FinanceSource backed by local SQLite hisobchi_transactions table."""
 
     def __init__(
         self,
@@ -273,7 +273,7 @@ class DatabaseFinanceSource:
             monthly_income=income,
             monthly_expense=expense,
             transactions=tuple(transactions),
-            source="hisobchi_turso_db",
+            source="hisobchi_sqlite_db",
             source_status="fresh",
             fetched_at=fetched_at,
         )

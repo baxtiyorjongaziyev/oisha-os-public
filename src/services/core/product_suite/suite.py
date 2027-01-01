@@ -65,7 +65,7 @@ def build_oisha_sales_os_suite() -> dict[str, Any]:
             "Telegram bot",
             "Telegram userbot",
             "Call recordings",
-            "Turso/libSQL",
+            "SQLite (WAL)",
             "Airtable",
         ],
     }

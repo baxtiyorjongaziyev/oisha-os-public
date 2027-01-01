@@ -156,7 +156,7 @@ export const FALLBACK_FINANCE_STATS: FinanceDashboardStats = {
   balance: 0,
   monthly_income: 0,
   monthly_expense: 0,
-  source: "Google Sheets / Turso",
+  source: "Google Sheets / SQLite",
   source_status: "pending",
   fetched_at: new Date().toISOString(),
 };

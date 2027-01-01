@@ -58,8 +58,14 @@ async def build_runtime() -> AiogramCloudRuntime:
         raise RuntimeError("TELEGRAM_WEBHOOK_SECRET is required")
     if base_url and not base_url.startswith("https://"):
         raise RuntimeError("AIOGRAM_WEBHOOK_BASE_URL must be a public HTTPS URL")
-    if not settings.TURSO_DATABASE_URL or not _secret_text(settings.TURSO_AUTH_TOKEN):
-        raise RuntimeError("Shared TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are required")
+    from src.local_storage import shared_path
+
+    if shared_path() is None and (
+        not settings.TURSO_DATABASE_URL or not _secret_text(settings.TURSO_AUTH_TOKEN)
+    ):
+        raise RuntimeError(
+            "Shared SQLite (OISHA_SHARED_SQLITE_PATH) or remote database settings are required"
+        )
 
     database = Database(settings.DATABASE_URL)
     await database.init_instance()

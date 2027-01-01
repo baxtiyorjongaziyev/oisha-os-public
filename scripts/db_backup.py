@@ -1,8 +1,8 @@
 """Har kecha Oisha bazasining alohida nusxasi serverga.
 
-Mahalliy bazadan SQLite orqali yaxlit nusxa olinadi. Turso ishlatilsa,
-jadvallar birma-bir koʻchiriladi. Tekshirilgan fayl ``.sqlite.gz`` shaklida
-siqiladi va oxirgi ``OISHA_DB_BACKUP_KEEP`` (standart 14) nusxa saqlanadi.
+Mahalliy asosiy SQLite bazasidan (`main.sqlite`) yaxlit nusxa olinadi.
+Tekshirilgan fayl ``.sqlite.gz`` shaklida siqiladi va oxirgi
+``OISHA_DB_BACKUP_KEEP`` (standart 14) nusxa saqlanadi.
 
 Asosiy baza faqat oʻqish uchun ochiladi.
 Muvaffaqiyatda jim; xato boʻlsa egasiga bitta Telegram xabari.
@@ -12,8 +12,9 @@ zaxirasi" papkasiga ham yuklanadi (Oishaʼning mavjud Drive ulanishi orqali),
 SHA-256 bilan tekshiriladi va Driveʼda oxirgi ``OISHA_DB_BACKUP_DRIVE_KEEP``
 (standart 30) nusxa qoladi; eskilari Drive savatiga tushadi.
 
-Muhit: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, OISHA_DB_BACKUP_DIR,
-GDRIVE_OFFLOAD_FOLDER_ID (+ GDRIVE_AUTH_MODE/GDRIVE_OAUTH_TOKEN_FILE),
+Muhit: OISHA_SHARED_SQLITE_PATH (yoki /etc/oisha/primary-sqlite.path),
+OISHA_DB_BACKUP_DIR, GDRIVE_OFFLOAD_FOLDER_ID
+(+ GDRIVE_AUTH_MODE/GDRIVE_OAUTH_TOKEN_FILE),
 OISHA_DB_BACKUP_DRIVE=0 Driveʼni oʻchiradi,
 BOT_TOKEN va CRM_MIRROR_REPORT_CHAT_ID yoki OWNER_ID.
 """
@@ -185,6 +186,11 @@ def _copy_source(raw: Path, connect_fn) -> None:
         if path is not None:
             _local_snapshot(path, raw)
             return
+        if not os.environ.get("TURSO_DATABASE_URL", "").strip():
+            raise RuntimeError(
+                "Mahalliy SQLite bazasi sozlanmagan "
+                "(/etc/oisha/primary-sqlite.path yoki OISHA_SHARED_SQLITE_PATH)"
+            )
         connect_fn = _connect_turso
     with closing(connect_fn()) as src:
         dump(src, raw)

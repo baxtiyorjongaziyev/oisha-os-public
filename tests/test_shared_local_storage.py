@@ -133,3 +133,54 @@ def test_dashboard_uses_current_db_and_real_zero(primary, monkeypatch, tmp_path)
     assert signals["rop_active_sellers"] == 0
     assert "sellers=0" in _builtin_oisha_agents(signals)[0]["kpi_evidence"]
     assert not (tmp_path / "data/bot.db").exists()
+
+
+@pytest.mark.asyncio
+async def test_runtime_and_diagnosis_succeed_without_libsql_or_turso_env(primary, monkeypatch, tmp_path):
+    from src.api.routes import health
+    from src.db import Database
+    from src.services.core.diagnosis.health_quality import HealthQualityMixin
+
+    path, pool = primary
+    monkeypatch.setattr(pools, "libsql", None)
+    monkeypatch.delenv("TURSO_DATABASE_URL", raising=False)
+    monkeypatch.delenv("TURSO_AUTH_TOKEN", raising=False)
+    for var in ("BOT_TOKEN", "GEMINI_API_KEY", "AMOCRM_CLIENT_ID", "AMOCRM_CLIENT_SECRET"):
+        monkeypatch.setenv(var, "synthetic-set")
+
+    db = Database()
+    monkeypatch.setattr(health.api_state, "db_instance", db)
+    try:
+        assert (await pool.execute("SELECT 1"))[0][0] == 1
+        assert await health._probe_database() == ("sqlite_primary", None)
+
+        class _Diag(HealthQualityMixin):
+            def __init__(self, root, database):
+                self.project_root = root
+                self.db = database
+                self._n = 0
+
+            def _next_id(self):
+                self._n += 1
+                return f"p-{self._n}"
+
+            async def _get_connection(self):
+                return await self.db.get_connection()
+
+            def _redact(self, exc, limit=240):
+                return str(exc)[:limit]
+
+        (tmp_path / "data").mkdir()
+        (tmp_path / "data" / "service_account.json").write_text("{}", encoding="utf-8")
+        proposals = await _Diag(tmp_path, db).diagnose_health()
+        assert not any("TURSO_DATABASE_URL" in p.title for p in proposals)
+    finally:
+        await db.close()
+
+    remote_pool = object.__new__(pools.DatabasePool)
+    remote_pool.local_path = None
+    remote_pool._connection = None
+    remote_pool.url = ""
+    remote_pool.auth_token = ""
+    with pytest.raises(RuntimeError, match="libsql driver is not installed"):
+        remote_pool.get_connection()

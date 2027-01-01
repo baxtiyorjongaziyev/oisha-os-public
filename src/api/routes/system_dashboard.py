@@ -78,7 +78,7 @@ def _check_telegram_signal(runtime: Dict[str, Any]) -> Dict[str, Any]:
     bot_token_set = bool(getattr(settings, "BOT_TOKEN", None))
     if userbot_auth and bot_token_set:
         return {"pipeline": "telegram_dual_head", "name": "Telegram Control Plane (@jonairobot + Telethon)", "status": "healthy", "severity": "info", "message": "Userbot va Bot API to'liq ulangan, 24/7 jonli rejimda.", "action": None}
-    return {"pipeline": "telegram_dual_head", "name": "Telegram Control Plane", "status": "degraded", "severity": "critical", "message": "Userbot sessiyasi yoki Bot Token uzilgan.", "action": "Oracle VM'da session keeper va BOT_TOKEN'ni tekshirish."}
+    return {"pipeline": "telegram_dual_head", "name": "Telegram Control Plane", "status": "degraded", "severity": "critical", "message": "Userbot sessiyasi yoki Bot Token uzilgan.", "action": "Hetzner serverda session keeper va BOT_TOKEN holatini tekshirish."}
 
 
 async def _check_amocrm_signal() -> Dict[str, Any]:
@@ -101,7 +101,7 @@ async def _check_amocrm_signal() -> Dict[str, Any]:
 
 async def _check_finance_signal() -> Dict[str, Any]:
     has_finance = api_state.finance_source is not None
-    tx_count, source_name = 0, "Turso DB"
+    tx_count, source_name = 0, "Oisha SQLite DB"
     if has_finance:
         try:
             snap = await api_state.finance_source.get_snapshot()
