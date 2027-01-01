@@ -58,21 +58,29 @@ def connect():
     return db
 
 
+def write_delivery(db, worker, jobs, stamp, *, sent):
+    """sent=0 means unconfirmed, including an interruption after claiming a reminder."""
+    db.executemany("""
+        INSERT OR REPLACE INTO receipt_delivery(job, worker, attempted, sent)
+        SELECT id, worker, ?, ? FROM jobs WHERE id=? AND worker=? AND state='yangi'
+    """, [(stamp, int(sent), job, worker) for job in jobs])
+
+
 def record_delivery(worker, jobs, sent):
-    """Keep Telegram send results separate from reminder claims and employee actions."""
     with closing(connect()) as db, db:
-        db.executemany("""
-            INSERT OR REPLACE INTO receipt_delivery(job, worker, attempted, sent)
-            SELECT id, worker, ?, ? FROM jobs WHERE id=? AND worker=? AND state='yangi'
-        """, [(now().strftime(FMT), int(sent), job, worker) for job in jobs])
+        write_delivery(db, worker, jobs, now().strftime(FMT), sent=sent)
+
+
+def _unconfirmed(db, boss):
+    return {r["id"] for r in db.execute("""
+        SELECT j.id FROM jobs j JOIN receipt_delivery d ON d.job=j.id AND d.worker=j.worker
+        WHERE j.boss=? AND j.state='yangi' AND d.sent=0
+    """, (boss,))}
 
 
 def unconfirmed(boss):
     with closing(connect()) as db, db:
-        return {r["id"] for r in db.execute("""
-            SELECT j.id FROM jobs j JOIN receipt_delivery d ON d.job=j.id AND d.worker=j.worker
-            WHERE j.boss=? AND j.state='yangi' AND d.sent=0
-        """, (boss,))}
+        return _unconfirmed(db, boss)
 
 
 def change(row, actor, action, note, when, received=True):
@@ -141,11 +149,16 @@ def process(actor, request, *, new=None, job=0, action="", note="", page=0, rece
         if not job:
             rows = db.execute("""SELECT * FROM jobs WHERE ? IN (boss,worker)
                 AND state != 'yopildi' ORDER BY due,id LIMIT 11 OFFSET ?""", (actor, page*10)).fetchall()
+            from src.services.core import delegation_digest as dg
             from src.services.core import delegation_view as view
 
             if receipt_ids is not None:
                 receipt_ids.extend(r["id"] for r in rows[:10] if r["worker"] == actor and r["state"] == "yangi")
             lines = [view.list_line(page * 10 + n, r, when) for n, r in enumerate(rows[:10], 1)]
+            missing = _unconfirmed(db, actor)
+            warning = dg.delivery_warning([r["id"] for r in rows[:10] if r["id"] in missing])
+            if warning:
+                lines.insert(0, warning)
             if len(rows) > 10:
                 lines.append(f"Keyingi sahifa: /nazorat {page+2}")
             return None, "\n\n".join(lines) if rows else "Bu sahifada ochiq vazifa yoʻq."

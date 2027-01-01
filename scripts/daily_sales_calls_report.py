@@ -289,11 +289,15 @@ def send_telegram(bot_token: str, chat_id: str, text: str, topic_id: Optional[st
                 except ValueError:
                     raise RuntimeError("Telegram did not confirm message delivery") from None
                 message = response.get("result") if isinstance(response, dict) else None
-                if not isinstance(message, dict) or response.get("ok") is not True or not message.get("message_id"):
+                message_id = message.get("message_id") if isinstance(message, dict) else None
+                if type(message_id) is not int or message_id <= 0 or response.get("ok") is not True:
                     raise RuntimeError("Telegram did not confirm message delivery")
                 return
             last_err = f"http={resp.status_code}"
-            if resp.status_code not in (429, 500, 502, 503, 504):
+            # A proxy can return 5xx after Telegram has accepted the message.
+            if 500 <= resp.status_code < 600:
+                raise RuntimeError(f"Telegram delivery unknown ({last_err})")
+            if resp.status_code != 429:
                 break
         if attempt < 2:
             time.sleep(2 * (attempt + 1))

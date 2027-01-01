@@ -48,13 +48,16 @@ def test_unshown_offer_is_not_written():
     assert crm.posts[0][0].endswith("/1/notes")
 
 
-def test_unconfirmed_success_cannot_start_redistribution(monkeypatch):
+@pytest.mark.parametrize("result", [{}, {"message_id": True}, {"message_id": "missing"}, {"message_id": -1}, None])
+def test_unconfirmed_success_cannot_start_redistribution(monkeypatch, result):
     response = Mock(status_code=200)
-    response.json.return_value = {"ok": True, "result": {}}
-    monkeypatch.setattr(daily.requests, "post", Mock(return_value=response))
+    response.json.return_value = {"ok": True, "result": result}
+    post = Mock(return_value=response)
+    monkeypatch.setattr(daily.requests, "post", post)
     crm = Amo([lead(1, "Sigmon")])
     with pytest.raises(RuntimeError, match="not confirm"):
         run(crm, publish=lambda _: daily.send_telegram("test", "group", "reminder"))
+    post.assert_called_once()
     assert not crm.posts
 
 
@@ -71,3 +74,38 @@ def test_ambiguous_send_is_not_replayed_or_logged_with_url(monkeypatch, decode):
         daily.send_telegram("test", "group", "reminder")
     assert "private-url" not in str(err.value)
     post.assert_called_once()
+
+
+def test_morning_followup_failure_does_not_replay_hourly_report(monkeypatch, capsys):
+    now = hourly.datetime.fromtimestamp(T, hourly.TASHKENT).replace(hour=hourly.STALE_HOUR)
+    clock = Mock()
+    clock.now.return_value = now
+    monkeypatch.setattr(hourly, "datetime", clock)
+    monkeypatch.setattr(hourly.sys, "argv", ["hourly"])
+    for name, value in {"load_roster": {"agent@example.invalid": "Agent"}, "load_excludes": [],
+                        "fetch": [], "fetch_crm_outcomes": {}, "run_ownership": [], "render": "report",
+                        "talk_stage_mode": "off", "ownership_mode": "live", "real_id": -1001234}.items():
+        monkeypatch.setattr(hourly, name, Mock(return_value=value))
+    monkeypatch.setenv("BOT_TOKEN", "test")
+    monkeypatch.setattr(hourly, "load_seen", Mock(side_effect=[None, Mock(until=int(now.timestamp()))]))
+    history = Mock()
+    for name in ("send_telegram", "save_seen", "run_stale"):
+        monkeypatch.setattr(hourly, name, getattr(history, name))
+    history.run_stale.side_effect = RuntimeError("private-url")
+    hourly.main()
+    hourly.main()
+    assert [name for name, _, _ in history.mock_calls] == ["send_telegram", "save_seen", "run_stale", "run_stale"]
+    history.send_telegram.assert_called_once_with("test", "-1001234", "report", "115")
+    assert history.run_stale.call_args.kwargs["journal"] == hourly.Path("data/shared/stale_delivery.sqlite")
+    err = capsys.readouterr().err
+    assert "Morning follow-up failed" in err and "private-url" not in err
+
+
+def test_both_messages_request_verification_without_asserting_inactivity():
+    plan = stale.StalePlan(remind={"agent": [(1, "A")]}, offer=[(2, "B", "agent")])
+    messages = hourly.stale_messages(plan, {}, publishing=True)
+    assert len(messages) == 2
+    for text in messages:
+        assert "qaydi topilmadi" in text and "aloqasiz" not in text
+        assert "17:00 gacha" in text and "tekshiring" in text and "CRMga yozing" in text
+        assert "ilova qiling" in text and "sababini" in text and "rahbarga" in text

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.daily_sales_calls_report import (
     TASHKENT, _api_url, send_telegram, split_message,
 )
-from src.private_identity import real_text
+from src.private_identity import real_id
 from src.services.call_analytics.call_arrival import call_key, late_calls, load_seen, save_seen
 from src.services.call_analytics.moizvonki_roster import (
     load_excludes, load_roster, unmapped_accounts,
@@ -148,18 +148,26 @@ def stale_messages(p, display, *, publishing=False):
     if p is None:
         return []
     note = "" if p.applied or publishing else "\n(amoCRM izohi yozilmadi: faqat roʻyxat.)"
+    instructions = (
+        "Bugun soat 17:00 gacha yozishmalarni, qoʻngʻiroqlarni va kelishilgan sanani tekshiring. "
+        "Aloqa boʻlmagan va boshqa sana kelishilmagan boʻlsa, mijozga qoʻngʻiroq qiling. "
+        "Natijani, aloqa vaqtini va keyingi qadamni CRMga yozing. Tekshiruv uchun xabar havolasini "
+        "yoki qoʻngʻiroq qaydini ilova qiling. Bajara olmasangiz, shu muddatgacha sababini shu yerda rahbarga yozing."
+    )
     out = []
     for slug, rows in sorted(p.remind.items()):
-        lines = [f"<b>Eslatma: {OWNERSHIP_DAYS} kun aloqasiz lidlar</b>",
+        lines = ["<b>Eslatma · Aloqa tarixini tekshiring</b>",
                  f"{_mention(slug, display)}, oxirgi {OWNERSHIP_DAYS} kunda CRMda aloqa qaydi topilmadi. "
-                 "Avval yozishma va kelishilgan sanani tekshiring. Aloqa boʻlmagan boʻlsa, bugun qoʻngʻiroq qiling."]
+                 + instructions]
         lines += [f"• {_lead(lid, name)}" for lid, name in rows]
         if p.backlog.get(slug):
             lines.append(f"Yana {p.backlog[slug]} ta shunday lid bor, keyingi kunlarda eslatiladi.")
         out.append("\n".join(lines) + note)
     if p.offer:
         lines = ["<b>Kim oladi? 🙋</b>",
-                 "Eslatmadan keyin ham CRMda aloqa qaydi topilmadi. Avval oxirgi yozishmani tekshiring."]
+                 "Eslatmadan keyin CRMda yangi aloqa qaydi topilmadi. "
+                 "Takror qoʻngʻiroq boʻlmasligi uchun avval shu yerda kim qaysi lidni tekshirishini kelishib oling. "
+                 + instructions]
         lines += [f"• {_lead(lid, name)} — avval {escape(display.get(owner, owner))}" for lid, name, owner in p.offer]
         out.append("\n".join(lines) + note)
     return out
@@ -283,7 +291,7 @@ def talk_lines(items):
 
 def _send_sales_message(text):
     for part in split_message(text):
-        send_telegram(os.environ['BOT_TOKEN'], real_text('-1009000001001'), part, '115')
+        send_telegram(os.environ['BOT_TOKEN'], str(real_id(-1009000001001)), part, '115')
 
 
 def _morning_followup(end, display, dry_run):
@@ -294,22 +302,21 @@ def _morning_followup(end, display, dry_run):
             _send_sales_message(msg)
 
     plan = run_stale(int(end.timestamp()), display=display, mode=mode,
-                     publish=publish if mode == "live" else None, offer_limit=MAX_PENDING * 2)
+                     publish=publish if mode == "live" else None, offer_limit=MAX_PENDING * 2,
+                     journal=Path('data/shared/stale_delivery.sqlite') if mode == 'live' else None)
     if plan is None:
         print("Stale lead check unavailable", file=sys.stderr)
         return []
     return stale_messages(plan, display) if mode == "report" else []
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--dry-run', action='store_true')
-    args = parser.parse_args()
-    end = datetime.now(TASHKENT).replace(minute=0, second=0, microsecond=0)
+def _hourly_report(end, names, dry_run):
+    day = f"{end:%Y-%m-%d}"
+    seen = load_seen(day)
+    if not dry_run and seen and seen.until == int(end.timestamp()):
+        print('Hourly report already sent')
+        return
     start = end.replace(hour=9)
-    names = load_roster()
-    if not names:
-        raise ValueError('Roster unavailable: config/moizvonki_roster.json')
     calls = fetch(int(start.timestamp()), int(end.timestamp()))
     exclude = [os.environ.get('MOIZVONKI_EMAIL', ''), *load_excludes()]
     crm = fetch_crm_outcomes(int(end.replace(hour=0).timestamp()), int(end.timestamp()))
@@ -317,25 +324,39 @@ def main():
     if ownership_mode() != 'off':
         account_slugs = {a: a.split('@')[0] for a in names}
         display = {a.split('@')[0]: n for a, n in names.items()}
-        mode = ownership_mode() if not args.dry_run else 'report'
+        mode = ownership_mode() if not dry_run else 'report'
         ownership = run_ownership(calls, account_slugs, int(ownership_window_start(end).timestamp()),
                                   int(end.timestamp()), display=display, mode=mode)
-    text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm, ownership,
-                  seen=load_seen(f"{end:%Y-%m-%d}"))
-    text += '\n'.join(['', *talk_lines(talk_moves(end, 'report' if args.dry_run and talk_stage_mode() != 'off' else talk_stage_mode()))]).rstrip('\n')
-    if not args.dry_run:
-        _send_sales_message(text)
-    extra = []
+    text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm, ownership, seen=seen)
+    text += '\n'.join(['', *talk_lines(talk_moves(end, 'report' if dry_run and talk_stage_mode() != 'off' else talk_stage_mode()))]).rstrip('\n')
+    if dry_run:
+        print(text)
+        return
+    _send_sales_message(text)
+    save_seen(day, int(end.timestamp()), calls)
+    print('Hourly report sent')
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--dry-run', action='store_true')
+    args = parser.parse_args()
+    end = datetime.now(TASHKENT).replace(minute=0, second=0, microsecond=0)
+    names = load_roster()
+    if not names:
+        raise ValueError('Roster unavailable: config/moizvonki_roster.json')
+    _hourly_report(end, names, args.dry_run)
     if end.hour == STALE_HOUR and ownership_mode() != 'off':
         display = {a.split('@')[0]: n for a, n in names.items()}
-        extra = _morning_followup(end, display, args.dry_run)
-    if args.dry_run:
-        print('\n\n'.join([text, *extra]))
-        return
-    for msg in extra:
-        _send_sales_message(msg)
-    save_seen(f"{end:%Y-%m-%d}", int(end.timestamp()), calls)
-    print('Hourly report sent')
+        if args.dry_run:
+            for msg in _morning_followup(end, display, True):
+                print('\n' + msg)
+            return
+        try:
+            for msg in _morning_followup(end, display, False):
+                _send_sales_message(msg)
+        except Exception as exc:  # noqa: BLE001 - already delivered the hourly report
+            print(f"Morning follow-up failed: {type(exc).__name__}", file=sys.stderr)
 
 
 if __name__ == '__main__':

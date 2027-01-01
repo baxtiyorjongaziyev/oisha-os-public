@@ -32,7 +32,7 @@ async def test_reminder_failure_is_visible_and_not_retried_or_accepted(jobs, mon
     monkeypatch.setattr(h, "send_with_mood", AsyncMock(return_value=True))
     worker, boss = h.alerts()
     assert worker.uid == 2 and boss.uid == 1
-    assert not d.unconfirmed(1)
+    assert d.unconfirmed(1) == {1, 2}
     bot.send_message.side_effect = RuntimeError("offline")
     assert not await h.send_card(bot, 2, worker.text(), admin, worker.receipts(), h.WAITING)
     assert "yuborish tasdiqlanmadi" in boss.text()
@@ -46,6 +46,43 @@ async def test_reminder_failure_is_visible_and_not_retried_or_accepted(jobs, mon
     buttons = bot.send_message.await_args.kwargs["reply_markup"].inline_keyboard
     assert [b.callback_data for row in buttons for b in row] == ["job:ol:1", "job:ol:2"]
     h.send_with_mood.assert_not_awaited()
+
+
+def test_interrupted_claim_survives_until_worker_delivery_without_backfill(jobs, monkeypatch):
+    assert not d.unconfirmed(1)
+    d.record_delivery(2, [1, 2], True)
+    worker, _ = h.alerts()  # Simulate shutdown with no Telegram call and no boss digest.
+    assert d.unconfirmed(1) == set(worker.receipts()) == {1, 2}
+    assert not h.alerts()
+    monkeypatch.setattr(d, "now", lambda: datetime(2030, 1, 8, 8))
+    assert "№1, №2" in h.command(1, "look", "nazorat", "", admin)[1]
+    assert "tasdiqlanmadi" not in h.command(2, "own", "nazorat", "", admin)[1]
+    d.record_delivery(2, [1], True)
+    body = h.command(1, "again", "nazorat", "", admin)[1]
+    assert "№1" not in body and "№2" in body
+    assert "hali olinmagan" in body
+    h.command(2, "ack", "v", "2 ol", admin)
+    assert "tasdiqlanmadi" not in h.command(1, "checked", "nazorat", "", admin)[1]
+
+
+def test_reservation_and_daily_claim_roll_back_together(jobs, monkeypatch):
+    def fail(*args, **kwargs):
+        raise RuntimeError("synthetic write error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(d, "write_delivery", fail)
+        with pytest.raises(RuntimeError, match="synthetic write error"):
+            h.alerts()
+    assert not d.unconfirmed(1)
+    assert len(h.alerts()) == 2
+    assert d.unconfirmed(1) == {1, 2}
+
+
+def test_only_visible_worker_receipts_reserved(jobs, monkeypatch):
+    monkeypatch.setattr(h.dg, "MAX_ITEMS", 1)
+    worker, _ = h.alerts()
+    assert worker.receipts() == [1]
+    assert d.unconfirmed(1) == {1}
 
 
 @pytest.mark.asyncio

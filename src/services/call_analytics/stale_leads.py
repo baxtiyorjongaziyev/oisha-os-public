@@ -18,7 +18,10 @@ from __future__ import annotations
 
 import logging
 import os
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from src.services.call_analytics.contact_evidence import linked_calls, scheduled_callbacks
@@ -69,7 +72,9 @@ def plan(
 ) -> StalePlan:
     """Kimga eslatish va nimani guruhga tashlashni hisoblaydi (amoCRMga tegmaydi)."""
     since = now - OWNERSHIP_DAYS * DAY
-    touched = {_int(e.get("entity_id")) for e in events if _int(e.get("created_at")) >= since and _is_contact(e)}
+    # Raw call events include unanswered attempts. Only call notes establish a conversation.
+    touched = {_int(e.get("entity_id")) for e in events if e.get("type") == "outgoing_chat_message"
+               and _int(e.get("created_at")) >= since and _is_contact(e)}
     calls = calls or {}
     touched.update(lid for lid, times in calls.items() if any(since <= ts <= now for ts in times))
     protected = set(scheduled)
@@ -155,6 +160,78 @@ def _batches(p: StalePlan, offer_limit: int) -> Iterable[StalePlan]:
         yield StalePlan(offer=p.offer[:offer_limit])
 
 
+def _subset(batch: StalePlan, ids: set[int]) -> StalePlan:
+    out = StalePlan(backlog=batch.backlog)
+    for owner, rows in batch.remind.items():
+        picked = [row for row in rows if row[0] in ids]
+        if picked:
+            out.remind[owner] = picked
+    out.offer = [row for row in batch.offer if row[0] in ids]
+    return out
+
+
+def _reserve(batch: StalePlan, journal: Path, now: int) -> tuple[set[int], set[int]]:
+    """Atomically reserve each lead before sending. An interrupted send is unknown until next day."""
+    owners = {lid: owner for owner, rows in batch.remind.items() for lid, _ in rows}
+    owners.update({lid: owner for lid, _, owner in batch.offer})
+    kind = "offer" if batch.offer else "remind"
+    fresh, sent = set(), set()
+    day = (now + 5 * 3600) // DAY
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(journal)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("""CREATE TABLE IF NOT EXISTS deliveries(
+            lid INTEGER PRIMARY KEY, owner TEXT, kind TEXT, day INTEGER, state TEXT)""")
+        db.execute("DELETE FROM deliveries WHERE day < ?", (day - 1,))
+        for lid, owner in owners.items():
+            last = db.execute("SELECT owner, kind, day, state FROM deliveries WHERE lid=?", (lid,)).fetchone()
+            if last and last[:2] == (owner, kind) and (
+                last[3] == "sent" or (last[3] == "marking" and last[2] < day)
+            ):
+                sent.add(lid)
+            elif not last or last[2] < day:
+                fresh.add(lid)
+            else:
+                continue
+            db.execute("INSERT OR REPLACE INTO deliveries VALUES(?,?,?,?,?)",
+                       (lid, owner, kind, day, "marking" if lid in sent else "reserved"))
+    return fresh, sent
+
+
+def _mark(journal: Path, ids: set[int], state: str) -> None:
+    with closing(sqlite3.connect(journal)) as db, db:
+        db.executemany("UPDATE deliveries SET state=? WHERE lid=?", [(state, lid) for lid in ids])
+
+
+def _deliver(session, base, batch, display, publish, journal, now) -> bool:
+    if journal is None:
+        publish(batch)
+        try:
+            _write_notes(session, base, batch, display)
+            return True
+        except Exception as exc:
+            logger.warning("[STALE] izoh yozilmadi: %s", type(exc).__name__)
+            return False
+    fresh, sent = _reserve(batch, journal, now)
+    if fresh:
+        publish(_subset(batch, fresh))
+        _mark(journal, fresh, "marking")
+    ok = bool(fresh or sent)
+    recorded = set()
+    for lid in sorted(sent | fresh):
+        try:
+            _write_notes(session, base, _subset(batch, {lid}), display)
+            recorded.add(lid)
+        except Exception as exc:
+            # Retry only a confirmed delivery's missing marker, never its Telegram message.
+            _mark(journal, {lid}, "sent")
+            logger.warning("[STALE] izoh yozilmadi: %s", type(exc).__name__)
+            ok = False
+    if recorded:
+        _mark(journal, recorded, "recorded")
+    return ok
+
+
 def run_stale(
     now: int,
     display: Optional[Dict[str, str]] = None,
@@ -165,6 +242,7 @@ def run_stale(
     *,
     publish: Optional[Callable[[StalePlan], None]] = None,
     offer_limit: int = 16,
+    journal: Optional[Path] = None,
 ) -> Optional[StalePlan]:
     """No writes unless the live publisher returns successfully for that batch."""
     mode = mode or ownership_mode()
@@ -190,10 +268,6 @@ def run_stale(
     if mode == "live" and publish is not None:
         p.applied = len(p.offer) <= offer_limit
         for batch in _batches(p, offer_limit):
-            publish(batch)
-            try:
-                _write_notes(session, base, batch, display)
-            except Exception as exc:  # noqa: BLE001 - never re-send on a marker error
+            if not _deliver(session, base, batch, display, publish, journal, now):
                 p.applied = False
-                logger.warning("[STALE] izoh yozilmadi: %s", type(exc).__name__)
     return p

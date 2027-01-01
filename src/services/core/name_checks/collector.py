@@ -165,7 +165,7 @@ def is_result_message(msg: Any, text_ok: bool = True, project: str | None = None
         return True
     # Accept a matching project or a generic review filename in the verified project group.
     identity = " ".join(_RESULT_FILE_RE.sub("", label).split())
-    return identity == project or (not identity and text_ok)
+    return identity == project or not identity
 
 
 async def _answered_in_group(

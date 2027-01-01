@@ -10,7 +10,11 @@ from src.services.call_analytics.sales_control import _get_paged, _int
 
 CALL_TYPES = ("call_in", "call_out")
 CALL_TASK = 1
-FOLLOW_UP = re.compile(r"aloqa|boglan|qongiroq|telefon|gaplash|call|звон|связ", re.IGNORECASE)
+FOLLOW_UP = re.compile(
+    r"\b(?:aloqa\b|boglan|qongiroq|telefon\s+(?:qil|et)|gaplash|call(?:back)?\b|(?:пере|по)?звон|связ)",
+    re.IGNORECASE,
+)
+AUTOMATIC = re.compile(r"^\W*(?:oisha\b|ai\b|vazifa\s*:|stagnatsiya\b|javobsiz qongiroq|salescoach\b)")
 
 
 def _contact_ids(lead: dict) -> set[int]:
@@ -56,7 +60,17 @@ def linked_calls(
     contact_ids = {cid for ids in links.values() for cid in ids}
     calls = _call_times(session, base, "leads", since, before, set(links) if scoped else None)
     contacts = _call_times(session, base, "contacts", since, before, contact_ids if scoped else None)
-    return {lid: calls[lid] + [ts for cid in ids for ts in contacts[cid]] for lid, ids in links.items()}
+    return {lid: calls.get(lid, []) + [ts for cid in ids for ts in contacts.get(cid, ())] for lid, ids in links.items()}
+
+
+def _manual_callback(task: dict) -> bool:
+    """A CRM service account can also be a nonzero creator. Require an actual call action."""
+    if _int(task.get("task_type_id")) != CALL_TASK or _int(task.get("created_by")) <= 0:
+        return False
+    text = re.sub(r"['ʻʼ‘’`]", "", str(task.get("text") or "")).strip().lower()
+    if text.startswith("🤖") or AUTOMATIC.match(text) or "telefon raqamini aniqlashtirib" in text:
+        return False
+    return bool(FOLLOW_UP.search(text))
 
 
 def scheduled_callbacks(session: Any, base: str, at: int, lead_id: int | None = None) -> set[int]:
@@ -71,10 +85,6 @@ def scheduled_callbacks(session: Any, base: str, at: int, lead_id: int | None = 
     for task in _get_paged(session, base, "/api/v4/tasks", params, "tasks", max_pages=60, strict=True):
         if task["entity_type"] != "leads" or task["is_completed"] or int(task["complete_till"]) < at:
             continue
-        if _int(task.get("task_type_id")) != CALL_TASK or not _int(task.get("created_by")):
-            continue
-        text = re.sub(r"['ʻʼ‘’`]", "", str(task.get("text") or "")).strip().lower()
-        if text.startswith(("oisha", "[ai", "🤖", "vazifa:")) or not FOLLOW_UP.search(text):
-            continue
-        pending.add(int(task["entity_id"]))
+        if _manual_callback(task):
+            pending.add(int(task["entity_id"]))
     return pending

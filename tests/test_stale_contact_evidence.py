@@ -117,6 +117,58 @@ def test_callers_own_note_with_small_clock_skew_does_not_block_transfer():
     assert len(crm.patches) == 1
 
 
+@pytest.mark.parametrize("kind, expected", [("outgoing_call", "reassigned"), ("incoming_call", "kept")])
+def test_missed_outgoing_attempt_explains_only_its_own_event(kind, expected):
+    crm = hourly()
+    missed, spoke = T - 6 * 3600, T - 300
+    crm.lead_events = [touch(missed, kind)]
+    item, = assign(crm, [dict(call(PHONE, 0, missed), direction=1), call(PHONE, 1, spoke)])
+    assert item.kind == expected
+    assert bool(crm.patches) == (expected == "reassigned")
+
+
+@pytest.mark.parametrize("broken", [True, False])
+def test_callback_added_during_lead_refresh_blocks_transfer(monkeypatch, broken):
+    crm = hourly()
+    get = crm.get
+    reads = 0
+
+    def delayed(url, params, timeout):
+        nonlocal reads
+        if url.endswith("/leads"):
+            reads += 1
+            if reads == 2:
+                crm.tasks = [callback()]
+        if broken and reads == 2 and url.endswith("/tasks"):
+            return Resp(403)
+        return get(url, params, timeout)
+
+    monkeypatch.setattr(crm, "get", delayed)
+    assert assign(crm, [call(PHONE, 1, T - 300)]) == []
+    assert reads == 2 and not crm.patches and not crm.posts
+
+
+def test_advertised_page_returning_204_blocks_both_writers(monkeypatch):
+    am = Morning([lead(7, "Sigmon")], notes=[note(7, T - DAY, st.REMIND_PREFIX)])
+    hr = hourly()
+
+    def missing_page(crm):
+        get = crm.get
+
+        def fetch(url, params, timeout):
+            if url.endswith("/contacts/notes") and dict(params)["page"] == 2:
+                return Resp(204)
+            return get(url, params, timeout)
+
+        crm.contact_pages = [[connected(duration=0)], [connected()]]
+        monkeypatch.setattr(crm, "get", fetch)
+
+    missing_page(am)
+    missing_page(hr)
+    assert run(am) is None and not am.posts
+    assert assign(hr, [call(PHONE, 1, T - 300)]) == [] and not hr.patches and not hr.posts
+
+
 def test_open_manual_callback_protects_both_paths_without_claiming_a_call():
     am = Morning([lead(7, "Sigmon")], notes=[note(7, T - DAY, st.REMIND_PREFIX)])
     hr = hourly()

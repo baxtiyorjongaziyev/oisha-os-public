@@ -141,7 +141,10 @@ def alerts():
                 targets.append(r["worker"])
             for uid in dict.fromkeys(targets):
                 people.setdefault(uid, []).append((r, note))
-    batches = [Reminder(uid, entries, when) for uid, entries in people.items()]
+        batches = [Reminder(uid, entries, when) for uid, entries in people.items()]
+        for batch in batches:
+            if jobs := batch.receipts():
+                d.write_delivery(db, batch.uid, jobs, stamp, sent=False)
     return sorted(batches, key=lambda batch: not batch.receipts())
 
 

@@ -65,6 +65,17 @@ def test_only_affirmative_expert_text_counts(text):
     assert not collector.is_result_message(msg)
 
 
+async def test_review_named_file_from_verified_staff_requires_exact_group(archived, monkeypatch):
+    monkeypatch.setattr(collector, "_staff_ids", lambda _: {KAPPAN, 123})
+    archived.by_tool["get_history"][0].update(sender_id=123, media="document: xulosa.pdf")
+    reader = mcp_reader.McpTelegramReader(archived)
+    pending, answered = await job._collect(reader, FakeDB(), NOW)
+    assert answered == {"exp:11"} and [item.key for item in pending] == ["exp:12"]
+    archived.title = "Böltağ Plus"
+    _, answered = await job._collect(reader, FakeDB(), NOW)
+    assert not answered
+
+
 async def test_failed_history_defers_only_affected_requests_and_retries(archived, monkeypatch):
     archived.by_tool["search_messages"].append({
         "id": 13, "date": "2026-12-18", "text": PAYMENT.replace("Bòltağ", "Unrelated"),

@@ -245,6 +245,8 @@ def _get_paged(
     for page in range(1, max_pages + 1):
         resp = session.get(f"{base}{path}", params=[*params, ("page", page)], timeout=30)
         if resp.status_code == 204:
+            if strict and page > 1:
+                raise RuntimeError(f"amoCRM {path} missing advertised page {page}")
             return items
         resp.raise_for_status()
         payload = resp.json()

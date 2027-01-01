@@ -184,6 +184,14 @@ def item(row, uid: int, now: datetime, last_note: str = "") -> str:
             f"{_step(row, uid, plain_note(last_note), now)}")
 
 
+def delivery_warning(missing) -> str:
+    if not missing:
+        return ""
+    ids = ", ".join(f"№{job}" for job in missing[:MAX_ITEMS])
+    return (f"⚠️ Xodimga yuborish tasdiqlanmadi ({len(missing)} ta): {ids}. "
+            "Botda /start va /nazorat ni ochishlarini tekshiring.")
+
+
 def digest(uid: int, entries: list, now: datetime, failed=()) -> str:
     """Bir kishiga bitta xabar. ``entries`` — (row, oxirgi izoh) juftlari."""
     entries = sorted(entries, key=lambda e: (e[0]["due"], e[0]["id"]))
@@ -194,11 +202,9 @@ def digest(uid: int, entries: list, now: datetime, failed=()) -> str:
     waiting = [r for r, _ in entries if uid == r["boss"] and r["state"] == "yangi"]
     if waiting:
         lines.append(f"Qabul tasdigʻi kutilmoqda: {len(waiting)} ta. Xodimdan «Oldim» tugmasini bosishni soʻrang.")
-    missing = [str(r["id"]) for r in waiting if r["id"] in failed]
-    if missing:
-        ids = ", ".join(missing[:MAX_ITEMS])
-        lines.append(f"⚠️ Xodimga yuborish tasdiqlanmadi ({len(missing)} ta): №{ids}. "
-                     "Botda /start va /nazorat ni ochishlarini tekshiring.")
+    warning = delivery_warning([r["id"] for r in waiting if r["id"] in failed])
+    if warning:
+        lines.append(warning)
     for n, (row, note) in enumerate(shown, 1):
         lines.append(f"\n{n}. {item(row, uid, now, note)}")
     if count > len(shown):
