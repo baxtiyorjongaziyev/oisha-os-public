@@ -568,7 +568,7 @@ def test_signer_refuses_unrestorable_envelope_size(setup, monkeypatch):
 
 @pytest.mark.parametrize("kind", ["input-outside", "output-outside", "parent-traversal", "output-symlink"])
 def test_restore_paths_are_confined_to_offline_workspace(setup, tmp_path, tmp_path_factory, kind):
-    source, public, pair = setup
+    source, public, _pair = setup
     _, envelope = _capture(source, tmp_path)
     archive = tmp_path / DAY
     archive.write_bytes(envelope)
