@@ -137,6 +137,39 @@ async def attachment_leads(amo: AmoCRMSync, scope: list[int], max_pages: int) ->
     return set(scope)
 
 
+async def live_file_ids(amo: AmoCRMSync) -> set[str]:
+    """Negative filter only. Presence never authorizes a delete."""
+    from src.services.core.crm.amocrm.files_reports import _trusted_amocrm_url
+
+    amo._load_token()
+    account = await read_page(amo, f"{amo.base_url}/api/v4/account", {"with": "drive_url"})
+    if account.status_code != 200:
+        raise RuntimeError(f"CRM file host lookup failed: HTTP {account.status_code}")
+    host = _trusted_amocrm_url(account.json()["drive_url"]).rstrip("/")
+    live: set[str] = set()
+    seen: set[str] = set()
+    for page in range(1, 1001):
+        response = await read_page(amo, f"{host}/v1.0/files", {"page": page, "limit": 250})
+        if response.status_code == 204:
+            return live
+        if response.status_code != 200:
+            raise RuntimeError(f"CRM file inventory failed: HTTP {response.status_code}")
+        data = response.json()
+        rows = data["_embedded"]["files"]
+        if not isinstance(rows, list) or (not rows and data.get("_links", {}).get("next")):
+            raise RuntimeError("Malformed CRM file inventory")
+        for row in rows:
+            uid = row["uuid"]
+            if not isinstance(uid, str) or not uid or uid in seen or not isinstance(row["is_trashed"], bool):
+                raise RuntimeError("Invalid or duplicate CRM file")
+            seen.add(uid)
+            if not row["is_trashed"] and not row.get("deleted_at"):
+                live.add(uid)
+        if not data.get("_links", {}).get("next") and len(rows) < 250:
+            return live
+    raise RuntimeError("Incomplete CRM file inventory")
+
+
 async def check_drive_access(drive: GoogleDriveSync, root: str) -> dict:
     """Read-only preflight for the configured **service account**, not user OAuth."""
     def read():
@@ -241,15 +274,21 @@ async def main() -> None:
     automation = SafeCRMDriveAutomation(amo, drive, root)
     stats = {"scanned": 0, "folders": 0, "files_found": 0,
              "copied": 0, "skipped": 0, "missing": 0, "errors": 0,
-             "deleted": 0, "freed": 0}
+             "deleted": 0, "freed": 0, "absent": 0}
+    live: set[str] = set()
 
     async def offload(identifier: int) -> None:
         from src.services.core.crm.drive_delete_approvals import verified_records
         for record in await verified_records(amo, identifier):
+            if record.file_id not in live:
+                stats["absent"] += 1
+                continue
             try:
                 if await automation.delete_verified_original(record):
                     stats["deleted"] += 1
                     stats["freed"] += record.size
+                else:
+                    stats["errors"] += 1
             except Exception:
                 LOG.exception("Auto-offload failed: lead=%s note=%s", identifier, record.note_id)
                 stats["errors"] += 1
@@ -309,12 +348,16 @@ async def main() -> None:
                 matches = await attachment_leads(amo, scope, args.max_pages)
                 candidates.update(matches.intersection(scope))
             LOG.info("CRM attachment index: %d candidate leads", len(candidates))
+        if args.stage_existing and args.auto_delete_verified and not args.dry_run and (args.lead_id or candidates):
+            live = await live_file_ids(amo)
+            LOG.info("CRM live files: %d", len(live))
         for lead in leads:
             await process(lead)
     except Exception:
         stats["errors"] += 1
         LOG.exception("CRM scan stopped before completion")
 
+    LOG.info("Archived receipts without live originals: %d", stats["absent"])
     today = datetime.now(ZoneInfo("Asia/Tashkent")).strftime("%Y-%m-%d")
     mode = "DRY RUN" if args.dry_run else ("COPY" if args.stage_existing else "FOLDER SYNC")
     message = (

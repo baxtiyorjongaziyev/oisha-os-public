@@ -146,11 +146,21 @@ class SafeCRMDriveAutomation:
         if getattr(self.amo, "last_error", None):
             raise RuntimeError("CRM notes unavailable for file staging")
         result = {"copied": 0, "skipped": 0, "missing": 0, "errors": 0}
+        receipts = {
+            (note.get("params") or {}).get("text", "").split(" drive=", 1)[0]
+            for note in notes
+            if str((note.get("params") or {}).get("text", "")).startswith(COPY_MARKER)
+        }
         for n in notes:
             if n.get("note_type") not in FILE_NOTE_TYPES:
                 continue
             if not (n.get("params") or {}).get("file_uuid"):
                 result["missing"] += 1
+                continue
+            # A known copy can skip staging. Offload still re-reads the receipt
+            # and verifies the remote bytes independently before any deletion.
+            if f"{COPY_MARKER} lead={lead_id} note={n.get('id')}" in receipts:
+                result["skipped"] += 1
                 continue
             try:
                 copied = await self.stage_file(lead_id, n)
