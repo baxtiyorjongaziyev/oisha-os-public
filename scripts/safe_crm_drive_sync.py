@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Safe existing-deal backfill and ongoing amoCRM -> Google Drive sync.
 
-All modes are non-destructive to CRM originals.  --dry-run does no writes.
+Only --auto-delete-verified can delete originals. --dry-run does no writes.
 Full backfill uses pagination, while periodic --recent keeps new deals linked.
 """
 from __future__ import annotations
@@ -98,6 +98,39 @@ async def fetch_all_leads(
         if len(items) < page_size:
             return
     raise RuntimeError(f"Backfill exceeded max_pages={max_pages}; incomplete scan")
+
+
+async def attachment_leads(amo: AmoCRMSync, max_pages: int) -> set[int]:
+    """Discover candidates only. Never use this index as proof for a write."""
+    amo._load_token()
+    candidates: set[int] = set()
+    seen: set[int] = set()
+    url = f"{amo.base_url}/api/v4/leads/notes"
+    filters = {f"filter[note_type][{i}]": t for i, t in enumerate(sorted(FILE_NOTE_TYPES))}
+    for page in range(1, max_pages + 1):
+        params = {**filters, "order[id]": "asc", "limit": 250, "page": page}
+        response = await amo._request_with_auth(requests.get, url, params=params, timeout=35)
+        if response.status_code == 401 and await asyncio.to_thread(amo.refresh_token):
+            response = await amo._request_with_auth(requests.get, url, params=params, timeout=35)
+        if response.status_code == 204:
+            return candidates
+        if response.status_code != 200:
+            raise RuntimeError(f"CRM attachment index page={page}: HTTP {response.status_code}")
+        data = response.json()
+        notes = data.get("_embedded", {}).get("notes")
+        if not isinstance(notes, list) or not notes:
+            raise RuntimeError("Invalid CRM attachment index")
+        for note in notes:
+            if note.get("note_type") not in FILE_NOTE_TYPES:
+                raise RuntimeError("CRM ignored attachment filter")
+            identifier = int(note["id"])
+            if identifier in seen or identifier < 1 or int(note["entity_id"]) < 1:
+                raise RuntimeError("Invalid or repeated CRM attachment")
+            seen.add(identifier)
+            candidates.add(int(note["entity_id"]))
+        if not data.get("_links", {}).get("next") and len(notes) < 250:
+            return candidates
+    raise RuntimeError("Incomplete CRM attachment index: page limit exceeded")
 
 
 async def check_drive_access(drive: GoogleDriveSync, root: str) -> dict:
@@ -217,11 +250,15 @@ async def main() -> None:
                 LOG.exception("Auto-offload failed: lead=%s note=%s", identifier, record.note_id)
                 stats["errors"] += 1
 
+    candidates = None
+
     async def process(lead: dict) -> None:
         identifier = int(lead["id"])
         if args.active_only and int(lead.get("status_id") or 0) in CLOSED_STATUSES:
             return
         stats["scanned"] += 1
+        if candidates is not None and identifier not in candidates:
+            return
         try:
             if args.dry_run:
                 if args.stage_existing:
@@ -246,6 +283,9 @@ async def main() -> None:
             stats["errors"] += 1
 
     try:
+        if args.stage_existing and (args.recent or args.all_existing):
+            candidates = await attachment_leads(amo, args.max_pages)
+            LOG.info("CRM attachment index: %d candidate leads", len(candidates))
         if args.lead_id:
             lead = await amo.get_lead(args.lead_id)
             if not lead:

@@ -1,0 +1,12 @@
+[Unit]
+Description=Resume interrupted CRM reconciliation after a reboot
+ConditionPathExists=/var/lib/oisha-crm-archive/daily.running
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block start oisha-crm-drive-daily.service
+
+[Install]
+WantedBy=multi-user.target

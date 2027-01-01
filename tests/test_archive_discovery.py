@@ -1,0 +1,91 @@
+"""Synthetic CRM pages. No external calls or live data."""
+import asyncio
+import sys
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from scripts import safe_crm_drive_sync as sync
+from src.services.core.crm import drive_oauth_onboarding as oauth
+
+
+def page(items, more=False):
+    return Mock(status_code=200, json=lambda: {
+        "_embedded": {"notes": items},
+        "_links": {"next": {"href": "unused"}} if more else {},
+    })
+
+
+@pytest.fixture
+def poll(monkeypatch, tmp_path):
+    amo = Mock(base_url="https://example.amocrm.ru", last_error=None)
+    amo.get_leads = AsyncMock(return_value=[{"id": i} for i in range(1, 101)])
+    amo._request_with_auth = AsyncMock()
+    automation = Mock()
+    automation.stage_lead = AsyncMock(return_value={"copied": 0, "skipped": 0, "missing": 1, "errors": 0})
+    token = tmp_path / "stub"
+    token.touch()
+    monkeypatch.setattr(oauth, "token_path", lambda: token)
+    monkeypatch.setattr(oauth, "expected_email", lambda: "test@example.com")
+    monkeypatch.setattr(sync, "settings", SimpleNamespace(GDRIVE_OFFLOAD_FOLDER_ID="root", GSHEET_CREDS_FILE=""))
+    monkeypatch.setattr(sync, "GoogleDriveSync", Mock())
+    monkeypatch.setattr(sync, "check_drive_access", AsyncMock())
+    monkeypatch.setattr(sync, "AmoCRMSync", lambda: amo)
+    monkeypatch.setattr(sync, "SafeCRMDriveAutomation", lambda *_: automation)
+    monkeypatch.setattr(sys, "argv", ["sync", "--recent", "100", "--stage-existing"])
+    for key in ("GDRIVE_AUTH_MODE", "GDRIVE_OAUTH_TOKEN_FILE", "GDRIVE_EXPECTED_EMAIL"):
+        monkeypatch.setenv(key, "")
+    return amo, automation
+
+
+def test_poll_reads_only_candidates_in_scope_across_pages(poll):
+    amo, automation = poll
+    amo._request_with_auth.side_effect = [
+        page([{"id": 1, "entity_id": 55, "note_type": "attachment"}], more=True),
+        page([{"id": 2, "entity_id": 55, "note_type": "file"},
+              {"id": 3, "entity_id": 102, "note_type": "attachment"}]),
+    ]
+    asyncio.run(sync.main())
+    automation.stage_lead.assert_awaited_once_with(55)
+    assert amo._request_with_auth.await_count == 2
+    assert amo._request_with_auth.await_args.kwargs["params"]["page"] == 2
+
+
+@pytest.mark.parametrize("invalid", [
+    Mock(status_code=503),
+    Mock(status_code=200, json=dict),
+    page([{"id": 2, "entity_id": 55, "note_type": "common"}]),
+    page([{"id": 1, "entity_id": 55, "note_type": "attachment"}]),
+])
+def test_partial_index_never_stages_or_reports_success(poll, invalid):
+    amo, automation = poll
+    amo._request_with_auth.side_effect = [
+        page([{"id": 1, "entity_id": 55, "note_type": "attachment"}], more=True), invalid,
+    ]
+    with pytest.raises(SystemExit) as failed:
+        asyncio.run(sync.main())
+    assert failed.value.code == 2
+    automation.stage_lead.assert_not_awaited()
+
+
+def test_empty_index_saves_all_detail_requests(poll):
+    amo, automation = poll
+    amo._request_with_auth.return_value = Mock(status_code=204)
+    asyncio.run(sync.main())
+    automation.stage_lead.assert_not_awaited()
+    amo._request_with_auth.assert_awaited_once()
+
+
+def test_daily_counts_all_leads_but_rechecks_only_matches(poll, monkeypatch, caplog):
+    amo, automation = poll
+    monkeypatch.setattr(sys, "argv", ["sync", "--all-existing", "--stage-existing"])
+    amo._request_with_auth.side_effect = [
+        page([{"id": 2, "entity_id": 7, "note_type": "attachment"}]),
+        Mock(status_code=200, json=lambda: {"_embedded": {"leads": [{"id": 7}, {"id": 8}]}}),
+    ]
+    with caplog.at_level("INFO"):
+        asyncio.run(sync.main())
+    automation.stage_lead.assert_awaited_once_with(7)
+    assert "Tekshirilgan bitimlar: 2" in caplog.text
+    assert "Xatolar: 0" in caplog.text
