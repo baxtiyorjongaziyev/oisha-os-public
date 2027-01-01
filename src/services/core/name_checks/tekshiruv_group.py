@@ -8,11 +8,13 @@ xabarda, goh rasmda. Oisha buni oʻzi taniydi:
 - unga tegishli xabarlar (reply, albom, yonidagi xabar) bitta soʻrov: `request_parts`;
 - nom: matndan (`request_text`), matnda aniq boʻlmasa rasmdan (`photo_names`);
 - javob berilgan: Kappanboy soʻrovning istalgan xabariga (yoki unga reply qilingan xabarga) reply
-  qilgan. Rasmlarga alohida javob bersa, javobsiz qolgan rasmdagi nom roʻyxatda qoladi.
+  qilgan yoki keyin nomning oʻzini (matnda yoki fayl nomida) yozgan. Rasmlarga alohida javob bersa,
+  javobsiz qolgan rasmdagi nom roʻyxatda qoladi. Sotuvchi qayta soʻrasa, yangi javob kutiladi.
 """
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional, Set
@@ -85,26 +87,58 @@ def build_requests(
     )
 
 
+def _mentioned(msg: Any, names: Iterable[str]) -> Set[str]:
+    """Kappanboy xabarida (yoki fayl nomida) butun soʻz boʻlib yozilgan nomlar. Savol javob emas."""
+    text = fold(f"{text_of(msg)} {getattr(getattr(msg, 'file', None), 'name', None) or ''}")
+    if "?" in text:
+        return set()
+    return {n for n in names if len(n) >= 3 and re.search(rf"(?<!\w){re.escape(fold(n))}(?!\w)", text)}
+
+
+def _asked_at(req: Dict[str, Any]) -> int:
+    """Oxirgi marta soʻralgan xabar raqami: undan oldingi gaplar javob hisoblanmaydi."""
+    return int(req["again"].id) if req["again"] is not None else 0
+
+
+def request_key(req: Dict[str, Any]) -> str:
+    return f"treq:{_asked_at(req) or req['anchor']}"
+
+
+def _named_answers(loose: List[Any], requests: List[Dict[str, Any]]) -> Dict[int, List[tuple]]:
+    """Reply qilinmagan javoblar: soʻrovdagi hamma nom keyinroq aytilgan boʻlsa."""
+    found: Dict[int, List[tuple]] = {}
+    for req in requests:
+        after = max(_asked_at(req), int(req["msg"].id))
+        said = [(msg, _mentioned(msg, req["names"])) for msg in loose if int(msg.id) > after]
+        if req["names"] and set(req["names"]) <= set().union(*(names for _, names in said)):
+            found[req["anchor"]] = [(req["anchor"], text_of(msg)) for msg, names in said if names]
+    return found
+
+
 def _kappan_replies(
     messages: Iterable[Any], requests: List[Dict[str, Any]], kappan_id: Optional[int],
 ) -> Dict[int, List[tuple]]:
     """Kappanboy javoblari: soʻrov -> [(qaysi xabarga, javob matni)], reply zanjiri orqali ham."""
     by_id = {int(m.id): m for m in messages}
     member_of = {mid: r["anchor"] for r in requests for mid in r["members"]}
+    asked_at = {r["anchor"]: _asked_at(r) for r in requests}
     replies: Dict[int, List[tuple]] = {}
+    loose: List[Any] = []
     for msg in by_id.values():
         if getattr(msg, "sender_id", None) != kappan_id:
             continue
         rid = reply_id(msg)
         for _ in range(_MAX_HOPS):
-            if rid is None:
-                break
-            if rid in member_of:
-                replies.setdefault(member_of[rid], []).append((rid, text_of(msg)))
+            if rid is None or rid in member_of:
                 break
             parent = by_id.get(rid)
             rid = reply_id(parent) if parent is not None else None
-    return replies
+        anchor = member_of.get(rid) if rid is not None else None
+        if anchor is None:
+            loose.append(msg)
+        elif int(msg.id) > asked_at[anchor]:
+            replies.setdefault(anchor, []).append((rid, text_of(msg)))
+    return {**_named_answers(loose, requests), **replies}
 
 
 def answered_anchors(messages: Iterable[Any], requests: List[Dict[str, Any]], kappan_id: Optional[int]) -> Set[int]:
@@ -162,9 +196,12 @@ def display_name(req: Dict[str, Any], names: List[str]) -> str:
 
 async def group_pending(
     client: Any, kappan_id: Optional[int], now: datetime, done: Dict[str, Any],
-    read_photos: Optional[PhotoReader] = None,
+    read_photos: Optional[PhotoReader] = None, answered: Optional[Set[str]] = None,
 ) -> List[NameCheck]:
-    """“Umumiy tekshiruv” guruhidagi javob kutayotgan soʻrovlar. `read_photos` rasmdagi nomlarni beradi."""
+    """“Umumiy tekshiruv” guruhidagi javob kutayotgan soʻrovlar. `read_photos` rasmdagi nomlarni beradi.
+
+    `answered` berilsa, toʻliq javob berilgan soʻrovlar kaliti unga qoʻshiladi.
+    """
     from src.services.core.name_checks.collector import _sender_label, _staff_ids
 
     since = _aware(now) - timedelta(days=LOOKBACK_DAYS)
@@ -174,8 +211,11 @@ async def group_pending(
             break
         messages.append(msg)
     requests = build_requests(messages, _staff_ids(kappan_id or 0), kappan_id, kappan_mention())
-    requests = [req for req in requests if f"treq:{req['anchor']}" not in done]
+    requests = [req for req in requests if request_key(req) not in done]
     waiting, replies = open_requests(messages, requests, kappan_id)
+    if answered is not None:
+        still_open = {req["anchor"] for req in waiting}
+        answered.update(request_key(req) for req in requests if req["anchor"] not in still_open)
     unread = photos_to_read(messages, waiting)
     photo_names = await read_photos(unread) if read_photos and unread else {}
     items = []
@@ -183,10 +223,10 @@ async def group_pending(
         names = open_names(req, replies.get(req["anchor"], []), photo_names)
         if names is None:
             continue
-        msg = req["msg"]
+        msg = req["again"] or req["msg"]
         items.append(NameCheck(
-            f"treq:{req['anchor']}", GENERAL, display_name(req, names),
-            _sender_label(getattr(msg, "sender_id", None), ""), _aware(msg.date), link(req["anchor"]),
+            request_key(req), GENERAL, display_name(req, names),
+            _sender_label(getattr(msg, "sender_id", None), ""), _aware(msg.date), link(_asked_at(req) or req["anchor"]),
             req["activity"],
         ))
     return items

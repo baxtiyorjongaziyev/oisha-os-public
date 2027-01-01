@@ -34,6 +34,8 @@ from src.services.core.name_checks.models import (
 logger = logging.getLogger("NameCheckCollector")
 
 LOOKBACK_DAYS = 30
+# Band kunda (bayram tabriklari) jim mijoz guruhi oxirgi 500 chatdan chiqib ketadi (2027-01-01)
+DIALOG_LIMIT = 1500
 SEED_PATH = Path(__file__).resolve().parents[4] / "config" / "name_checks_seed.json"
 
 
@@ -165,23 +167,31 @@ async def expert_answered(
             if await _answered_in_group(client, dialog.entity, staff_ids, item.since, kappan_id):
                 return True
         except Exception:
-            logger.debug("[NAME_CHECK] group read failed: %s", title, exc_info=True)
+            logger.warning("[NAME_CHECK] client group %s not read", getattr(dialog, "id", None), exc_info=True)
     return False
 
 
-async def pending_checks(client: Any, group_id: int, kappan_id: int, now: datetime, done: Dict[str, Any]) -> List[NameCheck]:
-    """Javob kutayotgan soʻrovlar: ekspert avval, har turda eng eskisi birinchi."""
+async def pending_checks(
+    client: Any, group_id: int, kappan_id: int, now: datetime, done: Dict[str, Any],
+    answered: Optional[Set[str]] = None,
+) -> List[NameCheck]:
+    """Javob kutayotgan soʻrovlar: ekspert avval, har turda eng eskisi birinchi.
+
+    `answered` berilsa, javobi topilgan soʻrovlar kaliti unga qoʻshiladi.
+    """
     items = await collect_requests(client, group_id, now) + load_seed()
     items = [i for i in items if i.key not in done]
     replied = await kappan_replied_ids(client, group_id, kappan_id, now)
-    dialogs = [d async for d in client.iter_dialogs(limit=500)] if any(i.kind == EXPERT for i in items) else []
+    dialogs = [d async for d in client.iter_dialogs(limit=DIALOG_LIMIT)] if any(i.kind == EXPERT for i in items) else []
     staff = _staff_ids(kappan_id)
     pending: List[NameCheck] = []
     for item in items:
-        if item.key.startswith("req:") and int(item.key[4:]) in replied:
-            continue
-        if item.kind == EXPERT and await expert_answered(client, item, staff, dialogs, {group_id}, kappan_id):
-            continue
-        pending.append(item)
+        found = item.key.startswith("req:") and int(item.key[4:]) in replied
+        if not found and item.kind == EXPERT:
+            found = await expert_answered(client, item, staff, dialogs, {group_id}, kappan_id)
+        if not found:
+            pending.append(item)
+        elif answered is not None:
+            answered.add(item.key)
     pending.sort(key=lambda i: (i.kind != EXPERT, i.since))
     return pending
