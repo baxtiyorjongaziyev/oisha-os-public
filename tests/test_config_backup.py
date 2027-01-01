@@ -1,6 +1,8 @@
 """Sozlamalar faylining shifrlangan zaxirasi: faqat yopiq kalit bilan ochiladi."""
 import datetime as dt
+import io
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -73,9 +75,9 @@ def test_config_failure_alerts_without_leaking(monkeypatch):
     sent = []
     monkeypatch.setenv("GDRIVE_OFFLOAD_FOLDER_ID", "ROOT")
     monkeypatch.setattr(db_backup, "_send", sent.append)
-    monkeypatch.setattr(config_backup, "send", lambda upload: (_ for _ in ()).throw(ValueError("maxfiy qiymat")))
+    monkeypatch.setattr(config_backup, "send_all", lambda upload: (_ for _ in ()).throw(ValueError("SECRET-123")))
     assert db_backup.backup_config() is False
-    assert len(sent) == 1 and "ValueError" in sent[0] and "maxfiy" not in sent[0]
+    assert len(sent) == 1 and "ValueError" in sent[0] and "SECRET-123" not in sent[0]
 
 
 def test_config_copy_still_runs_when_database_copy_fails(monkeypatch):
@@ -84,3 +86,31 @@ def test_config_copy_still_runs_when_database_copy_fails(monkeypatch):
     monkeypatch.setattr(db_backup, "backup_config", lambda: calls.append(1) or True)
     assert db_backup.main() == 1
     assert calls == [1]
+
+
+def test_private_folder_is_sealed_as_one_archive(tmp_path, pair):
+    source = tmp_path / "private"
+    source.mkdir()
+    (source / "a.json").write_bytes(b'{"demo": 1}')
+    (source / "b.json").write_bytes(b"[]")
+    seen = {}
+    name = config_backup.send_private(
+        lambda p: seen.update({p.name: p.read_bytes()}), source, tmp_path, clock=lambda: 0)
+    assert name == "oisha-private-1970-01-01.p7m"
+    plain = pkcs7.pkcs7_decrypt_der(seen[name], *pair, [])
+    with tarfile.open(fileobj=io.BytesIO(plain)) as archive:
+        assert {m.name: archive.extractfile(m).read() for m in archive} == {"a.json": b'{"demo": 1}', "b.json": b"[]"}
+
+
+def test_missing_private_folder_is_an_error(tmp_path, pair):
+    with pytest.raises(RuntimeError, match="maxfiy papka"):
+        config_backup.send_private(lambda p: pytest.fail("yuklanmasligi kerak"), tmp_path / "yoq", tmp_path)
+
+
+def test_one_failed_copy_does_not_stop_the_other(monkeypatch):
+    done = []
+    monkeypatch.setattr(config_backup, "send", lambda upload: (_ for _ in ()).throw(RuntimeError("birinchi")))
+    monkeypatch.setattr(config_backup, "send_private", lambda upload: done.append(1) or "x")
+    with pytest.raises(RuntimeError, match="birinchi"):
+        config_backup.send_all(None)
+    assert done == [1]

@@ -40,7 +40,7 @@ DEFAULT_DIR = "/home/deploy/oisha-backups/db"
 MIN_FREE_BYTES = 1024 ** 3
 DRIVE_FOLDER_NAME = "Oisha baza zaxirasi"
 FOLDER_MIME = "application/vnd.google-apps.folder"
-COPY_KINDS = (("oisha-db-", ".sqlite.gz"), ("oisha-config-", ".p7m"))
+COPY_KINDS = (("oisha-db-", ".sqlite.gz"), ("oisha-config-", ".p7m"), ("oisha-private-", ".p7m"))
 
 
 def keep_count() -> int:
@@ -346,7 +346,7 @@ def notify_drive_failure(reason: str) -> None:
 
 
 def notify_config_failure(reason: str) -> None:
-    _send("⚠️ Server sozlamalarining shifrlangan nusxasi Google Driveʼga yuklanmadi\n"
+    _send("⚠️ Server sozlamalari yoki maxfiy papkaning shifrlangan nusxasi Google Driveʼga yuklanmadi\n"
           f"Sabab: {reason}\n"
           "Server ishlayapti, oldingi nusxalar joyida. Ertaga yana urinadi.")
 
@@ -357,7 +357,7 @@ def backup_config() -> bool:
     try:
         from scripts import config_backup
 
-        name = config_backup.send(send_to_drive)
+        name = config_backup.send_all(send_to_drive)
     except Exception as exc:  # noqa: BLE001 - one plain alert for any failure
         reason = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
         print(f"Config backup failed: {reason}", file=sys.stderr)
