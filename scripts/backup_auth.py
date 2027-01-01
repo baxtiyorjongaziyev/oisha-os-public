@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 VERSION = "oisha-backup-v1"
 DOMAIN = b"oisha-backup-v1\x00"
 MAX_ENVELOPE = 192 * 1024 * 1024
-NAME = re.compile(r"oisha-(?:config|private)-\d{4}-\d{2}-\d{2}\.p7m\Z")
+NAME = re.compile(r"oisha-(?:config|private)-\d{4}-\d{2}-\d{2}(?:-[0-9a-f]{32})?\.p7m\Z")
 
 
 def _canonical(body: dict) -> bytes:

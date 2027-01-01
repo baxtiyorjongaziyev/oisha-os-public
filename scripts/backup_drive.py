@@ -23,7 +23,7 @@ def _upload(service, path: Path, root: str, keep: int | None) -> str:
     same = db._list(service, f"'{folder}' in parents and name = '{db._q(path.name)}' and trashed = false")
     match = next((f for f in same if _same(f, local_sum, local_size, encrypted)), None)
     if encrypted and same:
-        if match:
+        if match and all(_same(f, local_sum, local_size, True) for f in same):
             return match["id"]
         raise RuntimeError("dated encrypted backup already exists; existing copies were preserved")
     if match:

@@ -62,7 +62,7 @@ Drive papkasini topish, shu kunning nusxasini tekshirish va yuklash bitta hostda
 `.drive-upload.lock` bilan ketma-ket bajariladi. Aynan bir faylni qayta yuborish SHA-256 bilan
 aniqlanadi. Shu nomdagi boshqa ciphertext boʻlsa, eski fayl saqlanadi va xato qaytadi.
 CMS tasodifiy shifrlaydi: qayta hosil qilingan shu kunning arxivi aynan qayta yuborish hisoblanmaydi.
-Oʻsha kun uchun ikkinchi yangi nusxa avtomatik olinmaydi; bu ataylab tanlangan saqlash cheklovi.
+Har snapshot yangi generation ID oladi; bir kunda bir nechta avlod saqlanishi mumkin.
 Qulf turli hostlar yoki turli qulf papkalari oʻrtasida ishlamaydi: yozuvchi faqat bitta server.
 
 ## Yangi nusxani oflayn tiklash
@@ -103,3 +103,13 @@ alohida izolyatsiyalangan muhitda eski tiklash tartibi ishlatiladi.
 Tiklash kaliti yoki sertifikatni almashtirish bu patch vazifasiga kirmaydi. Eski yopiq
 kalitni u bilan shifrlangan nusxalar (Drive savati ham) bor ekan saqlang. Imzolash kaliti
 almashsa ham oldingi ochiq tekshirish kalitlarini tegishli nusxalar uchun oflayn saqlang.
+
+## CI review aniqliklari
+
+Har yangi yuklash nomi sanadan keyin tasodifiy 32 belgili generation ID oladi. Shu sabab
+bir kun ichidagi keyingi snapshot ham saqlanadi; eski in-flight nusxa yangi avlodni
+toʻxtatmaydi. Aynan bir nomli mavjud fayllar orasida bittasi farq qilsa ham upload xato
+bilan tugaydi. Sana eski nomlar uchun ham qoʻllanadi; ishonchli inventarsiz avtomatik
+eng yangi avlod tanlanmaydi. Arxiv yoʻli UTF-8 da 512 baytdan va 16 qismdan oshmaydi;
+backslash/colon nomlar snapshot vaqtida rad etiladi. Bu chegaralar tar overheadini ham
+cheklaydi. 2048 limit sunʼiy ildizga emas, arxivdagi haqiqiy yozuvlarga tegishli.

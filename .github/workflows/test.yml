@@ -60,6 +60,7 @@ jobs:
               - 'marketing-os/backend/**'
             python:
               - 'src/**'
+              - 'scripts/**'
               - 'tests/**'
               - 'requirements*.txt'
               - 'pyproject.toml'

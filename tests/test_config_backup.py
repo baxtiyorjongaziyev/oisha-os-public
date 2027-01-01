@@ -43,6 +43,7 @@ def pair(tmp_path, monkeypatch):
     path = tmp_path / "cert.pem"
     path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     monkeypatch.setattr(config_backup, "CERT_PATH", path)
+    monkeypatch.setattr(config_backup, "generation_id", lambda: "0" * 32)
     signing = Ed25519PrivateKey.generate()
     monkeypatch.setattr(backup_auth, "signing_key", lambda: signing)
     monkeypatch.setenv("OISHA_BACKUP_WRITERS_LOCKED", "1")
@@ -54,7 +55,7 @@ def test_sealed_copy_opens_only_with_private_key(tmp_path, pair):
     source.write_bytes(SAMPLE)
     seen = {}
     name = config_backup.send(lambda p: seen.update({p.name: p.read_bytes()}), source, tmp_path, clock=lambda: 0)
-    assert name == "oisha-config-1970-01-01.p7m"
+    assert name == "oisha-config-1970-01-01-00000000000000000000000000000000.p7m"
     assert b"DEMO_NAME" not in seen[name] and b"qiymat" not in seen[name]
     assert pkcs7.pkcs7_decrypt_der(unseal(seen[name], name), *pair, []) == SAMPLE
     assert not list(tmp_path.rglob("*.p7m"))
@@ -113,7 +114,7 @@ def test_private_folder_is_sealed_as_one_archive(tmp_path, pair):
     seen = {}
     name = config_backup.send_private(
         lambda p: seen.update({p.name: p.read_bytes()}), source, tmp_path, clock=lambda: 0)
-    assert name == "oisha-private-1970-01-01.p7m"
+    assert name == "oisha-private-1970-01-01-00000000000000000000000000000000.p7m"
     plain = pkcs7.pkcs7_decrypt_der(unseal(seen[name], name), *pair, [])
     with tarfile.open(fileobj=io.BytesIO(plain)) as archive:
         assert {m.name: archive.extractfile(m).read() for m in archive} == {"a.conf": b'{"demo": 1}', "b.env": b"[]"}

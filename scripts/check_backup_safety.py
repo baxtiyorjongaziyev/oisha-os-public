@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-TESTS = ("test_db_backup.py", "test_config_backup.py", "test_backup_safety.py")
+TESTS = ("test_db_backup.py", "test_config_backup.py", "test_backup_safety.py", "test_backup_publication.py")
 
 
 def main() -> int:

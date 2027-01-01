@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 
 MAX_FILES = 2048
 MAX_BYTES = 64 * 1024 * 1024
-MAX_TAR_BYTES = MAX_BYTES + MAX_FILES * 2048
+MAX_TAR_BYTES = MAX_BYTES + MAX_FILES * 4096 + 10240
 
 
 def _fingerprint(meta):
@@ -43,6 +43,8 @@ def _scan(fd, prefix="", result=None):
         # The deployed layout includes only the private subtree and root conf/env files.
         if not prefix and name != "oisha-private" and not name.endswith((".conf", ".env")):
             continue
+        if "\\" in relative or ":" in relative or len(relative.encode("utf-8")) > 512 or len(relative.split("/")) > 16:
+            raise RuntimeError("private source path exceeds archive constraints")
         meta = os.stat(name, dir_fd=fd, follow_symlinks=False)
         if stat.S_ISDIR(meta.st_mode):
             if not prefix and name != "oisha-private":
@@ -61,7 +63,7 @@ def _scan(fd, prefix="", result=None):
             result[relative] = _fingerprint(meta)
         else:
             raise RuntimeError("private source contains a link or special file")
-        if len(result) > MAX_FILES:
+        if len(result) - 1 > MAX_FILES:
             raise RuntimeError("private snapshot has too many entries")
     return result
 
