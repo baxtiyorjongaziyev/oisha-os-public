@@ -237,14 +237,21 @@ def amo_session() -> Any:
     return session
 
 
-def _get_paged(session: Any, base: str, path: str, params: List[Tuple[str, Any]], key: str, max_pages: int = 20) -> List[Dict[str, Any]]:
+def _get_paged(
+    session: Any, base: str, path: str, params: List[Tuple[str, Any]], key: str,
+    max_pages: int = 20, *, strict: bool = False,
+) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     for page in range(1, max_pages + 1):
         resp = session.get(f"{base}{path}", params=[*params, ("page", page)], timeout=30)
         if resp.status_code == 204:
+            if strict and page > 1:
+                raise RuntimeError(f"amoCRM {path} missing advertised page {page}")
             return items
         resp.raise_for_status()
         payload = resp.json()
+        if strict and (resp.status_code != 200 or not isinstance(payload.get("_embedded", {}).get(key), list)):
+            raise RuntimeError(f"amoCRM {path} incomplete")
         items.extend(payload.get("_embedded", {}).get(key, []) or [])
         if not payload.get("_links", {}).get("next"):
             return items

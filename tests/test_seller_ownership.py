@@ -66,6 +66,8 @@ class FakeAmo:
         if url.endswith("/api/v4/leads"):
             rows = [self.leads[i] for i in ids if i in self.leads]
             return Resp(200, {"_embedded": {"leads": rows}}) if rows else Resp(204)
+        if url.endswith("/api/v4/tasks"):
+            return Resp(204)
         if url.endswith("/notes"):
             return Resp(200, {"_embedded": {"notes": self.notes}}) if self.notes else Resp(204)
         if url.endswith("/api/v4/events"):

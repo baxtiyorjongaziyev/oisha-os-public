@@ -34,10 +34,13 @@ def _esc(text: str) -> str:
     return html.escape(text or "", quote=False)
 
 
-def _next(row) -> str:
+def _next(row, now: datetime) -> str:
     i, state = row["id"], row["state"]
     if state == "yopildi":
         return "👉 Ish yopildi, boshqa qadam kerak emas."
+    if dg.needs_new_due(row, now):
+        return (f"👉 Sabab va yangi muddatni taklif qiling: <code>/v {i} savol sabab va sana</code>\n"
+                f"Rahbar bilan kelishing: <code>/v {i} muddat YYYY-MM-DD HH:MM</code>")
     if state in dg._BOSS_STEP:
         text, cmd = dg._BOSS_STEP[state]
         who = "rahbar"
@@ -60,7 +63,7 @@ def card(row, last, now: datetime) -> str:
         note = dg.plain_note(last["note"])
         said = f": «{_esc(dg._short(note, 120))}»" if note and note != row["due"] else ""
         lines.append(f"💬 Oxirgi: {ACTION_WORDS.get(last['action'], _esc(last['action']))}{said}")
-    lines.append(_next(row))
+    lines.append(_next(row, now))
     return "\n".join(lines)
 
 

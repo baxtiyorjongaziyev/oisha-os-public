@@ -19,7 +19,7 @@ async def test_shutdown_preserves_an_active_reminder_batch(monkeypatch):
 
     entered, release = asyncio.Event(), asyncio.Event()
     delivered = []
-    batches = Mock(return_value=[([1, 2], "synthetic")])
+    batches = Mock(return_value=[Mock(uid=uid, text=lambda: "synthetic", receipts=lambda: []) for uid in (1, 2)])
 
     async def notify(bot, uid, body, admin, **_):
         entered.set()

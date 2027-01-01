@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src.private_identity import real_text
+from src.services.call_analytics.contact_evidence import linked_calls, scheduled_callbacks
 from src.services.call_analytics.sales_control import (
     BOT_USER_ID, PIPELINE_ID, SELLER_FIELD_ID, UNASSIGNED, _answered, _base_url, _get_paged, _int,
     amo_session, is_real_lead, norm_phone, read_access_token, seller_slug,
@@ -82,7 +83,8 @@ def last_contact_ts(events: Iterable[Dict[str, Any]], created_at: int, before_ts
     times = [_int(created_at)]
     for ev in events:
         ts = _int(ev.get("created_at"))
-        if ts and ts < before_ts and _is_contact(ev) and not any(abs(ts - s) <= OWN_CALL_GAP for s in skip):
+        own_call = ev.get("type") != "outgoing_chat_message" and any(abs(ts - s) <= OWN_CALL_GAP for s in skip)
+        if ts and ts < before_ts and _is_contact(ev) and not own_call:
             times.append(ts)
     return max(times)
 
@@ -168,7 +170,7 @@ def _leads_by_ids(session: Any, base: str, ids: Iterable[int]) -> List[Dict[str,
     for i in range(0, len(ids), 50):
         out += _get_paged(session, base, "/api/v4/leads", [
             ("limit", 250), ("with", "contacts"), *[("filter[id][]", x) for x in ids[i:i + 50]],
-        ], "leads", max_pages=2)
+        ], "leads", max_pages=2, strict=True)
     return out
 
 
@@ -189,7 +191,7 @@ def tag_seller(name):
 
 
 def open_leads_by_phone(session: Any, base: str, phone: str) -> List[Dict[str, Any]]:
-    contacts = _get_paged(session, base, "/api/v4/contacts", [("query", phone), ("with", "leads"), ("limit", 50)], "contacts", max_pages=2)
+    contacts = _get_paged(session, base, "/api/v4/contacts", [("query", phone), ("with", "leads"), ("limit", 50)], "contacts", max_pages=2, strict=True)
     lead_ids = set()
     for c in contacts:
         if phone not in _phones(c):
@@ -206,7 +208,25 @@ def lead_contact_events(session: Any, base: str, lead_id: int, from_ts: int, to_
         ("limit", 100), ("filter[entity]", "lead"), ("filter[entity_id][]", lead_id),
         ("filter[created_at][from]", from_ts), ("filter[created_at][to]", to_ts),
         *[(f"filter[type][{i}]", t) for i, t in enumerate(CONTACT_TYPES)],
-    ], "events", max_pages=10)
+    ], "events", max_pages=10, strict=True)
+
+
+def _prior_activity(
+    session: Any, base: str, lead: dict, at: int, gap: int = 0, skip: Iterable[int] = (), attempts: Iterable[int] = (),
+) -> int:
+    """Use the same call evidence as the daily warning, excluding the new caller."""
+    lid = _int(lead["id"])
+    since = at - OWNERSHIP_DAYS * DAY
+    events = lead_contact_events(session, base, lid, since, at - 1)
+    prior = (e for e in events if e.get("type") == "outgoing_chat_message" or _int(e.get("created_at")) < at - gap)
+    # Only an outgoing event can be explained by a missed outgoing attempt.
+    prior = (e for e in prior if e.get("type") != "outgoing_call" or
+             not any(abs(_int(e["created_at"]) - t) <= OWN_CALL_GAP for t in attempts))
+    last = last_contact_ts(prior, _int(lead.get("created_at")), at, skip)
+    if at - last < OWNERSHIP_DAYS * DAY:
+        return last
+    times = linked_calls(session, base, [lead], since, at - gap, scoped=True)[lid]
+    return max((t for t in times if not any(abs(t - s) <= OWN_CALL_GAP for s in skip)), default=last)
 
 
 def _note_text(item: OwnershipItem, display: Dict[str, str]) -> str:
@@ -218,13 +238,11 @@ def _note_text(item: OwnershipItem, display: Dict[str, str]) -> str:
     return f"{NOTE_PREFIX}: {OWNERSHIP_DAYS} kundan ortiq aloqa boʻlmagan, {new} gaplashdi. «Sotuvchi» {old} → {new}."
 
 
-def apply_change(session: Any, base: str, item: OwnershipItem, display: Dict[str, str]) -> bool:
+def apply_change(session: Any, base: str, item: OwnershipItem, display: Dict[str, str], first_ts: int) -> bool:
     enum = SELLER_ENUMS.get(item.seller)
     if not enum:
         return False
-    payload = {
-        "custom_fields_values": [{"field_id": SELLER_FIELD_ID, "values": [{"enum_id": enum}]}],
-    }
+    payload = {"custom_fields_values": [{"field_id": SELLER_FIELD_ID, "values": [{"enum_id": enum}]}]}
     if item.answered:
         from src.handlers.group_lead_crm import _is_seller_ownership_tag
         from src.services.core.crm.privacy_exclusions import is_private_contact
@@ -244,6 +262,12 @@ def apply_change(session: Any, base: str, item: OwnershipItem, display: Dict[str
             else:
                 keep.append({"name": name})
         payload["_embedded"] = {"tags": [*keep, {"name": item.seller.capitalize()}]}
+    try:
+        if item.kind == "reassigned" and item.lead_id in scheduled_callbacks(session, base, first_ts, item.lead_id):
+            return False
+    except Exception:
+        logger.warning("[OWNERSHIP] callback recheck failed for %s", item.lead_id)
+        return False
     resp = session.patch(f"{base}/api/v4/leads/{item.lead_id}", json=payload, timeout=30)
     resp.raise_for_status()
     try:
@@ -300,37 +324,31 @@ def early_changes(
             _int(c.get("start_time")) for c in calls
             if account_slugs.get(str(c.get("user_account") or "").lower()) == after and norm_phone(c.get("client_number")) in phones
         ]
-        evs = lead_contact_events(session, base, lid, ts - OWNERSHIP_DAYS * DAY, ts - 1)
-        days = max(0, (ts - last_contact_ts(evs, _int(lead.get("created_at")), ts, own)) // DAY)
+        days = max(0, (ts - _prior_activity(session, base, lead, ts, skip=own)) // DAY)
         if days < OWNERSHIP_DAYS:
             out.append(OwnershipItem("early_change", lid, str(lead.get("name") or f"#{lid}"), after, before, days=days))
     return out
 
 
 def _check_phone(
-    session: Any, base: str, phone: str, caller: str, first_ts: int,
+    session: Any, base: str, phone: str, caller: str, first_ts: int, attempts: Iterable[int] = (),
 ) -> Optional[OwnershipItem]:
     leads = open_leads_by_phone(session, base, phone)
-    if len(leads) != 1:
+    if len(leads) != 1 or seller_slug(leads[0]) == caller:
         return None
     lead = leads[0]
     current = seller_slug(lead)
-    if current == caller:
+    last = 0 if current == UNASSIGNED else _prior_activity(session, base, lead, first_ts, gap=60, attempts=attempts)
+    item = decide(lead, caller, last, first_ts)
+    if item and item.kind == "reassigned" and item.lead_id in scheduled_callbacks(session, base, first_ts, item.lead_id):
         return None
-    events = lead_contact_events(session, base, _int(lead.get("id")), first_ts - OWNERSHIP_DAYS * DAY, first_ts - 60)
-    return decide(lead, caller, last_contact_ts(events, _int(lead.get("created_at")), first_ts - 60), first_ts)
+    return item
 
 
 def run_ownership(
-    calls: List[Dict[str, Any]],
-    account_slugs: Dict[str, str],
-    start_ts: int,
-    end_ts: int,
-    display: Optional[Dict[str, str]] = None,
-    token: Optional[str] = None,
-    session: Any = None,
-    base: Optional[str] = None,
-    mode: Optional[str] = None,
+    calls: List[Dict[str, Any]], account_slugs: Dict[str, str], start_ts: int, end_ts: int,
+    display: Optional[Dict[str, str]] = None, token: Optional[str] = None, session: Any = None,
+    base: Optional[str] = None, mode: Optional[str] = None,
 ) -> Optional[List[OwnershipItem]]:
     """15 kun qoidasini qoʻllaydi. ``None`` - amoCRM oʻqilmadi; ``[]`` - hech narsa yoʻq."""
     mode = mode or ownership_mode()
@@ -346,10 +364,17 @@ def run_ownership(
         session.headers.update({"Authorization": f"Bearer {token}"})
         base = base or _base_url()
         items: List[OwnershipItem] = []
-        todo = hour_conversations(calls, account_slugs, start_ts, end_ts)
+        todo = hour_conversations(calls, account_slugs, start_ts, end_ts, connected_only=True)
         for phone, (caller, first_ts) in sorted(todo.items()):
             try:
-                item = _check_phone(session, base, phone, caller, first_ts)
+                attempts = [
+                    _int(c.get("start_time")) for c in calls
+                    if account_slugs.get(str(c.get("user_account") or "").lower()) == caller
+                    and norm_phone(c.get("client_number")) == phone and 0 < _int(c.get("start_time")) < first_ts
+                    and _int(c.get("direction", 1)) == 1
+                    and (not _answered(c) or _int(c.get("duration")) <= 0)
+                ]
+                item = _check_phone(session, base, phone, caller, first_ts, attempts)
             except Exception as exc:  # noqa: BLE001 - bitta raqam xatosi qolganlarini toʻxtatmaydi
                 logger.warning("[OWNERSHIP] raqam tekshirilmadi: %s", type(exc).__name__)
                 continue
@@ -357,7 +382,9 @@ def run_ownership(
                 continue
             if item.kind in ("assigned", "reassigned") and mode == "live":
                 try:
-                    item.applied = apply_change(session, base, item, display)
+                    item.applied = apply_change(session, base, item, display, first_ts)
+                    if not item.applied:
+                        continue
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("[OWNERSHIP] maydon oʻzgarmadi %s: %s", item.lead_id, type(exc).__name__)
                     item.failed = True

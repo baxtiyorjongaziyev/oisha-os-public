@@ -80,8 +80,8 @@ def test_reminder(run, monkeypatch):
     start = d.now()
     monkeypatch.setattr(d, "now", lambda: start + timedelta(hours=5))
     sent = h.alerts()
-    assert {tuple(t) for t, _ in sent} == {(1,), (2,)}
-    assert all("vaqti oʻtdi" in body and "Mezon" not in body for _, body in sent)
+    assert {batch.uid for batch in sent} == {1, 2}
+    assert all("vaqti oʻtdi" in batch.text() and "Mezon" not in batch.text() for batch in sent)
     assert not h.alerts()
     monkeypatch.setattr(d, "now", lambda: start + timedelta(hours=10))
     run(2, "1 ol")

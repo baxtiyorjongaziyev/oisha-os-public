@@ -3,15 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import html
-import logging
 import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from src.private_identity import real_text
 from src.services.core.name_checks.models import EXPERT, NameCheck
-
-logger = logging.getLogger("NameCheckDigest")
 
 KAPPANBOY_TOPIC_ID = 17141  # Sotuv guruhi, "Kappanboy leads" topici
 SEND_HOUR, SEND_MINUTE = 9, 30
@@ -76,19 +73,19 @@ def parse_done_numbers(text: str, total: int) -> List[int]:
 
 
 async def get_done(db: Any) -> Dict[str, Any]:
-    try:
-        value = await db.get_state(DONE_KEY)
-    except Exception:
-        logger.warning("[NAME_CHECK] done state read failed", exc_info=True)
+    """Only a missing record is empty. The job retries a failed read without posting."""
+    value = await db.get_state(DONE_KEY)
+    if value is None:
         return {}
-    return value if isinstance(value, dict) else {}
+    if not isinstance(value, dict):
+        raise TypeError("Invalid name-check completion state")
+    return value
 
 
 async def mark_done(db: Any, keys: List[str], actor: str, now: datetime) -> None:
     """Belgilarni qoʻshadi. Baza oʻqilmasa xato koʻtaradi: aks holda eski belgilar oʻchib ketardi."""
     async with _done_lock:
-        value = await db.get_state(DONE_KEY)
-        done = value if isinstance(value, dict) else {}
+        done = dict(await get_done(db))
         for key in keys:
             for part in key.split("|"):  # birlashtirilgan nusxalar (tekshiruv_group.merge_unique)
                 done[part] = {"by": actor, "at": now.isoformat()}
