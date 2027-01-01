@@ -21,7 +21,7 @@ due = 0.0
 GET_TEMPFAIL = 75
 
 
-def _retry_after(value: str) -> int:
+def retry_after_seconds(value: str) -> int:
     value = value.strip()
     if not value:
         return 0
@@ -66,7 +66,7 @@ def _wait(budget: float, replayable: bool) -> float:
     global due
     with lock:
         pause = max(_cooldown(), due - time.monotonic())
-        if pause > min(300, budget):
+        if pause > budget:
             _defer(replayable)
         time.sleep(pause)
         due = time.monotonic() + 1.1
@@ -77,7 +77,7 @@ def _limited(response, attempt: int, replayable: bool, retries: int) -> None:
     global due
     response.close()
     backoff = min(240, 30 * 2 ** attempt) + secrets.randbelow(6)
-    delay = max(backoff, _retry_after(response.headers.get("Retry-After", "")))
+    delay = max(backoff, retry_after_seconds(response.headers.get("Retry-After", "")))
     with lock:
         _cooldown(delay)
         due = max(due, time.monotonic() + delay)
@@ -91,7 +91,8 @@ def paced(self, request, **kwargs):
     if not (url.hostname or "").endswith((".amocrm.ru", ".amocrm.com")):
         return original(self, request, **kwargs)
     replayable = request.method == "GET" and request.body is None
-    retries, budget = (5, 720) if "--all-existing" in sys.argv else (2, 120)
+    daily = "--all-existing" in sys.argv
+    retries, budget = (5, 3600) if daily else (2, 120)
     limits = transport = 0
     while True:
         budget = _wait(budget, replayable)
@@ -99,8 +100,13 @@ def paced(self, request, **kwargs):
             response = original(self, request, **kwargs)
         except (requests.ConnectionError, requests.ReadTimeout,
                 requests.exceptions.ChunkedEncodingError) as error:
-            if (not replayable or transport >= 2
+            if (not replayable
                     or isinstance(error, (requests.exceptions.SSLError, requests.exceptions.ProxyError))):
+                raise
+            if transport >= 2:
+                if daily:
+                    print("archive GET transport retries exhausted", flush=True)
+                    raise SystemExit(GET_TEMPFAIL) from error
                 raise
             transport += 1
             print("archive GET retry", transport, type(error).__name__, flush=True)

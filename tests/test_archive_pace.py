@@ -88,6 +88,19 @@ def test_daily_can_recover_on_fifth_retry(worker):
     assert worker.sent[-1] - worker.sent[0] <= 720
 
 
+def test_daily_honors_extended_server_delay_without_restart_loop(worker):
+    pace.sys.argv = ["archive.py", "--all-existing"]
+    worker.run(reply(429, "1200"), reply(200))
+    assert worker.sent[-1] - worker.sent[0] == 1200
+
+
+def test_exhausted_daily_connection_retries_defer_job(worker):
+    pace.sys.argv = ["archive.py", "--all-existing"]
+    with pytest.raises(SystemExit) as exc:
+        worker.run(*(requests.ReadTimeout() for _ in range(3)))
+    assert exc.value.code == 75
+
+
 def test_too_long_retry_after_defers_before_another_request(worker):
     with pytest.raises(SystemExit) as exc:
         worker.run(reply(429, "420"))

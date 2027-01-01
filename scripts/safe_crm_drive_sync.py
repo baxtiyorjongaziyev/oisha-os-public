@@ -51,6 +51,29 @@ def report_telegram(message: str) -> bool:
     return True
 
 
+async def read_page(amo: AmoCRMSync, url: str, params: dict):
+    """Bounded retry for unwrapped CLI reads. Scheduled jobs handle 429 in the transport."""
+    from scripts.archive_pace import retry_after_seconds
+
+    refreshed = False
+    for attempt in range(7):
+        response = await amo._request_with_auth(requests.get, url, params=params, timeout=35)
+        if attempt == 6:
+            return response
+        if response.status_code == 401 and not refreshed:
+            if not await asyncio.to_thread(amo.refresh_token):
+                raise RuntimeError("amoCRM authentication failed on backfill")
+            refreshed = True
+            continue
+        if response.status_code != 429:
+            return response
+        delay = max(min(60, 5 * 2 ** attempt),
+                    retry_after_seconds(getattr(response, "headers", {}).get("Retry-After", "")))
+        if delay > 300:
+            raise RuntimeError("CRM requested extended HTTP 429 cooldown")
+        await asyncio.sleep(delay)
+
+
 async def fetch_all_leads(
     amo: AmoCRMSync, *, page_size: int = 250, max_pages: int = 100
 ):
@@ -59,27 +82,7 @@ async def fetch_all_leads(
     seen: set[int] = set()
     for page in range(1, max_pages + 1):
         params = {"page": page, "limit": page_size, "order[created_at]": "asc"}
-        response = await amo._request_with_auth(
-            requests.get, f"{amo.base_url}/api/v4/leads",
-            params=params, timeout=35,
-        )
-        if response.status_code == 401:
-            refreshed = await asyncio.to_thread(amo.refresh_token)
-            if not refreshed:
-                raise RuntimeError("amoCRM authentication failed on backfill")
-            response = await amo._request_with_auth(
-                requests.get, f"{amo.base_url}/api/v4/leads",
-                params=params, timeout=35,
-            )
-        for attempt in range(6):
-            if response.status_code != 429:
-                break
-            # amoCRM rate limit: back off instead of aborting the whole scan.
-            await asyncio.sleep(min(60, 5 * 2 ** attempt))
-            response = await amo._request_with_auth(
-                requests.get, f"{amo.base_url}/api/v4/leads",
-                params=params, timeout=35,
-            )
+        response = await read_page(amo, f"{amo.base_url}/api/v4/leads", params)
         if response.status_code == 204:
             return
         if response.status_code != 200:
@@ -100,18 +103,17 @@ async def fetch_all_leads(
     raise RuntimeError(f"Backfill exceeded max_pages={max_pages}; incomplete scan")
 
 
-async def attachment_leads(amo: AmoCRMSync, max_pages: int) -> set[int]:
+async def attachment_leads(amo: AmoCRMSync, scope: list[int], max_pages: int) -> set[int]:
     """Discover candidates only. Never use this index as proof for a write."""
     amo._load_token()
     candidates: set[int] = set()
     seen: set[int] = set()
     url = f"{amo.base_url}/api/v4/leads/notes"
     filters = {f"filter[note_type][{i}]": t for i, t in enumerate(sorted(FILE_NOTE_TYPES))}
+    filters.update({f"filter[entity_id][{i}]": identifier for i, identifier in enumerate(scope)})
     for page in range(1, max_pages + 1):
         params = {**filters, "order[id]": "asc", "limit": 250, "page": page}
-        response = await amo._request_with_auth(requests.get, url, params=params, timeout=35)
-        if response.status_code == 401 and await asyncio.to_thread(amo.refresh_token):
-            response = await amo._request_with_auth(requests.get, url, params=params, timeout=35)
+        response = await read_page(amo, url, params)
         if response.status_code == 204:
             return candidates
         if response.status_code != 200:
@@ -130,7 +132,9 @@ async def attachment_leads(amo: AmoCRMSync, max_pages: int) -> set[int]:
             candidates.add(int(note["entity_id"]))
         if not data.get("_links", {}).get("next") and len(notes) < 250:
             return candidates
-    raise RuntimeError("Incomplete CRM attachment index: page limit exceeded")
+    # A very busy batch must not prevent other batches from being archived.
+    LOG.warning("CRM attachment index page cap reached, checking batch individually")
+    return set(scope)
 
 
 async def check_drive_access(drive: GoogleDriveSync, root: str) -> dict:
@@ -283,27 +287,30 @@ async def main() -> None:
             stats["errors"] += 1
 
     try:
-        if args.stage_existing and (args.recent or args.all_existing):
-            candidates = await attachment_leads(amo, args.max_pages)
-            LOG.info("CRM attachment index: %d candidate leads", len(candidates))
         if args.lead_id:
             lead = await amo.get_lead(args.lead_id)
             if not lead:
                 raise RuntimeError(f"Lead {args.lead_id} not found or inaccessible")
-            await process(lead)
+            leads = [lead]
         elif args.recent:
             if not 1 <= args.recent <= 250:
                 parser.error("--recent must be between 1 and 250")
-            recent = await amo.get_leads(
+            leads = await amo.get_leads(
                 limit=args.recent, **{"order[created_at]": "desc"}
             )
             if amo.last_error:
                 raise RuntimeError(f"amoCRM recent list unavailable: {amo.last_error}")
-            for lead in recent:
-                await process(lead)
         else:
-            async for lead in fetch_all_leads(amo, max_pages=args.max_pages):
-                await process(lead)
+            leads = [lead async for lead in fetch_all_leads(amo, max_pages=args.max_pages)]
+        if args.stage_existing and not args.lead_id:
+            candidates = set()
+            for start in range(0, len(leads), 100):
+                scope = [int(item["id"]) for item in leads[start:start + 100]]
+                matches = await attachment_leads(amo, scope, args.max_pages)
+                candidates.update(matches.intersection(scope))
+            LOG.info("CRM attachment index: %d candidate leads", len(candidates))
+        for lead in leads:
+            await process(lead)
     except Exception:
         stats["errors"] += 1
         LOG.exception("CRM scan stopped before completion")

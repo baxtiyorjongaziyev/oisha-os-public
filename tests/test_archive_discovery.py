@@ -50,6 +50,9 @@ def test_poll_reads_only_candidates_in_scope_across_pages(poll):
     automation.stage_lead.assert_awaited_once_with(55)
     assert amo._request_with_auth.await_count == 2
     assert amo._request_with_auth.await_args.kwargs["params"]["page"] == 2
+    for request in amo._request_with_auth.await_args_list:
+        params = request.kwargs["params"]
+        assert {v for k, v in params.items() if k.startswith("filter[entity_id]")} == set(range(1, 101))
 
 
 @pytest.mark.parametrize("invalid", [
@@ -81,11 +84,37 @@ def test_daily_counts_all_leads_but_rechecks_only_matches(poll, monkeypatch, cap
     amo, automation = poll
     monkeypatch.setattr(sys, "argv", ["sync", "--all-existing", "--stage-existing"])
     amo._request_with_auth.side_effect = [
-        page([{"id": 2, "entity_id": 7, "note_type": "attachment"}]),
         Mock(status_code=200, json=lambda: {"_embedded": {"leads": [{"id": 7}, {"id": 8}]}}),
+        page([{"id": 2, "entity_id": 7, "note_type": "attachment"}]),
     ]
     with caplog.at_level("INFO"):
         asyncio.run(sync.main())
     automation.stage_lead.assert_awaited_once_with(7)
     assert "Tekshirilgan bitimlar: 2" in caplog.text
     assert "Xatolar: 0" in caplog.text
+
+
+def test_page_cap_falls_back_only_for_busy_batch(poll, monkeypatch):
+    amo, automation = poll
+    monkeypatch.setattr(sys, "argv", ["sync", "--recent", "101", "--stage-existing", "--max-pages", "1"])
+    amo.get_leads.return_value.append({"id": 101})
+    amo._request_with_auth.side_effect = [
+        Mock(status_code=204),
+        page([{"id": 9, "entity_id": 101, "note_type": "attachment"}], more=True),
+    ]
+    asyncio.run(sync.main())
+    automation.stage_lead.assert_awaited_once_with(101)
+    assert amo._request_with_auth.await_args.kwargs["params"]["filter[entity_id][0]"] == 101
+
+
+def test_direct_cli_retries_the_same_index_page(poll, monkeypatch):
+    amo, automation = poll
+    pause = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", pause)
+    amo._request_with_auth.side_effect = [
+        Mock(status_code=429, headers={"Retry-After": "65"}),
+        page([{"id": 4, "entity_id": 1, "note_type": "attachment"}]),
+    ]
+    asyncio.run(sync.main())
+    pause.assert_awaited_once_with(65)
+    automation.stage_lead.assert_awaited_once_with(1)
