@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Set
 
 logger = logging.getLogger(__name__)
 
 VOICE_KEY = "_voice"  # ovoz yozish qarori chiqquncha tahlil bilan birga turadi
+
+_uploads: Set["asyncio.Task[Any]"] = set()  # havola saqlanmasa, yuklash yarim yoʻlda yoʻqolishi mumkin
 
 
 class SalesCoachVoiceMixin:
@@ -21,7 +23,7 @@ class SalesCoachVoiceMixin:
             from src.services.core.salescoach_sync import get_salescoach_sync
             salescoach = get_salescoach_sync()
             if salescoach.enabled:
-                asyncio.create_task(
+                task = asyncio.create_task(
                     salescoach.upload_voice(
                         audio_bytes=audio_bytes,
                         customer_phone=phone,
@@ -29,5 +31,7 @@ class SalesCoachVoiceMixin:
                         ext=mime_type.split("/")[-1] if "/" in mime_type else "ogg",
                     )
                 )
+                _uploads.add(task)
+                task.add_done_callback(_uploads.discard)
         except Exception as exc:
             logger.warning("[CALL] Failed to queue audio for SalesCoach AI: %s", exc)
