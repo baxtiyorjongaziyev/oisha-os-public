@@ -75,7 +75,7 @@ def describe_task(task: Dict[str, Any]) -> str:
 def task_action(task: Dict[str, Any], role: str) -> str:
     if role == "finance":
         return f"{task['name']} boʻyicha kutilayotgan toʻlovni undirish"
-    if "Shartnoma" in task["stage"]:
+    if "shartnoma" in task["stage"].casefold():
         return f"{task['name']} bilan shartnomani imzolatib, avansni olish"
     return f"{task['name']} bilan kelishuvni yopib, toʻlovga olib chiqish"
 
