@@ -42,13 +42,13 @@ def _normalize(raw):
     return ""
 
 
-def listed(text):
-    """Distinct numbers in the order the customer wrote them."""
-    if not isinstance(text, str) or stopped(text):
+def phone_candidates(text, *, for_sales):
+    """Privacy checks must also see numbers on price lines and in opt-outs."""
+    if not isinstance(text, str) or (for_sales and stopped(text)):
         return ()
     choices = {}
     for line in text.splitlines():
-        if _IGNORE.search(line):
+        if for_sales and _IGNORE.search(line):
             continue
         clean = _LINK.sub(" ", _WA.sub(r" +\1 ", line))
         for match in _DIGITS.finditer(clean):
@@ -56,6 +56,11 @@ def listed(text):
             if number:
                 choices[number] = True
     return tuple(choices)
+
+
+def listed(text):
+    """Distinct numbers in the order the customer wrote them."""
+    return phone_candidates(text, for_sales=True)
 
 
 def numbers(text):

@@ -8,7 +8,9 @@ import time
 from dataclasses import dataclass
 
 from ..chat_manager import store
-from .direct_sources import instagram, listed, stopped
+from ..crm.phone_blacklist import is_excluded_phone
+from ..crm.privacy_exclusions import is_private_chat, is_private_contact
+from .direct_sources import instagram, listed, phone_candidates, stopped
 
 log = logging.getLogger(__name__)
 _RETENTION = 7 * 86400
@@ -50,8 +52,31 @@ def _record(key, text, when):
                    (key, number, when))
 
 
+def private_number(text):
+    return any(is_excluded_phone(number) or is_private_contact(phone=number)
+               for number in phone_candidates(text, for_sales=False))
+
+
+def _cancel_previous(key, when):
+    """Block a pending callback without creating any new row for a private message."""
+    with store._conn() as db:
+        db.execute(_TABLE)
+        db.execute("UPDATE ig_direct_callbacks SET number='',received=? WHERE identity=? AND received<=?",
+                   (when, key, when))
+
+
+def private_direct(sender, text, when=None):
+    if is_private_contact(user_id=sender):
+        return True
+    if not private_number(text):
+        return False
+    if enabled() and stopped(text):
+        _cancel_previous(f"direct:ig:{sender}", int(when or time.time()))
+    return True
+
+
 def record_meta(sender, text, when=None):
-    if re.fullmatch(r"[1-9][0-9]{0,24}", sender):
+    if re.fullmatch(r"[1-9][0-9]{0,24}", sender) and not private_direct(sender, text, when):
         _record(f"direct:ig:{sender}", text, int(when or time.time()))
 
 
@@ -70,6 +95,18 @@ def _messages(data, event="message"):
     return fields.values()
 
 
+def lead_of(row):
+    for kind, number in (("entity_type", "entity_id"), ("element_type", "element_id")):
+        if str(row.get(kind) or "").lower() in {"lead", "leads", "2"}:
+            if re.fullmatch(r"[1-9][0-9]{0,18}", str(row.get(number) or "")):
+                return int(row[number])
+    return 0
+
+
+def private_crm(chat, name, contact, lead):
+    return is_private_chat(chat, name) or is_private_contact(contact_id=contact, lead_id=lead or None)
+
+
 def record_crm(data):
     for row in _messages(data):
         author = row.get("author")
@@ -84,6 +121,12 @@ def record_crm(data):
         ts = str(row.get("created_at") or "")
         if (re.fullmatch(r"[1-9][0-9]{0,18}", cid) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", chat)
                 and re.fullmatch(r"[0-9]{10}", ts)):
+            if private_crm(chat, str(author.get("name") or "")[:120], cid, lead_of(row)):
+                continue
+            if private_number(row.get("text")):
+                if stopped(row["text"]) and time.time() - _RETENTION < int(ts) < time.time() + 60:
+                    _cancel_previous(f"direct:chat:{cid}:{chat}", int(ts))
+                continue
             _record(f"direct:chat:{cid}:{chat}", row.get("text"), int(ts))
 
 
