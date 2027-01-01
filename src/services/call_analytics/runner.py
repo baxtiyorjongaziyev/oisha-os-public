@@ -15,14 +15,16 @@ from src.services.call_analytics.helpers import (
     _transcript_impossible_for_duration,
 )
 from src.services.call_analytics.note_extractor import NoteExtractorMixin
-from src.services.call_analytics.contact_routing import dispatch_flags
+from src.services.call_analytics.private_calls import is_team_phone, skip_team_call, write_flags
+from src.services.call_analytics.salescoach_voice import VOICE_KEY, SalesCoachVoiceMixin
+from src.services.call_analytics.suppressed_calls import mark_suppressed
 from src.services.call_analytics.normalizer import _normalise_category, _normalise_mood
 from src.services.core.call_events import CallEventLog
 
 logger = logging.getLogger(__name__)
 
 
-class CallRunnerMixin(NoteExtractorMixin):
+class CallRunnerMixin(SalesCoachVoiceMixin, NoteExtractorMixin):
     """Pipeline execution for processing call recordings from leads."""
 
     def __init__(
@@ -105,8 +107,6 @@ class CallRunnerMixin(NoteExtractorMixin):
             logger.warning("[CALL] Audio too large lead_id=%s call_id=%s", lead_id, call_id)
             return None, None
 
-        self._queue_salescoach_voice(audio_bytes, phone, mime_type)
-
         transcript = await self._transcribe_inline(audio_bytes, mime_type, caller_phone=phone, manager_name=manager_name)
         if not transcript or _transcript_impossible_for_duration(transcript, duration):
             return None, None
@@ -134,23 +134,9 @@ class CallRunnerMixin(NoteExtractorMixin):
         if analysis and analysis.get("_analysis_failed"):
             logger.warning("[CALL] Analysis unavailable, leaving call pending: %s", call_id)
             return transcript, None
+        if analysis:
+            analysis[VOICE_KEY] = (audio_bytes, phone, mime_type)
         return transcript, analysis
-
-    def _queue_salescoach_voice(self, audio_bytes: bytes, phone: str, mime_type: str) -> None:
-        try:
-            from src.services.core.salescoach_sync import get_salescoach_sync
-            salescoach = get_salescoach_sync()
-            if salescoach.enabled:
-                asyncio.create_task(
-                    salescoach.upload_voice(
-                        audio_bytes=audio_bytes,
-                        customer_phone=phone,
-                        content_type=mime_type,
-                        ext=mime_type.split("/")[-1] if "/" in mime_type else "ogg",
-                    )
-                )
-        except Exception as exc:
-            logger.warning("[CALL] Failed to queue audio for SalesCoach AI: %s", exc)
 
     async def _dispatch_approval_flow(
         self, lead_id: int, phone: str, call_id: str, duration: int,
@@ -198,6 +184,7 @@ class CallRunnerMixin(NoteExtractorMixin):
         category: str, summary: str, client_mood: str, next_steps: str,
         transcript: str, analysis: Dict[str, Any], note_texts: List[str],
         call_manager_id: Optional[int] = None, automate: bool = True, notify: bool = True,
+        card_only: bool = False,
     ) -> None:
         for nt in note_texts:
             try:
@@ -209,6 +196,10 @@ class CallRunnerMixin(NoteExtractorMixin):
             await _maybe_await(self.amocrm.add_lead_tag(lead_id, category))
         except Exception as exc:
             logger.error("[CALL] Failed to add tag to lead %s: %s", lead_id, exc)
+
+        if card_only:
+            await mark_suppressed(self.db, call_id)
+            return
 
         task_id = await self._create_follow_up_task(
             lead_id=lead_id, category=category, summary=summary, client_mood=client_mood,
@@ -305,39 +296,39 @@ class CallRunnerMixin(NoteExtractorMixin):
             return False
         if min_call_duration_seconds and duration and duration < min_call_duration_seconds:
             return False
-
+        if write and await skip_team_call(self, lead_id, call_id):
+            return False
         transcript, analysis = await self._handle_audio_pipeline(
             audio_url, duration, phone, lead_id, call_id, manager_name=manager_name, note=note,
         )
         if not transcript or not analysis:
             return False
-
         category = _normalise_category(analysis.get("category"))
         client_mood = _normalise_mood(analysis.get("client_mood"))
         summary = str(analysis.get("summary") or "").strip() or _clip(transcript, 350)
         next_steps = str(analysis.get("next_steps") or "N/A").strip() or "N/A"
+        if (flags := await write_flags(self, note, lead_id, call_id, category, analysis) if write else {}) is None:
+            return False
+        self._release_voice(analysis, flags)
 
-        note1 = self._build_amocrm_note(
-            analysis=analysis, transcript_snippet=transcript if include_transcript else "",
-            caller_phone=phone, call_id=call_id, duration_seconds=duration,
-        )
-        note2 = self._build_client_profile_note(
-            analysis=analysis, phone=phone, call_id=call_id, duration_seconds=duration,
-        )
-
+        call = {"analysis": analysis, "call_id": call_id, "duration_seconds": duration}
+        notes_to_write = [
+            self._build_amocrm_note(transcript_snippet=transcript if include_transcript else "", caller_phone=phone, **call),
+            self._build_client_profile_note(phone=phone, **call),
+        ]
         if write:
-            if getattr(self, "approval_service", None):
+            if getattr(self, "approval_service", None) and not flags.get("card_only"):
                 await self._dispatch_approval_flow(
                     lead_id, phone, call_id, duration, responsible_user_id, manager_name,
                     audio_url, category, summary, client_mood, next_steps, transcript,
-                    analysis, [note1, note2],
+                    analysis, notes_to_write,
                 )
             else:
                 await self._dispatch_direct_crm_write(
                     lead_id, phone, call_id, duration, responsible_user_id, manager_name,
                     audio_url, category, summary, client_mood, next_steps, transcript,
-                    analysis, [note1, note2],
-                    call_manager_id=note.get("responsible_user_id"), **dispatch_flags(note, category),
+                    analysis, notes_to_write,
+                    call_manager_id=note.get("responsible_user_id"), **flags,
                 )
             if event_log:
                 await event_log.mark_analyzed(call_id)
@@ -346,8 +337,7 @@ class CallRunnerMixin(NoteExtractorMixin):
     def _is_excluded_phone(self, phone: str) -> bool:
         """Check whether the given phone number is excluded from call analysis."""
         from src.services.core.crm.phone_blacklist import is_excluded_phone
-
-        return is_excluded_phone(phone, self._settings)
+        return is_excluded_phone(phone, self._settings) or is_team_phone(phone)
 
     async def process_call_recordings_for_lead(
         self,
