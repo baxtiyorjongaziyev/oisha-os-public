@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
+
+from src.services.core.salescoach_sync import SalesCoachSync
+from src.services.core.telegram_salescoach_store import TelegramSalesCoachStore
 
 from src.services.core.telegram_salescoach import (
     CrmMatch,
@@ -92,6 +98,35 @@ def dependencies():
         idle_seconds=600,
     )
     return coach, store, sync, matcher, writer, loader, personal_checker, approval_notifier
+
+
+@pytest.mark.asyncio
+async def test_writer_opts_in_only_after_installing_the_database_guard(dependencies):
+    coach = dependencies[0]
+    sync = SalesCoachSync()
+    sync.enabled = True
+    coach.salescoach_sync = sync
+    versions = []
+
+    def respond(request):
+        versions.append(request.headers.get("X-SalesCoach-Normalization-Version"))
+        return httpx.Response(200, json=valid_analysis())
+
+    with closing(sqlite3.connect(":memory:")) as connection:
+        db = SimpleNamespace(get_connection=lambda: connection)
+        # Simulate an existing table with no guard, before the new worker starts.
+        await TelegramSalesCoachStore(db).initialize()
+        connection.execute("DROP TRIGGER prevent_analysis_normalization_downgrade")
+        coach.store = TelegramSalesCoachStore(db)
+        async with httpx.AsyncClient(
+            base_url="https://salescoach.test", transport=httpx.MockTransport(respond)
+        ) as client:
+            sync._client = client
+            await coach.analyze_dialog_now(42)
+            await coach.store.initialize()
+            dependencies[5].return_value = make_messages(last_text="Another synthetic batch")
+            await coach.analyze_dialog_now(42)
+        assert versions == [None, "2"]
 
 
 def test_fingerprint_is_stable_and_text_sensitive():

@@ -34,7 +34,7 @@ class FakeAsyncClient:
         self.last_json: dict | None = None
         self.last_timeout: float | None = None
 
-    async def post(self, path: str, *, json: dict, timeout: float | None = None):
+    async def post(self, path: str, *, json: dict, headers=None, timeout: float | None = None):
         self.last_path = path
         self.last_json = json
         self.last_timeout = timeout

@@ -145,6 +145,7 @@ Rules:
     orgId: string,
     actorId: string,
     dto: AnalyzeConversationDto,
+    normalizationVersion: 1 | 2,
   ): Promise<ConversationAnalysis> {
     const allowedMessageIds = new Set(dto.messages.map((message) => message.id));
     const conversation = dto.messages
@@ -227,7 +228,7 @@ Rules:
     const cleaned = raw.replace(/^```(?:json)?\s*/m, '').replace(/\s*```$/m, '');
 
     try {
-      return normalizeConversationAnalysis(JSON.parse(cleaned), allowedMessageIds);
+      return normalizeConversationAnalysis(JSON.parse(cleaned), allowedMessageIds, normalizationVersion);
     } catch (error) {
       this.logger.warn(
         `Conversation analysis returned invalid JSON: ${

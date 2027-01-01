@@ -14,6 +14,16 @@ const zeroScores = {
 };
 
 describe('normalizeConversationAnalysis', () => {
+  it('keeps legacy scoring until the writer supports versioned updates', () => {
+    const raw = { dealRisk: ' High ', normalizationVersion: 2 };
+    expect(normalizeConversationAnalysis(raw, new Set(), 1)).toMatchObject({
+      dealRisk: 'medium', normalizationVersion: 1,
+    });
+    expect(normalizeConversationAnalysis(raw, new Set(), 2)).toMatchObject({
+      dealRisk: 'high', normalizationVersion: 2,
+    });
+  });
+
   // Synthetic inputs; exercise the exported normalizer through ts-jest on Node >=20.
   it.each([
     [' High ', 'high'], ['\tLOW\n', 'low'], [' MeDiUm ', 'medium'],

@@ -14,6 +14,8 @@ logger = logging.getLogger("TelegramSalesCoachStore")
 class SchemaMixin:
     """Handles table creation, schema migration, and DB execution helpers."""
 
+    normalization_version = 1
+
     async def _connection(self) -> Any:
         return await _maybe_await(self.db.get_connection())
 
@@ -31,6 +33,7 @@ class SchemaMixin:
             await _maybe_await(commit())
 
     async def initialize(self) -> None:
+        self.normalization_version = 1
         connection = await self._connection()
         await self._execute(
             connection,
@@ -138,3 +141,5 @@ class SchemaMixin:
             """,
         )
         await self._commit(connection)
+        # Only advertise v2 once the shared DB protects even unpatched writers.
+        self.normalization_version = 2
