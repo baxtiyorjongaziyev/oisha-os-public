@@ -8,8 +8,8 @@ bir vaqtda yuborilgan matn yoki reply. Qoidalar:
 - nomi yoʻq soʻrovga undan oldingi 5 daqiqa va keyingi 1 daqiqadagi egasiz xabar qoʻshiladi,
   ikki soʻrov talashsa, vaqti yaqinrogʻi oladi;
 - boshqa soʻrov hech qachon qoʻshib yuborilmaydi;
-- ekspertning xabariga reply qilib, yangi nom yozmay uni belgilash oʻsha soʻrovni qayta soʻrash:
-  `again`. Ekspertning gapi hech qachon nom deb olinmaydi.
+- ekspertning xabariga reply qilib, yangi nom yoki rasm bermay uni belgilash oʻsha soʻrovni qayta
+  soʻrash: `again`. Ekspertning gapi hech qachon nom deb olinmaydi.
 """
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ def link_replies(
             continue
         source = _up_to_seller(parent, by_id, is_seller)
         asked = member_of.get(source.id) if source is not None and source is not parent else None
-        if asked is not None and not read_request(text_of(msg)).names:
+        if asked is not None and not read_request(text_of(msg)).names and not _name_like(msg):
             requests[asked]["members"].add(msg.id)
             requests[asked]["again"] = msg
             member_of[msg.id] = asked

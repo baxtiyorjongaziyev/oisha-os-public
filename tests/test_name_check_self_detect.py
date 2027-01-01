@@ -1,4 +1,5 @@
 """Oisha javob berilgan nomlarni oʻzi aniqlaydi. Sintetik maʼlumotlar: nomlar va ID lar oʻylab topilgan."""
+import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -177,3 +178,51 @@ async def test_answer_in_one_group_closes_the_merged_copy(monkeypatch):
     db = FakeDB()
     assert await job.recheck(db, ["req:1|treq:2", "req:3"], NOW) == [1]
     assert set(await nd.get_done(db)) == {"req:1", "treq:2"}
+
+
+def test_untagged_new_name_or_photo_under_an_answer_is_its_own_request():
+    answered = [m(37, SIGMONA, "#tekshiruv Betora"), m(39, KAPPAN, "Band ekan", reply=37, minutes=10)]
+    reqs, waiting = _requests(answered + [m(46, SIGMONA, "Gammadex @kappan_kappayo", reply=39, minutes=60)])
+    assert {r["anchor"]: r["name"] for r in reqs} == {37: "Betora", 46: "Gammadex"} and waiting == {46}
+    logo = m(46, SIGMONA, "@kappan_kappayo", reply=39, minutes=60)
+    logo.photo = True
+    reqs, waiting = _requests(answered + [logo])
+    assert {r["anchor"]: r["photos"] for r in reqs} == {37: [], 46: [46]} and waiting == {46}
+    reqs, waiting = _requests(answered + [m(46, SIGMONA, "Qaysi klassda band? @kappan_kappayo", reply=39, minutes=60)])
+    assert [r["name"] for r in reqs] == ["Betora"] and waiting == {37}
+
+
+async def test_marks_survive_a_failed_read_and_parallel_writes():
+    class SlowDB(FakeDB):
+        broken = False
+
+        async def get_state(self, k):
+            if self.broken:
+                raise RuntimeError("database is locked")
+            value = dict(self.s.get(k) or {})
+            await asyncio.sleep(0)
+            return value
+
+    db = SlowDB()
+    await asyncio.gather(nd.mark_done(db, ["a"], "X", NOW), nd.mark_done(db, ["b"], "Y", NOW))
+    assert set(await nd.get_done(db)) == {"a", "b"}
+    db.broken = True
+    with pytest.raises(RuntimeError):
+        await nd.mark_done(db, ["c"], "Z", NOW)
+    db.broken = False
+    assert set(await nd.get_done(db)) == {"a", "b"}
+
+
+async def test_self_check_reads_through_the_userbot_when_there_is_one(quiet_group, monkeypatch):
+    used = []
+
+    async def reader(userbot):
+        used.append(userbot)
+        return quiet_group
+
+    monkeypatch.setattr(job, "pick_reader", reader)
+    monkeypatch.setattr(h, "_is_authorized_staff", lambda user, is_admin: True)
+    db = FakeDB()
+    await nd.remember_message(db, GROUP, 555, ["exp:10"])
+    await h.handle_name_check_reply(FakeMessage("tekshir"), db=db, is_admin=lambda uid: True, get_userbot=lambda: "userbot")
+    assert used == ["userbot"]

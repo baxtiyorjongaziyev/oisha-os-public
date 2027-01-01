@@ -65,9 +65,9 @@ async def _collect(
     return merge_unique(items, extra), answered
 
 
-async def recheck(db: Any, keys: List[str], now: datetime) -> List[int]:
+async def recheck(db: Any, keys: List[str], now: datetime, userbot: Any = None) -> List[int]:
     """Yuborilgan roʻyxatni Telegramdan qayta tekshiradi: javobi topilgan raqamlar (1 dan boshlab)."""
-    reader = await pick_reader(None)
+    reader = await pick_reader(userbot)
     if reader is None:
         raise RuntimeError("no Telegram reader")
     _, answered = await _collect(reader, db, now)

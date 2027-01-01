@@ -1,6 +1,7 @@
 """Ertalabki roʻyxat: matn, yuborish (kuniga bir marta) va bajarilganlarni saqlash."""
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 import re
@@ -19,6 +20,7 @@ SENT_PREFIX = "name_check_digest_sent:"
 MSG_PREFIX = "name_check_digest_msg:"
 MAX_ITEMS = 30  # Telegram xabari 4096 belgidan oshmasin
 ACTIVITY_ITEMS = 15  # roʻyxat bundan uzun boʻlsa, faoliyat yozilmaydi (sigʻishi uchun)
+_done_lock = asyncio.Lock()  # belgilash oʻqib-yozadi: ikkitasi bir vaqtda ketsa, biri yoʻqolardi
 _KIND_TITLES = {EXPERT: "🔎 Ekspert tekshiruvi (pullik)", "umumiy": "📝 Umumiy tekshiruv"}
 
 
@@ -83,11 +85,14 @@ async def get_done(db: Any) -> Dict[str, Any]:
 
 
 async def mark_done(db: Any, keys: List[str], actor: str, now: datetime) -> None:
-    done = await get_done(db)
-    for key in keys:
-        for part in key.split("|"):  # birlashtirilgan nusxalar (tekshiruv_group.merge_unique)
-            done[part] = {"by": actor, "at": now.isoformat()}
-    await db.set_state(DONE_KEY, done)
+    """Belgilarni qoʻshadi. Baza oʻqilmasa xato koʻtaradi: aks holda eski belgilar oʻchib ketardi."""
+    async with _done_lock:
+        value = await db.get_state(DONE_KEY)
+        done = value if isinstance(value, dict) else {}
+        for key in keys:
+            for part in key.split("|"):  # birlashtirilgan nusxalar (tekshiruv_group.merge_unique)
+                done[part] = {"by": actor, "at": now.isoformat()}
+        await db.set_state(DONE_KEY, done)
 
 
 async def remember_message(db: Any, chat_id: int, message_id: int, keys: List[str]) -> None:

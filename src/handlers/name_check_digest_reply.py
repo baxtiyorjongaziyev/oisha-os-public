@@ -34,12 +34,12 @@ def self_check_text(found: List[int], total: int) -> str:
     return "\n".join(lines)
 
 
-async def _self_check(message: Any, db: Any, keys: List[str]) -> str:
+async def _self_check(message: Any, db: Any, keys: List[str], userbot: Any) -> str:
     from src import time_utils
     from src.services.core.name_checks.job import recheck
 
     try:
-        found = await recheck(db, keys, time_utils.get_local_now())
+        found = await recheck(db, keys, time_utils.get_local_now(), userbot)
     except Exception:
         logger.warning("[NAME_CHECK_REPLY] self check failed", exc_info=True)
         await message.reply(
@@ -51,7 +51,9 @@ async def _self_check(message: Any, db: Any, keys: List[str]) -> str:
     return "self_checked"
 
 
-async def handle_name_check_reply(message: Any, *, db: Any, is_admin: Callable[[int], bool]) -> str:
+async def handle_name_check_reply(
+    message: Any, *, db: Any, is_admin: Callable[[int], bool], get_userbot: Callable[[], Any] = lambda: None,
+) -> str:
     """Natija kodi testlar uchun qaytariladi."""
     ref = _reply_ref(message)
     if not ref:
@@ -65,7 +67,7 @@ async def handle_name_check_reply(message: Any, *, db: Any, is_admin: Callable[[
     keys = list(state["keys"])
     numbers = nd.parse_done_numbers(_msg_text(message), len(keys))
     if not numbers:
-        return await _self_check(message, db, keys)
+        return await _self_check(message, db, keys, get_userbot())
     from src.time_utils import get_local_now
 
     actor = getattr(user, "first_name", None) or getattr(user, "username", None) or "Xodim"
@@ -76,7 +78,9 @@ async def handle_name_check_reply(message: Any, *, db: Any, is_admin: Callable[[
     return "marked"
 
 
-def register_name_check_reply_handlers(dispatcher: Any, *, is_admin: Callable[[int], bool], db: Any) -> None:
+def register_name_check_reply_handlers(
+    dispatcher: Any, *, is_admin: Callable[[int], bool], db: Any, get_userbot: Callable[[], Any] = lambda: None,
+) -> None:
     msg_router = getattr(dispatcher, "message", None)
     if msg_router is None:
         return
@@ -91,7 +95,7 @@ def register_name_check_reply_handlers(dispatcher: Any, *, is_admin: Callable[[i
 
     async def _handle(message: Any) -> None:
         try:
-            await handle_name_check_reply(message, db=db, is_admin=is_admin)
+            await handle_name_check_reply(message, db=db, is_admin=is_admin, get_userbot=get_userbot)
         except Exception:
             logger.error("[NAME_CHECK_REPLY] Javobni qayta ishlashda xato.", exc_info=True)
 
