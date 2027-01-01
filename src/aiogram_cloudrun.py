@@ -60,14 +60,15 @@ async def build_runtime() -> AiogramCloudRuntime:
         raise RuntimeError("AIOGRAM_WEBHOOK_BASE_URL must be a public HTTPS URL")
     from src.local_storage import shared_path
 
-    if shared_path() is None and (
+    primary_sqlite = shared_path()
+    if primary_sqlite is None and (
         not settings.TURSO_DATABASE_URL or not _secret_text(settings.TURSO_AUTH_TOKEN)
     ):
         raise RuntimeError(
             "Shared SQLite (OISHA_SHARED_SQLITE_PATH) or remote database settings are required"
         )
 
-    database = Database(settings.DATABASE_URL)
+    database = Database() if primary_sqlite is not None else Database(settings.DATABASE_URL)
     await database.init_instance()
     access = AccessManager(owner_id=settings.OWNER_ID)
     dispatcher = build_admin_aiogram_dispatcher(
