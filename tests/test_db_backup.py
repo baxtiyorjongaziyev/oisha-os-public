@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts import db_backup
 
 
+@pytest.fixture(autouse=True)
+def _no_config_copy(monkeypatch):
+    """Bu fayl faqat baza nusxasini tekshiradi; sozlamalar nusxasi alohida testda."""
+    monkeypatch.setattr(db_backup, "backup_config", lambda: True)
+
+
 def make_source(path: Path, rows: int = 2500) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE leads (id INTEGER PRIMARY KEY, name TEXT, note TEXT)")

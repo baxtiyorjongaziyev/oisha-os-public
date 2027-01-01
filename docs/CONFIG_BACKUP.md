@@ -1,0 +1,31 @@
+# Server sozlamalarining shifrlangan zaxirasi
+
+`oisha-db-backup.timer` har kecha 03:30 da (Toshkent) baza nusxasidan keyin server sozlamalari faylini ham
+shifrlab, Google Drive'dagi "Oisha baza zaxirasi" papkasiga yuklaydi: `oisha-config-YYYY-MM-DD.p7m`.
+Oxirgi 30 ta nusxa saqlanadi. Xato boʻlsa, egasiga Telegram xabari keladi.
+
+- Shifrlash: `deploy/keys/config-backup-cert.pem` (ochiq sertifikat, maxfiy emas).
+- Ochish: yopiq kalit faqat egasida. U serverga, repoga yoki Google Drive'ga qoʻyilmaydi.
+  Kalit yoʻqolsa, eski nusxalarni hech kim ocha olmaydi.
+
+## Tiklash
+
+Drive'dan kerakli `.p7m` faylni oling va yopiq kalit bor kompyuterda ishga tushiring:
+
+```bash
+umask 077
+openssl cms -decrypt -binary -inform DER -in oisha-config-YYYY-MM-DD.p7m -inkey oisha-tiklash-kaliti.pem -out tiklangan.env
+```
+
+Natijani serverdagi `/home/deploy/oisha-os/.env` ga `600` huquqi bilan qoʻying, soʻng lokal nusxani oʻchiring.
+
+## Kalitni almashtirish
+
+Buyruq repo ildizida ishlaydi: yopiq kalit repodan tashqariga, sertifikat esa kerakli joyga yoziladi.
+Eski kalitni Drive'da (savati bilan) u bilan shifrlangan bitta ham nusxa qolmaguncha saqlang.
+
+```bash
+umask 077
+mkdir -p ~/oisha-tiklash-kaliti-yangi
+openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 -subj "/CN=oisha-config-backup" -keyout ~/oisha-tiklash-kaliti-yangi/oisha-tiklash-kaliti.pem -out deploy/keys/config-backup-cert.pem
+```
