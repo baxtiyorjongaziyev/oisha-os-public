@@ -1,5 +1,6 @@
 """Synthetic project records and Telegram updates only."""
 
+import re
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -42,7 +43,10 @@ async def test_status_deadlines_and_review_are_disjoint(monkeypatch):
     assert "Faol 4" in text and "kechikkan 1" in text and "bugun 1" in text
     assert "muddatsiz 1" in text and "PMsiz 1" in text and "tekshirish kerak 2" in text
     assert "Sinov" in text and "Demo 5" not in text and "Demo 8" not in text
-    assert "01.01.2027 12:30" in text and "1 kun" in text and "https://airtable.com/" in text
+    assert "01.01.2027 12:30" in text and "1 kun" in text
+    links = re.findall(r'<a href="([^"]+)">', text)
+    assert links[0] == f"https://airtable.com/{BASE}/{board.PROJECTS_TABLE_ID}/{row(1)['id']}"
+    assert len(links) == 4
     assert "Demo 8" in (await pm.run("tekshir")).raw["text"]
     assert "Demo 2" in (await pm.run("bugun")).raw["text"]
     assert "Demo 2" not in (await pm.run("kechikkan")).raw["text"]
@@ -139,6 +143,28 @@ def test_full_pagination_only_reads_requested_fields():
     call = api._request.call_args
     assert call.args[0] == "GET" and call.kwargs["params"]["offset"] == "x"
     assert "Kelishilgan narx" not in str(call)
+
+
+@pytest.mark.parametrize("rows", [[], [row(1)]])
+async def test_successful_empty_project_or_team_table(monkeypatch, rows):
+    api = Mock(base_id=BASE)
+    api._request.side_effect = [page({"records": rows}), page({"records": []})]
+    monkeypatch.setattr(board, "AirtableSync", lambda: api)
+    monkeypatch.setattr(pm, "_plan", AsyncMock(return_value={}))
+    result = await pm.run("")
+    assert result.success
+    assert f"Faol {len(rows)}" in result.raw["text"]
+    if rows:
+        assert "ismi aniqlanmadi" in result.raw["text"]
+    else:
+        assert api._request.call_count == 1
+
+
+def test_empty_first_page_with_cursor_is_not_a_complete_board():
+    api = Mock()
+    api._request.return_value = page({"records": [], "offset": "next"})
+    with pytest.raises(ValueError):
+        board.fetch(api, board.PROJECTS_TABLE_ID, board.FIELDS)
 
 
 @pytest.mark.parametrize("last", [

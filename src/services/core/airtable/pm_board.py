@@ -65,7 +65,7 @@ class Project:
 
 
 def fetch(api, table: str, fields: list[str]) -> list[dict]:
-    """A missing page, a loop or duplicate records would distort all totals."""
+    """Accept empty tables, but reject unfinished pages, loops and duplicates."""
     url = api._table_url(table)
     params = {"pageSize": 100, "fields[]": fields}
     seen = set()
@@ -73,6 +73,8 @@ def fetch(api, table: str, fields: list[str]) -> list[dict]:
     for _ in range(50):
         response = api._request("GET", url, params=params, timeout=6)
         batch, offset = airtable_records_page(response, resource=table)
+        if not batch and not rows and offset is None:
+            return []
         if not batch or offset in seen:
             raise ValueError("Empty page or repeated cursor")
         for row in batch:
@@ -121,6 +123,8 @@ def projects(rows: list[dict], team: dict[str, str], base: str, today: date) -> 
 def _read() -> tuple[datetime, list[Project]]:
     api = AirtableSync()
     rows = fetch(api, PROJECTS_TABLE_ID, FIELDS)
+    if not rows:
+        return get_local_now(), []
     names = fetch(api, TEAM_TABLE_ID, ["Ism"])
     team = {row["id"]: str(row["fields"].get("Ism") or "").strip() for row in names}
     now = get_local_now()
