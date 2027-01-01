@@ -165,6 +165,7 @@ def test_rop_feedback_below_50_calls():
 def test_send_telegram_retries_on_502():
     bad = MagicMock(status_code=502, text="Bad Gateway")
     ok = MagicMock(status_code=200, text="ok")
+    ok.json.return_value = {"ok": True, "result": {"message_id": 1}}
     with patch.object(rpt.requests, "post", side_effect=[bad, ok]) as post, \
          patch.object(rpt.time, "sleep"):
         rpt.send_telegram("tok", "-1001", "hi", "115")

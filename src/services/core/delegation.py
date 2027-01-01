@@ -51,12 +51,31 @@ def connect():
         CREATE TABLE IF NOT EXISTS history(
             job INTEGER, actor INTEGER, stamp TEXT, action TEXT, note TEXT,
             request TEXT UNIQUE);
+        CREATE TABLE IF NOT EXISTS receipt_delivery(
+            job INTEGER PRIMARY KEY, worker INTEGER, attempted TEXT, sent INTEGER);
     """)
     db.execute("BEGIN IMMEDIATE")
     return db
 
 
-def change(row, actor, action, note, when):
+def record_delivery(worker, jobs, sent):
+    """Keep Telegram send results separate from reminder claims and employee actions."""
+    with closing(connect()) as db, db:
+        db.executemany("""
+            INSERT OR REPLACE INTO receipt_delivery(job, worker, attempted, sent)
+            SELECT id, worker, ?, ? FROM jobs WHERE id=? AND worker=? AND state='yangi'
+        """, [(now().strftime(FMT), int(sent), job, worker) for job in jobs])
+
+
+def unconfirmed(boss):
+    with closing(connect()) as db, db:
+        return {r["id"] for r in db.execute("""
+            SELECT j.id FROM jobs j JOIN receipt_delivery d ON d.job=j.id AND d.worker=j.worker
+            WHERE j.boss=? AND j.state='yangi' AND d.sent=0
+        """, (boss,))}
+
+
+def change(row, actor, action, note, when, received=True):
     state, due = row["state"], row["due"]
     manager = actor == row["boss"]
     if state == "yopildi" or manager != (action in {"qaytar", "qabul", "muddat", "izoh"}):
@@ -66,9 +85,11 @@ def change(row, actor, action, note, when):
     ):
         raise ValueError("Batafsil izoh yoki natija dalilini yozing.")
     if action == "muddat":
-        return "olindi", deadline(note, when)
+        return ("olindi" if received else "yangi"), deadline(note, when)
     if action in {"savol", "izoh"} and state != "tekshiruvda":
-        return ("savol" if action == "savol" else "olindi"), due
+        if action == "savol":
+            return "savol", due
+        return ("olindi" if received else "yangi"), due
     if action == "tosiq" and state in {"kelishildi", "ishda", "toʻsiq"}:
         return "toʻsiq", due
     allowed, target = STEPS.get(action, (set(), None))
@@ -102,7 +123,7 @@ def check_training(db, row, action, note, stamp, request):
     ))
 
 
-def process(actor, request, *, new=None, job=0, action="", note="", page=0):
+def process(actor, request, *, new=None, job=0, action="", note="", page=0, receipt_ids=None):
     when = now()
     stamp = when.strftime(FMT)
     with closing(connect()) as db, db:
@@ -122,6 +143,8 @@ def process(actor, request, *, new=None, job=0, action="", note="", page=0):
                 AND state != 'yopildi' ORDER BY due,id LIMIT 11 OFFSET ?""", (actor, page*10)).fetchall()
             from src.services.core import delegation_view as view
 
+            if receipt_ids is not None:
+                receipt_ids.extend(r["id"] for r in rows[:10] if r["worker"] == actor and r["state"] == "yangi")
             lines = [view.list_line(page * 10 + n, r, when) for n, r in enumerate(rows[:10], 1)]
             if len(rows) > 10:
                 lines.append(f"Keyingi sahifa: /nazorat {page+2}")
@@ -131,11 +154,16 @@ def process(actor, request, *, new=None, job=0, action="", note="", page=0):
         if not row:
             raise ValueError("Vazifa topilmadi.")
         if action and not new:
-            state, due = change(row, actor, action, note, when)
+            received = db.execute("SELECT 1 FROM history WHERE job=? AND actor=? AND action='ol'",
+                                  (job, row["worker"])).fetchone()
+            state, due = change(row, actor, action, note, when, received=bool(received))
             db.execute("UPDATE jobs SET state=?, due=?, changed=?, reminded=NULL WHERE id=?",
                        (state, due, stamp, job))
         if action:
             db.execute("INSERT INTO history VALUES(?,?,?,?,?,?)", (job, actor, stamp, action, note, request))
             check_training(db, row, action, note, stamp, request)
         peer = row["worker"] if actor == row["boss"] else row["boss"]
-        return peer if action else None, card(db, db.execute(query, (job, actor)).fetchone(), stamp)
+        updated = db.execute(query, (job, actor)).fetchone()
+        if receipt_ids is not None and updated["state"] == "yangi" and (peer if action else actor) == row["worker"]:
+            receipt_ids.append(job)
+        return peer if action else None, card(db, updated, stamp)

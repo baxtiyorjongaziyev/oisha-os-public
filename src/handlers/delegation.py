@@ -4,9 +4,11 @@ import html
 import logging
 import re
 from contextlib import closing, suppress
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import NamedTuple
 
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from src.services.core import delegation as d
 from src.services.core import delegation_digest as dg
@@ -30,7 +32,7 @@ def roster():
             for m in get_active_staff(include_owner=False) if m.tg_user_id and int(m.tg_user_id) > 0}
 
 
-def command(actor, request, cmd, args, admin):
+def command(actor, request, cmd, args, admin, receipt_ids=None):
     team = roster()
     if not admin(actor) and actor not in team:
         return None, "Faqat jamoa uchun."
@@ -48,16 +50,16 @@ def command(actor, request, cmd, args, admin):
         if len(fields) != 4 or len(ids) != 1:
             raise ValueError("Kalit va maydonlarni tekshiring. /vazifa")
         uid = ids[0]
-        return d.process(actor, request, new=(uid, team[uid]["name"], *fields[1:]))
+        return d.process(actor, request, new=(uid, team[uid]["name"], *fields[1:]), receipt_ids=receipt_ids)
     if cmd == "nazorat":
         if args and not valid_id(args):
             raise ValueError("/nazorat 1")
-        return d.process(actor, request, page=int(args or 1)-1)
+        return d.process(actor, request, page=int(args or 1)-1, receipt_ids=receipt_ids)
     parts = args.split(maxsplit=2)
     if not parts or not valid_id(parts[0]):
         raise ValueError("/v ID amal izoh")
     num, action, note = (parts + ["", ""])[:3]
-    return d.process(actor, request, job=int(num), action=action, note=note)
+    return d.process(actor, request, job=int(num), action=action, note=note, receipt_ids=receipt_ids)
 
 
 def valid_id(value):
@@ -69,11 +71,22 @@ def is_accepted(args):
     return args.split(maxsplit=2)[1:2] == ["qabul"]
 
 
+def receipt_options(jobs, options=None):
+    options = options or DIGEST_OPTIONS
+    if not jobs:
+        return options
+    buttons = [InlineKeyboardButton(text=f"№{job} · Oldim", callback_data=f"job:ol:{job}") for job in jobs]
+    markup = InlineKeyboardMarkup(inline_keyboard=[buttons[i:i+2] for i in range(0, len(buttons), 2)])
+    return {**options, "reply_markup": markup}
+
+
 async def notify(bot, uid, body, admin, options=None, mood=None):
     options = options or OPTIONS
     try:
         if admin(uid) or uid in await asyncio.to_thread(roster):
-            if mood and await send_with_mood(mood, uid, body, parse_mode=options.get("parse_mode")):
+            if mood and "reply_markup" not in options and await send_with_mood(
+                mood, uid, body, parse_mode=options.get("parse_mode")
+            ):
                 return True
             try:
                 await bot.send_message(uid, body, **options)
@@ -82,15 +95,28 @@ async def notify(bot, uid, body, admin, options=None, mood=None):
                     raise
                 # HTML rad etilsa, xabar yoʻqolmasin: oddiy matn qilib yuboramiz.
                 plain = html.unescape(re.sub(r"<[^>]+>", "", body))
-                await bot.send_message(uid, plain, **OPTIONS)
+                await bot.send_message(uid, plain, **{**options, **OPTIONS})
             return True
     except Exception as exc:
         LOG.warning("Delegation notification failed: %s", type(exc).__name__)
     return False
 
 
+class Reminder(NamedTuple):
+    uid: int
+    entries: list
+    when: datetime
+
+    def receipts(self):
+        return [r["id"] for r, _ in self.entries[:dg.MAX_ITEMS] if r["worker"] == self.uid and r["state"] == "yangi"]
+
+    def text(self):
+        failed = d.unconfirmed(self.uid) if any(r["boss"] == self.uid for r, _ in self.entries) else ()
+        return dg.digest(self.uid, self.entries, self.when, failed)
+
+
 def alerts():
-    """Har bir odamga bitta jamlangan eslatma: [([uid], matn), ...]."""
+    """Reserve one attempt per day. Worker deliveries precede their supervisor digest."""
     when = d.now()
     if not d.DB.exists() or not 9 <= when.hour < 19 or when.weekday() == 6:
         return []
@@ -115,20 +141,58 @@ def alerts():
                 targets.append(r["worker"])
             for uid in dict.fromkeys(targets):
                 people.setdefault(uid, []).append((r, note))
-    return [([uid], dg.digest(uid, entries, when)) for uid, entries in people.items()]
+    batches = [Reminder(uid, entries, when) for uid, entries in people.items()]
+    return sorted(batches, key=lambda batch: not batch.receipts())
+
+
+async def send_card(bot, uid, body, admin, jobs, mood=None):
+    sent = await notify(bot, uid, body, admin, options=receipt_options(jobs), mood=mood)
+    await _record_delivery(uid, jobs, sent)
+    return sent
+
+
+async def _record_delivery(uid, jobs, sent):
+    if jobs:
+        try:
+            await asyncio.to_thread(d.record_delivery, uid, jobs, sent)
+        except Exception:
+            LOG.exception("Could not record delegation delivery")
 
 
 async def monitor(bot, admin, stopping: asyncio.Event):
     while not stopping.is_set():
         try:
-            for targets, body in await asyncio.to_thread(alerts):
-                for uid in targets:
-                    await notify(bot, uid, body, admin, options=DIGEST_OPTIONS, mood=WAITING)
-                    await asyncio.sleep(1)
+            for batch in await asyncio.to_thread(alerts):
+                body = await asyncio.to_thread(batch.text)
+                await send_card(bot, batch.uid, body, admin, batch.receipts(), WAITING)
+                await asyncio.sleep(1)
         except Exception:
             LOG.exception("Delegation reminder check failed")
         with suppress(TimeoutError):
             await asyncio.wait_for(stopping.wait(), timeout=600)
+
+
+async def acknowledge(query, admin):
+    message, actor = query.message, query.from_user
+    if (not message or actor.is_bot or message.chat.type != "private"
+            or message.chat.id != actor.id or not valid_id(query.data.removeprefix("job:ol:"))):
+        await query.answer("Bu tugma faqat oʻz vazifangiz uchun.")
+        return
+    job = int(query.data.removeprefix("job:ol:"))
+    try:
+        peer, body = await asyncio.to_thread(
+            command, actor.id, f"button:{actor.id}:{query.id}", "v", f"{job} ol", admin)
+    except ValueError:
+        await query.answer("Vazifa holatini /nazorat orqali tekshiring.")
+        return
+    if not peer:
+        await query.answer(body)
+        return
+    with suppress(TelegramBadRequest):
+        await query.answer("Vazifani olganingiz qayd etildi.")
+    if not await notify(message.bot, peer, body, admin, options=DIGEST_OPTIONS):
+        body += "\n⚠️ Saqlandi. Rahbarga yetkazish tasdiqlanmadi."
+    await message.answer(body, **DIGEST_OPTIONS)
 
 
 def register(dp, admin):
@@ -155,23 +219,31 @@ def register(dp, admin):
         if message.chat.id != uid or message.from_user.is_bot:
             return
         args, mood = (command.args or "").strip(), None
+        jobs = []
         try:
             peer, body = await asyncio.to_thread(
                 run_command, uid, f"{uid}:{message.message_id}", command.command,
-                args, admin)
+                args, admin, jobs)
             mood = GLAD if peer and command.command == "v" and is_accepted(args) else None
-            if peer and not await notify(message.bot, peer, body, admin, options=DIGEST_OPTIONS, mood=mood):
-                body += "\n⚠️ Saqlandi. Ikkinchi tomonga yetkazish tasdiqlanmadi."
+            if peer:
+                if not await send_card(message.bot, peer, body, admin, jobs, mood):
+                    body += "\n⚠️ Saqlandi. Ikkinchi tomonga yetkazish tasdiqlanmadi."
+                jobs = []
         except ValueError as exc:
             body = html.escape(str(exc), quote=False)
         if mood and await send_with_mood(mood, uid, body, event=False):
             return
         try:
-            await message.answer(body, **DIGEST_OPTIONS)
+            await message.answer(body, **receipt_options(jobs))
         except TelegramBadRequest:
-            await message.answer(html.unescape(re.sub(r"<[^>]+>", "", body)), **OPTIONS)
+            await message.answer(html.unescape(re.sub(r"<[^>]+>", "", body)), **receipt_options(jobs, OPTIONS))
+        await _record_delivery(uid, jobs, True)
+
+    async def receive(query):
+        await acknowledge(query, admin)
 
     run_command = command
+    dp.callback_query.register(receive, F.data.startswith("job:ol:"))
     dp.message.register(handle, F.chat.type == "private", Command("vazifa", "v", "nazorat"))
     dp.startup.register(start)
     dp.shutdown.register(stop)

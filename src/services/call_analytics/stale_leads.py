@@ -19,8 +19,9 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+from src.services.call_analytics.contact_evidence import linked_calls, scheduled_callbacks
 from src.services.call_analytics.sales_control import (
     PIPELINE_ID, UNASSIGNED, _base_url, _get_paged, _int, amo_session, is_real_lead, read_access_token,
     seller_slug,
@@ -62,16 +63,25 @@ def plan(
     notes: Iterable[Dict[str, Any]],
     now: int,
     limit: int = 10,
+    *,
+    calls: Optional[Dict[int, List[int]]] = None,
+    scheduled: Iterable[int] = (),
 ) -> StalePlan:
     """Kimga eslatish va nimani guruhga tashlashni hisoblaydi (amoCRMga tegmaydi)."""
     since = now - OWNERSHIP_DAYS * DAY
     touched = {_int(e.get("entity_id")) for e in events if _int(e.get("created_at")) >= since and _is_contact(e)}
+    calls = calls or {}
+    touched.update(lid for lid, times in calls.items() if any(since <= ts <= now for ts in times))
+    protected = set(scheduled)
     reminded: Dict[int, int] = {}
     offered = set()
     for n in notes:
         text = str((n.get("params") or {}).get("text") or "")
         lid, ts = _int(n.get("entity_id")), _int(n.get("created_at"))
         if ts < since:
+            continue
+        # A previous false warning cannot authorize a later offer once the call ages out.
+        if any(ts - OWNERSHIP_DAYS * DAY <= call <= ts for call in calls.get(lid, ())):
             continue
         if text.startswith(OFFER_PREFIX):
             offered.add(lid)
@@ -83,7 +93,7 @@ def plan(
          if is_real_lead(ld) and not is_quiet_lead(ld) and _int(ld.get("pipeline_id")) == PIPELINE_ID
          and _int(ld.get("status_id")) not in CLOSED_STATUSES
          and seller_slug(ld) != UNASSIGNED and _int(ld.get("created_at")) <= since
-         and _int(ld.get("id")) not in touched),
+         and _int(ld.get("id")) not in touched and _int(ld.get("id")) not in protected),
         key=lambda ld: _int(ld.get("updated_at")),
     )
     for ld in silent:
@@ -107,15 +117,15 @@ def plan(
 def _fetch(session: Any, base: str, now: int) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
     since = now - OWNERSHIP_DAYS * DAY
     leads = _get_paged(session, base, "/api/v4/leads", [
-        ("limit", 250), ("filter[pipeline_id][]", PIPELINE_ID),
-    ], "leads", max_pages=40)
+        ("limit", 250), ("filter[pipeline_id][]", PIPELINE_ID), ("with", "contacts"),
+    ], "leads", max_pages=40, strict=True)
     events = _get_paged(session, base, "/api/v4/events", [
         ("limit", 100), ("filter[entity]", "lead"), ("filter[created_at][from]", since),
         *[(f"filter[type][{i}]", t) for i, t in enumerate(CONTACT_TYPES)],
-    ], "events", max_pages=300)
+    ], "events", max_pages=300, strict=True)
     notes = _get_paged(session, base, "/api/v4/leads/notes", [
         ("limit", 250), ("filter[note_type]", "common"), ("filter[updated_at][from]", since),
-    ], "notes", max_pages=60)
+    ], "notes", max_pages=60, strict=True)
     return leads, events, notes
 
 
@@ -130,11 +140,19 @@ def _write_notes(session: Any, base: str, p: StalePlan, display: Dict[str, str])
     for owner, rows in p.remind.items():
         who = display.get(owner, owner)
         for lid, _ in rows:
-            _note(session, base, lid, f"{REMIND_PREFIX}: {OWNERSHIP_DAYS} kundan beri aloqa yoʻq, {who}ga eslatildi. "
-                                      "Ertaga ham qoʻngʻiroq boʻlmasa, lid guruhga «kim oladi?» deb tashlanadi.")
+            _note(session, base, lid, f"{REMIND_PREFIX}: oxirgi {OWNERSHIP_DAYS} kunda aloqa qaydi topilmadi. "
+                                      f"{who}ga guruh orqali eslatma yuborildi.")
     for lid, _, owner in p.offer:
-        _note(session, base, lid, f"{OFFER_PREFIX}: {display.get(owner, owner)} eslatmadan keyin ham qoʻngʻiroq "
-                                  "qilmadi. Birinchi gaplashgan sotuvchiga lid oʻtadi.")
+        _note(session, base, lid, f"{OFFER_PREFIX}: eslatmadan keyin ham aloqa qaydi topilmadi. "
+                                  f"Guruhga taklif yuborildi. Avvalgi sotuvchi — {display.get(owner, owner)}.")
+
+
+def _batches(p: StalePlan, offer_limit: int) -> Iterable[StalePlan]:
+    """Do not record omitted leads or the following seller's still-unsent digest."""
+    for slug, rows in sorted(p.remind.items()):
+        yield StalePlan(remind={slug: rows}, backlog={slug: p.backlog.get(slug, 0)})
+    if p.offer and offer_limit > 0:
+        yield StalePlan(offer=p.offer[:offer_limit])
 
 
 def run_stale(
@@ -144,8 +162,11 @@ def run_stale(
     session: Any = None,
     base: Optional[str] = None,
     mode: Optional[str] = None,
+    *,
+    publish: Optional[Callable[[StalePlan], None]] = None,
+    offer_limit: int = 16,
 ) -> Optional[StalePlan]:
-    """``None`` - amoCRM oʻqilmadi yoki qoida oʻchirilgan."""
+    """No writes unless the live publisher returns successfully for that batch."""
     mode = mode or ownership_mode()
     if mode == "off":
         return None
@@ -158,14 +179,21 @@ def run_stale(
         session = session or amo_session()
         session.headers.update({"Authorization": f"Bearer {token}"})
         base = base or _base_url()
-        p = plan(*_fetch(session, base, now), now=now, limit=remind_limit())
+        leads, events, notes = _fetch(session, base, now)
+        # Include the quiet period preceding each still-actionable reminder.
+        calls = linked_calls(session, base, leads, now - 2 * OWNERSHIP_DAYS * DAY, now + 1)
+        pending = scheduled_callbacks(session, base, now)
+        p = plan(leads, events, notes, now, limit=remind_limit(), calls=calls, scheduled=pending)
     except Exception as exc:  # noqa: BLE001 - hisobot yiqilmasligi kerak
         logger.warning("[STALE] amoCRM oʻqilmadi: %s", type(exc).__name__)
         return None
-    if mode == "live":
-        try:
-            _write_notes(session, base, p, display)
-            p.applied = True
-        except Exception as exc:  # noqa: BLE001 - yozilmagan izoh ertaga qayta urinadi
-            logger.warning("[STALE] izoh yozilmadi: %s", type(exc).__name__)
+    if mode == "live" and publish is not None:
+        p.applied = len(p.offer) <= offer_limit
+        for batch in _batches(p, offer_limit):
+            publish(batch)
+            try:
+                _write_notes(session, base, batch, display)
+            except Exception as exc:  # noqa: BLE001 - never re-send on a marker error
+                p.applied = False
+                logger.warning("[STALE] izoh yozilmadi: %s", type(exc).__name__)
     return p

@@ -277,13 +277,24 @@ def send_telegram(bot_token: str, chat_id: str, text: str, topic_id: Optional[st
     for attempt in range(3):
         try:
             resp = requests.post(f"https://api.telegram.org/bot{bot_token}/sendMessage", json=payload, timeout=30)
+        except requests.ConnectTimeout:
+            last_err = "connect timeout"
+        except requests.RequestException as exc:
+            # A missing response after submission is not proof the message failed.
+            raise RuntimeError(f"Telegram delivery unknown ({type(exc).__name__})") from None
+        else:
             if resp.status_code == 200:
+                try:
+                    response = resp.json()
+                except ValueError:
+                    raise RuntimeError("Telegram did not confirm message delivery") from None
+                message = response.get("result") if isinstance(response, dict) else None
+                if not isinstance(message, dict) or response.get("ok") is not True or not message.get("message_id"):
+                    raise RuntimeError("Telegram did not confirm message delivery")
                 return
-            last_err = f"http={resp.status_code}: {resp.text[:200]}"
+            last_err = f"http={resp.status_code}"
             if resp.status_code not in (429, 500, 502, 503, 504):
                 break
-        except requests.RequestException as exc:
-            last_err = str(exc)
         if attempt < 2:
             time.sleep(2 * (attempt + 1))
     raise RuntimeError(f"Telegram sendMessage {last_err}")

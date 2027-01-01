@@ -6,8 +6,8 @@ Manbalar:
 - `config/name_checks_seed.json` (avval qoʻlda topilgan ochiq soʻrovlar).
 
 Javob berilgan deb hisoblanadi, agar Kappanboy:
-- ekspert uchun: nomga mos mijoz guruhida soʻrovdan keyin jamoa aʼzosi xulosa faylini (PDF) yoki
-  "xulosa" soʻzli xabar yozgan boʻlsa (ovozli xabar javob hisoblanmaydi);
+- ekspert uchun: nomga mos mijoz guruhida soʻrovdan keyin jamoa aʼzosi xulosa faylini
+  yuborgan yoki ekspert natijani yozma tasdiqlagan boʻlsa;
 - `#tekshiruv` uchun: oʻsha xabarga reply qilgan boʻlsa;
 - har qanday turda: ertalabki roʻyxatga raqamini yozib "bajarildi" deb belgilagan boʻlsa.
 """
@@ -26,7 +26,6 @@ from src.services.core.name_checks.models import (
     NameCheck,
     expert_card,
     fold,
-    name_tokens,
     request_name,
     sales_link,
 )
@@ -112,7 +111,31 @@ async def kappan_replied_ids(client: Any, group_id: int, kappan_id: int, now: da
     return ids
 
 
-_RESULT_FILE_RE = re.compile(r"xulosa|ekspert|ekpsert|expert|tekshiruv|tekşiruv", re.IGNORECASE)
+_RESULT_FILE_RE = re.compile(r"\b(?:xulosa(?:si)?|ekspert|ekpsert|expert|teksh?iruv(?:i)?)\b")
+_RESULT_TEXT_RE = re.compile(
+    r"\bxulosa(?:si|ngiz)?(?:ni)? (?:natijasi )?"
+    r"(?:chiqdi|yuborildi|yubordim|yubordik|yetkazildi|taqdim etildi|ijobiy|salbiy)\b"
+    r"(?! (?:emas|deb|degan|boʻlsa|bolsa|mi)\b)"
+)
+
+
+def _words(text: str) -> str:
+    normalized = re.sub(r"(?<=[og])['ʻʼ’‘`]", "", fold(text))
+    return " ".join(re.findall(r"[^\W_]+", normalized))
+
+
+def _project_names(text: str) -> set[str]:
+    """Compare whole project labels. A similar name in a different group is not evidence."""
+    names = set()
+    for part in text.split("|"):
+        label = _words(part)
+        # Only strip a service suffix, never shorten a longer brand to a shared prefix.
+        suffix = _RESULT_FILE_RE.search(label)
+        if suffix and not _RESULT_FILE_RE.sub("", label[suffix.start():]).strip():
+            label = label[:suffix.start()].strip()
+        if len(label) >= 4 and not label.isdigit() and label != "jon branding":
+            names.add(label)
+    return names
 
 
 def _staff_ids(kappan_id: int) -> Set[int]:
@@ -126,28 +149,31 @@ def _staff_ids(kappan_id: int) -> Set[int]:
     return ids
 
 
-def is_result_message(msg: Any, text_ok: bool = True) -> bool:
-    """Xulosa fayli (PDF yoki nomida xulosa/ekspert) yoki "xulosa" soʻzli matn. Ovozli xabar hisoblanmaydi.
-
-    Matn faqat `text_ok` boʻlsa (Kappanboyning xabari) va savol boʻlmasa hisoblanadi:
-    "Xulosa qachon chiqadi?" javob emas.
-    """
-    text = (getattr(msg, "message", "") or "").casefold()
-    if text_ok and "xulosa" in text and "?" not in text:
-        return True
-    file = getattr(msg, "file", None)
-    if getattr(msg, "document", None) is None or file is None:
+def is_result_message(msg: Any, text_ok: bool = True, project: str | None = None) -> bool:
+    """A signed-off text or a named review document. Other PDFs can be invoices or applications."""
+    if getattr(msg, "voice", False):
         return False
+    file = getattr(msg, "file", None)
+    if getattr(msg, "document", None) is None:
+        text = getattr(msg, "message", "") or ""
+        return text_ok and "?" not in text and bool(_RESULT_TEXT_RE.search(_words(text)))
     name = getattr(file, "name", None) or ""
-    return bool(_RESULT_FILE_RE.search(name)) or getattr(file, "mime_type", "") == "application/pdf"
+    label = _words(Path(name).stem)
+    if not _RESULT_FILE_RE.search(label):
+        return False
+    if project is None:
+        return True
+    # Accept a matching project or a generic review filename in the verified project group.
+    identity = " ".join(_RESULT_FILE_RE.sub("", label).split())
+    return identity == project or (not identity and text_ok)
 
 
 async def _answered_in_group(
-    client: Any, entity: Any, staff_ids: Set[int], since: datetime, kappan_id: Optional[int] = None,
+    client: Any, entity: Any, staff_ids: set[int], since: datetime, project: str, kappan_id: int | None,
 ) -> bool:
     async for msg in _iter_since(client, entity, since, limit=80):
         sender = getattr(msg, "sender_id", None)
-        if sender in staff_ids and is_result_message(msg, text_ok=kappan_id is not None and sender == kappan_id):
+        if sender in staff_ids and is_result_message(msg, text_ok=sender == kappan_id, project=project):
             return True
     return False
 
@@ -155,20 +181,25 @@ async def _answered_in_group(
 async def expert_answered(
     client: Any, item: NameCheck, staff_ids: Set[int], dialogs: Iterable[Any], skip_ids: Set[int],
     kappan_id: Optional[int] = None,
-) -> bool:
-    tokens = name_tokens(item.name)
-    if not tokens:
+) -> bool | None:
+    """Return None if matching history was inaccessible and no other group proved delivery."""
+    names = _project_names(item.name)
+    if not names:
         return False
+    unread = False
     for dialog in dialogs:
-        title = fold(getattr(dialog, "name", "") or "")
-        if getattr(dialog, "id", None) in skip_ids or not any(t in title for t in tokens):
+        if dialog.id in skip_ids or dialog.id >= 0 or getattr(dialog, "is_user", False):
+            continue
+        title = _words((getattr(dialog, "name", "") or "").split("|")[0])
+        if title not in names:
             continue
         try:
-            if await _answered_in_group(client, dialog.entity, staff_ids, item.since, kappan_id):
+            if await _answered_in_group(client, dialog.entity, staff_ids, item.since, title, kappan_id):
                 return True
         except Exception:
+            unread = True
             logger.warning("[NAME_CHECK] client group %s not read", getattr(dialog, "id", None), exc_info=True)
-    return False
+    return None if unread else False
 
 
 async def pending_checks(
@@ -189,6 +220,8 @@ async def pending_checks(
         found = item.key.startswith("req:") and int(item.key[4:]) in replied
         if not found and item.kind == EXPERT:
             found = await expert_answered(client, item, staff, dialogs, {group_id}, kappan_id)
+            if found is None:
+                continue  # Defer this request only, without recording it as done.
         if not found:
             pending.append(item)
         elif answered is not None:

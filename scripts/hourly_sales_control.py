@@ -143,28 +143,24 @@ def _mention(slug, display):
     return escape(display.get(slug, slug))
 
 
-def stale_messages(p, display):
+def stale_messages(p, display, *, publishing=False):
     """15 kun aloqasiz lidlar: har sotuvchiga eslatma va guruhga "kim oladi?". p=None -> []."""
     if p is None:
         return []
-    note = "" if p.applied else "\n(amoCRM izohi yozilmadi: faqat roʻyxat.)"
+    note = "" if p.applied or publishing else "\n(amoCRM izohi yozilmadi: faqat roʻyxat.)"
     out = []
     for slug, rows in sorted(p.remind.items()):
         lines = [f"<b>Eslatma: {OWNERSHIP_DAYS} kun aloqasiz lidlar</b>",
-                 f"{_mention(slug, display)}, bu lidlaringiz bilan {OWNERSHIP_DAYS} kundan beri hech kim bogʻlanmadi. "
-                 "Bugun qoʻngʻiroq qiling. Ertagacha qoʻngʻiroq boʻlmasa, lid guruhga «kim oladi?» deb tashlanadi."]
+                 f"{_mention(slug, display)}, oxirgi {OWNERSHIP_DAYS} kunda CRMda aloqa qaydi topilmadi. "
+                 "Avval yozishma va kelishilgan sanani tekshiring. Aloqa boʻlmagan boʻlsa, bugun qoʻngʻiroq qiling."]
         lines += [f"• {_lead(lid, name)}" for lid, name in rows]
         if p.backlog.get(slug):
             lines.append(f"Yana {p.backlog[slug]} ta shunday lid bor, keyingi kunlarda eslatiladi.")
         out.append("\n".join(lines) + note)
     if p.offer:
-        limit = MAX_PENDING * 2
         lines = ["<b>Kim oladi? 🙋</b>",
-                 f"Bu lidlar bilan {OWNERSHIP_DAYS} kundan ortiq aloqa yoʻq, egasi eslatmadan keyin ham qoʻngʻiroq qilmadi. "
-                 "Birinchi qoʻngʻiroq qilib mijoz bilan gaplashgan sotuvchiga lid oʻtadi (Oisha «Sotuvchi»ni oʻzi oʻzgartiradi)."]
-        lines += [f"• {_lead(lid, name)} — avval {escape(display.get(owner, owner))}" for lid, name, owner in p.offer[:limit]]
-        if len(p.offer) > limit:
-            lines.append(f"… yana {len(p.offer) - limit} ta")
+                 "Eslatmadan keyin ham CRMda aloqa qaydi topilmadi. Avval oxirgi yozishmani tekshiring."]
+        lines += [f"• {_lead(lid, name)} — avval {escape(display.get(owner, owner))}" for lid, name, owner in p.offer]
         out.append("\n".join(lines) + note)
     return out
 
@@ -285,6 +281,26 @@ def talk_lines(items):
     return lines
 
 
+def _send_sales_message(text):
+    for part in split_message(text):
+        send_telegram(os.environ['BOT_TOKEN'], real_text('-1009000001001'), part, '115')
+
+
+def _morning_followup(end, display, dry_run):
+    mode = "report" if dry_run else ownership_mode()
+
+    def publish(batch):
+        for msg in stale_messages(batch, display, publishing=True):
+            _send_sales_message(msg)
+
+    plan = run_stale(int(end.timestamp()), display=display, mode=mode,
+                     publish=publish if mode == "live" else None, offer_limit=MAX_PENDING * 2)
+    if plan is None:
+        print("Stale lead check unavailable", file=sys.stderr)
+        return []
+    return stale_messages(plan, display) if mode == "report" else []
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dry-run', action='store_true')
@@ -307,17 +323,17 @@ def main():
     text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm, ownership,
                   seen=load_seen(f"{end:%Y-%m-%d}"))
     text += '\n'.join(['', *talk_lines(talk_moves(end, 'report' if args.dry_run and talk_stage_mode() != 'off' else talk_stage_mode()))]).rstrip('\n')
+    if not args.dry_run:
+        _send_sales_message(text)
     extra = []
     if end.hour == STALE_HOUR and ownership_mode() != 'off':
         display = {a.split('@')[0]: n for a, n in names.items()}
-        mode = ownership_mode() if not args.dry_run else 'report'
-        extra = stale_messages(run_stale(int(end.timestamp()), display=display, mode=mode), display)
+        extra = _morning_followup(end, display, args.dry_run)
     if args.dry_run:
         print('\n\n'.join([text, *extra]))
         return
-    for msg in [text, *extra]:
-        for part in split_message(msg):
-            send_telegram(os.environ['BOT_TOKEN'], real_text('-1009000001001'), part, '115')
+    for msg in extra:
+        _send_sales_message(msg)
     save_seen(f"{end:%Y-%m-%d}", int(end.timestamp()), calls)
     print('Hourly report sent')
 

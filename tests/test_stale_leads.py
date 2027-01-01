@@ -40,7 +40,7 @@ def test_plan_daily_limit_and_old_notes_restart():
 class Amo:
     def __init__(self, leads, events=(), notes=(), post_code=200):
         self.headers, self.posts = {}, []
-        self.data = {"leads": list(leads), "events": list(events), "notes": list(notes)}
+        self.data = {"leads": list(leads), "events": list(events), "notes": list(notes), "tasks": []}
         self.post_code = post_code
 
     def get(self, url, params, timeout):
@@ -54,7 +54,8 @@ class Amo:
 
 
 def run(amo, mode="live"):
-    return st.run_stale(T, display=DISPLAY, token="tok", session=amo, base="https://x", mode=mode)
+    return st.run_stale(T, display=DISPLAY, token="tok", session=amo, base="https://x", mode=mode,
+                        publish=lambda batch: None)
 
 
 def test_run_writes_notes_in_live_only():

@@ -84,8 +84,8 @@ def jobs(tmp_path, monkeypatch):
 
 def test_one_message_per_person_and_no_training(jobs):
     sent = h.alerts()
-    assert sorted(t[0] for t, _ in sent) == [1, 2]
-    worker = dict((t[0], b) for t, b in sent)[2]
+    assert sorted(batch.uid for batch in sent) == [1, 2]
+    worker = next(batch.text() for batch in sent if batch.uid == 2)
     assert "2 ta ish" in worker and "SINOV" not in worker
     assert not h.alerts()
 
