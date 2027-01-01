@@ -2,7 +2,8 @@
 
 `oisha-db-backup.timer` har kecha 03:30 da (Toshkent) baza nusxasidan keyin server sozlamalari faylini ham
 shifrlab, Google Drive'dagi "Oisha baza zaxirasi" papkasiga yuklaydi: `oisha-config-YYYY-MM-DD.p7m`.
-Maxfiy papka (`/home/deploy/.secrets/oisha-private`) ham xuddi shunday boradi: `oisha-private-YYYY-MM-DD.p7m`.
+Maxfiy papka (`/home/deploy/.secrets/oisha-private`) va uning yonidagi `claude_oauth.env`, `capi-ingest.conf` ham
+bitta faylda xuddi shunday boradi: `oisha-private-YYYY-MM-DD.p7m`.
 Har turdan oxirgi 30 ta nusxa saqlanadi. Xato boʻlsa, egasiga Telegram xabari keladi.
 
 - Shifrlash: `deploy/keys/config-backup-cert.pem` (ochiq sertifikat, maxfiy emas).
@@ -25,10 +26,10 @@ Maxfiy papka nusxasi ichida `tar.gz` bor:
 ```bash
 umask 077
 openssl cms -decrypt -binary -inform DER -in oisha-private-YYYY-MM-DD.p7m -inkey oisha-tiklash-kaliti.pem -out private.tar.gz
-mkdir -p oisha-private && tar -xzf private.tar.gz -C oisha-private
+mkdir -p tiklangan && tar -xzf private.tar.gz -C tiklangan
 ```
 
-Fayllarni serverdagi `/home/deploy/.secrets/oisha-private` ga (papka `700`, fayllar `600`, egasi `deploy`) qoʻying,
+`tiklangan` ichidagilarni serverdagi `/home/deploy/.secrets` ga (papka `700`, fayllar `600`, egasi `deploy`) qoʻying,
 soʻng lokal nusxalarni oʻchiring.
 
 ## Kalitni almashtirish

@@ -93,13 +93,30 @@ def test_private_folder_is_sealed_as_one_archive(tmp_path, pair):
     source.mkdir()
     (source / "a.json").write_bytes(b'{"demo": 1}')
     (source / "b.json").write_bytes(b"[]")
+    for extra in config_backup.EXTRA_NAMES:
+        (tmp_path / extra).write_bytes(b"demo")
+    (tmp_path / "other.bak").write_bytes(b"kirmaydi")
     seen = {}
     name = config_backup.send_private(
         lambda p: seen.update({p.name: p.read_bytes()}), source, tmp_path, clock=lambda: 0)
     assert name == "oisha-private-1970-01-01.p7m"
     plain = pkcs7.pkcs7_decrypt_der(seen[name], *pair, [])
     with tarfile.open(fileobj=io.BytesIO(plain)) as archive:
-        assert {m.name: archive.extractfile(m).read() for m in archive} == {"a.json": b'{"demo": 1}', "b.json": b"[]"}
+        assert {m.name: archive.extractfile(m).read() for m in archive} == {
+            "oisha-private/a.json": b'{"demo": 1}', "oisha-private/b.json": b"[]",
+            "claude_oauth.env": b"demo", "capi-ingest.conf": b"demo",
+        }
+
+
+def test_missing_extra_file_is_reported_after_upload(tmp_path, pair):
+    source = tmp_path / "private"
+    source.mkdir()
+    (source / "a.json").write_bytes(b"{}")
+    (tmp_path / "claude_oauth.env").write_bytes(b"demo")
+    sent = []
+    with pytest.raises(RuntimeError, match=r"topilmadi: capi-ingest\.conf$"):
+        config_backup.send_private(lambda p: sent.append(p.name), source, tmp_path)
+    assert len(sent) == 1
 
 
 def test_missing_private_folder_is_an_error(tmp_path, pair):

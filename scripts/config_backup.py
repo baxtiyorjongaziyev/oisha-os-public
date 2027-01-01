@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CERT_PATH = ROOT / "deploy" / "keys" / "config-backup-cert.pem"
 SOURCE_PATH = ROOT / ".env"
 PRIVATE_DIR = Path("/home/deploy/.secrets/oisha-private")
+EXTRA_NAMES = ("claude_oauth.env", "capi-ingest.conf")  # PRIVATE_DIR yonidagi fayllar
 PREFIX = "oisha-config-"
 PRIVATE_PREFIX = "oisha-private-"
 SUFFIX = ".p7m"
@@ -59,7 +60,10 @@ def send(upload, source: Path | None = None, folder: Path | None = None, clock=t
 
 
 def send_private(upload, source: Path | None = None, folder: Path | None = None, clock=time.time) -> str:
-    """Maxfiy papkadagi fayllarni xotirada bitta ``tar.gz`` qilib yuboradi."""
+    """Maxfiy papka va ``EXTRA_NAMES`` fayllarini xotirada bitta ``tar.gz`` qilib yuboradi.
+
+    Qoʻshimcha fayl yoʻq boʻlsa, qolganlari yuboriladi, soʻng xato koʻtariladi.
+    """
     source = source or PRIVATE_DIR
     files = sorted(p for p in source.glob("*") if p.is_file() and not p.is_symlink())
     if not files:
@@ -67,8 +71,15 @@ def send_private(upload, source: Path | None = None, folder: Path | None = None,
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
         for path in files:
+            archive.add(path, arcname=f"{PRIVATE_DIR.name}/{path.name}")
+        extras = [source.parent / name for name in EXTRA_NAMES]
+        for path in filter(Path.is_file, extras):
             archive.add(path, arcname=path.name)
-    return _seal(upload, PRIVATE_PREFIX, buffer.getvalue(), folder, clock)
+    name = _seal(upload, PRIVATE_PREFIX, buffer.getvalue(), folder, clock)
+    missing = [path.name for path in extras if not path.is_file()]
+    if missing:
+        raise RuntimeError("zaxiraga kirmadi, serverda topilmadi: " + ", ".join(missing))
+    return name
 
 
 def send_all(upload) -> str:
