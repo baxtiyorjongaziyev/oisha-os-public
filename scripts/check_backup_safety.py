@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -28,11 +27,19 @@ def main() -> int:
         env = {name: os.environ[name] for name in ("PATH", "LANG", "LC_ALL", "SYSTEMROOT") if name in os.environ}
         env.update({"PYTHONPATH": str(root), "SKIP_LIVE": "1", "ALLOW_LOCAL_RUN": "0",
                     "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
-        result = subprocess.run(
-            [sys.executable, "-m", "pytest", "-c", "/dev/null", "--confcutdir", folder, "-q", "--tb=short", folder],
-            cwd=root, env=env, check=False,
-        )
-        return result.returncode
+        previous_env, previous_path = dict(os.environ), list(sys.path)
+        try:
+            os.environ.clear()
+            os.environ.update(env)
+            sys.path.insert(0, str(root))
+            import pytest
+
+            return int(pytest.main(["-c", "/dev/null", "--confcutdir", folder, "-q", "--tb=short", folder]))
+        finally:
+            os.environ.clear()
+            os.environ.update(previous_env)
+            sys.path[:] = previous_path
+
 
 
 if __name__ == "__main__":
