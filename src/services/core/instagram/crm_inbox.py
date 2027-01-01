@@ -10,7 +10,6 @@ import time
 from dataclasses import dataclass, field
 
 from ..chat_manager import store
-from ..crm.privacy_exclusions import is_private_chat, is_private_contact
 from . import direct_events as events
 from . import start_offer
 from .direct_sources import instagram
@@ -69,16 +68,13 @@ def plain(text: str) -> str:
     return re.sub(r"[^\w]+", "", text.partition("[LEAD_DATA:")[0].casefold())
 
 
-def _lead_of(row: dict) -> int:
-    for kind, number in (("entity_type", "entity_id"), ("element_type", "element_id")):
-        if str(row.get(kind) or "").lower() in {"lead", "leads", "2"} and _NUMBER.fullmatch(str(row.get(number) or "")):
-            return int(row[number])
-    return 0
-
-
 def _text(row: dict, side: str) -> str:
     """Bitta qatorda: mijoz qator tashlab, «Oisha:» yoki hamkasb nomidan soxta gap qoʻsha olmaydi."""
-    text = " ".join(str(row.get("text") or "")[:2000].split())
+    raw = str(row.get("text") or "")
+    if events.private_number(raw):
+        # Keep the request and opt-out wording, never the digits, even in a mixed list or link.
+        raw = re.sub(r"\d+", "…", raw)
+    text = " ".join(raw[:2000].split())
     if side == CLIENT and _TEAM_MARK.strip("()") in text.casefold():
         text = text.replace("(", "").replace(")", "")
     return text
@@ -121,10 +117,11 @@ def record(data: dict) -> None:
                 and re.fullmatch(r"[0-9]{10}", ids[3])):
             continue
         person = author if side == CLIENT else row.get("recipient") if isinstance(row.get("recipient"), dict) else {}
-        name, lead, text = str(person.get("name") or "")[:120], _lead_of(row), _text(row, side)
-        if is_private_chat(ids[1], name) or is_private_contact(contact_id=ids[2], lead_id=lead or None):
+        name, lead = str(person.get("name") or "")[:120], events.lead_of(row)
+        if events.private_crm(ids[1], name, ids[2], lead):
             forget(ids[1])
             continue
+        text = _text(row, side)
         if not _wanted(ids[1], side, text):
             continue
         kind = str(row.get("message_type") or "").lower()

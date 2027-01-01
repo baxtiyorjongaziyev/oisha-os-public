@@ -18,7 +18,7 @@ from src.services.core.instagram.webhook_events import (
     AUTO_REPLY_LIMIT_PER_HOUR as AUTO_REPLY_LIMIT_PER_HOUR, DM_REPLY_LIMIT_PER_HOUR as DM_REPLY_LIMIT_PER_HOUR,
     MAX_PUBLIC_REPLY_CHARS as MAX_PUBLIC_REPLY_CHARS, _AD_WINDOW_SECONDS as _AD_WINDOW_SECONDS,
 )
-from src.services.core.instagram import dm_media, dm_unsend
+from src.services.core.instagram import direct_events, dm_media, dm_unsend
 from src.services.core.instagram import webhook_comments as _comments
 from src.services.core.instagram.agent_constants import (  # noqa: F401
     KEYWORD_AUTOMATION_PUBLIC_ACK,
@@ -90,6 +90,8 @@ async def _handle_dm_event(
     media: Optional[list[tuple[str, str]]] = None,
 ) -> None:
     """Bitta mijoz xabarlari navbat bilan ishlanadi (javoblar tartibi buzilmasin)."""
+    if await asyncio.to_thread(direct_events.private_direct, sender_id, text):
+        return
     if is_duplicate_dm(mid):
         logger.info("[META] Duplicate DM delivery skipped", sender_id=sender_id)
         return
@@ -105,6 +107,8 @@ async def _handle_dm_event(
             return
         text = await dm_media.enrich(sender_id, text, media or [])
         if dm_unsend.is_unsent(mid):
+            return
+        if media and await asyncio.to_thread(direct_events.private_direct, sender_id, text):
             return
         await dm_unsend.remember(mid, sender_id, text)
         await _process_dm(sender_id, text, my_ig_id, db, mid)
@@ -127,7 +131,6 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
     user_id_str = f"ig_{sender_id}"
     logger.info("[META] Received Instagram DM", sender_id=sender_id)
     if my_ig_id:
-        from . import direct_events
         await direct_events.capture(sender_id, text)
 
     # Joriy xabar tarixga yozilishidan oldin oldingi suhbatni olamiz.
