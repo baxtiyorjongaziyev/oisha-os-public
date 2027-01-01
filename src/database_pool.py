@@ -4,7 +4,10 @@ import time
 from contextlib import asynccontextmanager
 from typing import Any, List, Optional
 
-import libsql  # type: ignore[import]
+try:
+    import libsql  # type: ignore[import]
+except ImportError:
+    libsql = None  # type: ignore[assignment]
 
 from src.settings import settings
 from src import local_storage
@@ -62,7 +65,7 @@ class SmartRow(dict):
 
 class DatabasePool:
     """
-    Simple and robust Turso/LibSQL connection manager.
+    Local primary SQLite connection manager with optional legacy libsql support.
     """
 
     _instance = None
@@ -103,6 +106,11 @@ class DatabasePool:
     def get_connection(self):
         if self.local_path:
             return local_storage.connect(self.local_path)
+        if libsql is None:
+            raise RuntimeError(
+                "libsql driver is not installed; configure local SQLite via "
+                "/etc/oisha/primary-sqlite.path or OISHA_SHARED_SQLITE_PATH"
+            )
         if self._connection is None:
             try:
                 if self.auth_token:

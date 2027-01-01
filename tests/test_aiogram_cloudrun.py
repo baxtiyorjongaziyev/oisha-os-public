@@ -89,3 +89,53 @@ def test_cloudrun_artifacts_exclude_userbot_secrets():
     assert "--min-instances 0" in deploy_text
     assert "--concurrency 1" in deploy_text
     assert "OISHA_ALLOW_GCP" in deploy_text
+
+
+def test_build_runtime_uses_shared_sqlite_without_turso(monkeypatch, tmp_path):
+    import asyncio
+    import sqlite3
+    import sys
+    from contextlib import closing
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from src import aiogram_cloudrun as mod
+    from src import local_storage
+
+    shared_db = tmp_path / "shared.sqlite"
+    with closing(sqlite3.connect(shared_db)) as conn:
+        conn.execute("CREATE TABLE probe (id INTEGER PRIMARY KEY)")
+        conn.commit()
+    monkeypatch.setenv("OISHA_SHARED_SQLITE_PATH", str(shared_db))
+    local_storage.configured_path.cache_clear()
+
+    seen_args = []
+
+    class _FakeDB:
+        def __init__(self, db_path=None):
+            seen_args.append(db_path)
+
+        async def init_instance(self):
+            return None
+
+        async def get_today_stats(self):
+            return {}
+
+    monkeypatch.setitem(sys.modules, "aiogram", SimpleNamespace(Bot=lambda token: MagicMock(token=token)))
+    monkeypatch.setattr(mod, "Database", _FakeDB)
+    monkeypatch.setattr(mod, "build_admin_aiogram_dispatcher", lambda **_: MagicMock(resolve_used_update_types=lambda: ["message"]))
+    monkeypatch.setattr(mod, "create_hisobchi_engine", lambda **_: MagicMock())
+    monkeypatch.setattr(mod, "register_hisobchi_aiogram_callbacks", lambda *a, **k: None)
+    monkeypatch.setattr(mod, "AiogramWebhookHead", lambda **kw: MagicMock(**kw))
+    monkeypatch.setattr(settings, "BOT_TOKEN", SecretStr("synthetic-token"))
+    monkeypatch.setattr(settings, "TELEGRAM_WEBHOOK_SECRET", SecretStr("secret-value"))
+    monkeypatch.setattr(settings, "AIOGRAM_WEBHOOK_BASE_URL", "https://example.invalid")
+    monkeypatch.setattr(settings, "TURSO_DATABASE_URL", None)
+    monkeypatch.setattr(settings, "TURSO_AUTH_TOKEN", None)
+
+    try:
+        runtime = asyncio.run(mod.build_runtime())
+        assert seen_args == [None]
+        assert runtime.database is not None
+    finally:
+        local_storage.configured_path.cache_clear()

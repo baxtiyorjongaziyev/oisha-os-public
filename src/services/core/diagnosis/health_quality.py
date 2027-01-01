@@ -56,12 +56,7 @@ class HealthQualityMixin:
             "GEMINI_API_KEY": ("Google Gemini AI kaliti", SEVERITY_HIGH),
             "AMOCRM_CLIENT_ID": ("AmoCRM OAuth client ID", SEVERITY_HIGH),
             "AMOCRM_CLIENT_SECRET": ("AmoCRM OAuth secret", SEVERITY_HIGH),
-            "TURSO_DATABASE_URL": ("Turso bulutli DB manzili", SEVERITY_MEDIUM),
         }
-        from src.local_storage import configured_path
-
-        if configured_path() is not None:
-            required_vars.pop("TURSO_DATABASE_URL")
         for var, (desc, severity) in required_vars.items():
             val = os.environ.get(var, "")
             if not val:
@@ -117,10 +112,13 @@ class HealthQualityMixin:
                         severity=SEVERITY_CRITICAL,
                         title="Database ulanish xatosi",
                         problem=(
-                            "SQLite/Turso bazaga ulanib bo'lmaydi: "
+                            "SQLite bazaga ulanib boʻlmaydi: "
                             f"{self._redact(exc, limit=240)}"
                         ),
-                        proposed_solution="Database fayl yo'lini va Turso URL ni tekshiring.",
+                        proposed_solution=(
+                            "Mahalliy SQLite baza faylini va /etc/oisha/primary-sqlite.path "
+                            "sozlamasini tekshiring."
+                        ),
                         suggested_agent="Database",
                         estimated_effort="30min",
                         evidence={"error": self._redact(exc)},

@@ -189,13 +189,13 @@ export default function Sidebar() {
           <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-primary)]">
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-[#059669]"></span>
-              Oracle VM (Telethon)
+              Hetzner VPS (Telethon)
             </span>
             <span className="text-[10px] font-mono text-[var(--text-tertiary)]">24/7 Live</span>
           </div>
           <div className="mt-2.5">
             <div className="flex justify-between text-[10px] text-[var(--text-secondary)]">
-              <span>AmoCRM & Turso:</span>
+              <span>AmoCRM & SQLite:</span>
               <strong className="text-[var(--text-primary)]">Ulangan</strong>
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-active)]">

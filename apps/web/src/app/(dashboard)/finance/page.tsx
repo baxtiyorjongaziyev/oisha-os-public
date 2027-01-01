@@ -26,7 +26,7 @@ export default async function FinanceDashboard() {
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#059669] dark:text-[#34d399] bg-[#d1fae5] dark:bg-[#064e3b] px-2.5 py-0.5 rounded-full">
               STRIPE-GRADE FINANCIAL LEDGER
             </span>
-            <span className="text-xs text-[var(--text-secondary)]">• 100% Real Turso DB & Hisobchi AI</span>
+            <span className="text-xs text-[var(--text-secondary)]">• 100% Lokal SQLite & Hisobchi AI</span>
           </div>
           <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
             Moliya & Kassa Boshqaruvi
@@ -57,7 +57,7 @@ export default async function FinanceDashboard() {
           </div>
           <div className="mt-3 flex items-center justify-between text-xs text-[var(--text-secondary)] border-t border-[var(--border-subtle)] pt-2.5">
             <span>Holat:</span>
-            <strong className="text-[#059669] dark:text-[#34d399]">Real Vaqt (Turso)</strong>
+            <strong className="text-[#059669] dark:text-[#34d399]">Real Vaqt (SQLite)</strong>
           </div>
         </div>
 
@@ -144,7 +144,7 @@ export default async function FinanceDashboard() {
               Oxirgi Tranzaksiyalar Jurnali
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              Turso libSQL va Hisobchi AI orqali yozilgan real operatsiyalar ({transactions.length} ta)
+              Oisha SQLite va Hisobchi AI orqali yozilgan real operatsiyalar ({transactions.length} ta)
             </p>
           </div>
         </div>
