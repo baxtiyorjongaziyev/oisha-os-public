@@ -38,6 +38,7 @@ DAY = "oisha-private-1970-01-01.p7m"
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     """Generate disposable signer/recipient keys; never read a production key."""
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("OISHA_DB_BACKUP_DIR", str(tmp_path / "work"))
     monkeypatch.setenv("OISHA_BACKUP_WRITERS_LOCKED", "1")
     signer = ed25519.Ed25519PrivateKey.generate()
@@ -335,6 +336,7 @@ def test_real_openssl_cli_roundtrip_is_offline(setup, tmp_path):
         [sys.executable, "-m", "scripts.backup_restore", "--input", str(archive), "--verify-key", str(verify),
          "--decrypt-key", str(recipient_file), "--output", str(output)],
         capture_output=True, timeout=15, check=False,
+        env={**os.environ, "PYTHONPATH": str(config_backup.ROOT)},
     )
     assert result.returncode == 0, result.stderr.decode()
     assert (output / "api.conf").read_bytes() == b"SYNTHETIC_API=value\n"
@@ -562,3 +564,26 @@ def test_signer_refuses_unrestorable_envelope_size(setup, monkeypatch):
     monkeypatch.setattr(backup_auth, "MAX_ENVELOPE", 10)
     with pytest.raises(ValueError, match="too large"):
         backup_auth.sign(b"synthetic ciphertext", DAY)
+
+
+@pytest.mark.parametrize("kind", ["input-outside", "output-outside", "parent-traversal", "output-symlink"])
+def test_restore_paths_are_confined_to_offline_workspace(setup, tmp_path, tmp_path_factory, kind):
+    source, public, pair = setup
+    _, envelope = _capture(source, tmp_path)
+    archive = tmp_path / DAY
+    archive.write_bytes(envelope)
+    outside = tmp_path_factory.mktemp("outside-restore-workspace")
+    output = tmp_path / "new"
+    if kind == "input-outside":
+        archive = outside / DAY
+        archive.write_bytes(envelope)
+    elif kind == "output-outside":
+        output = outside / "new"
+    elif kind == "parent-traversal":
+        output = tmp_path / ".." / "escape"
+    else:
+        output.symlink_to(tmp_path / "symlink-target")
+    with pytest.raises(ValueError):
+        backup_restore.restore(archive, public, lambda _: pytest.fail("decrypt must not run"), output)
+    assert not (outside / "new").exists()
+    assert not (tmp_path / "symlink-target").exists()

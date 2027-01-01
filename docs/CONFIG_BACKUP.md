@@ -67,14 +67,16 @@ Qulf turli hostlar yoki turli qulf papkalari oʻrtasida ishlamaydi: yozuvchi faq
 
 ## Yangi nusxani oflayn tiklash
 
-Egadagi yopiq tiklash kaliti turgan kompyuterda, loyiha ildizidan:
+Egadagi yopiq tiklash kaliti turgan oflayn kompyuterda, alohida tiklash ish katalogidan
+(repo modulini `PYTHONPATH` orqali mavjud qiling). Barcha kirish/chiqish yoʻllari shu
+katalog ichida boʻlishi shart; ota katalogga chiqish va symlink rad etiladi:
 
 ```bash
 umask 077
 python -m scripts.backup_restore \
   --input oisha-private-YYYY-MM-DD.p7m \
-  --verify-key /ishonchli/oflayn/backup-signing-public.pem \
-  --decrypt-key /egada/oflayn/oisha-tiklash-kaliti.pem \
+  --verify-key ./backup-signing-public.pem \
+  --decrypt-key ./oisha-tiklash-kaliti.pem \
   --output ./yangi-izolyatsiyalangan-tiklash
 ```
 
