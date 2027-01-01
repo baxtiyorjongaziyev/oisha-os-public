@@ -23,9 +23,8 @@ REACTIVATION_PIPELINE_ID = 10947042
 QC_PIPELINE_ID = 10427390
 HR_PIPELINE_ID = 10963570
 PARTNERSHIP_PIPELINE_ID = 10947046
-# Egasining telefonidagi shaxsiy suhbat kartalari shu voronkaga oʻtadi; 0 boʻlsa koʻchirilmaydi.
-PRIVATE_PIPELINE_ID = 0
-PRIVATE_STATUS_ID = 0
+PRIVATE_PIPELINE_ID = 11695122  # "Shaxsiy" — egasining telefonidagi shaxsiy suhbat kartalari (2027-01-01)
+PRIVATE_STATUS_ID = 91454058  # Shaxsiy qoʻngʻiroq
 UTC_PIPELINE_ID = 11322658
 UTC_NEW_STATUS_ID = 88756946  # Yangi murojaat
 TARGET_LEADS_PIPELINE_ID = 11322658  # Default / UTC voronkasi

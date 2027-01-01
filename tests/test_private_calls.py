@@ -1,4 +1,5 @@
 """Egasining shaxsiy suhbati guruhga ham, kartaga ham yozilmaydi; mijoz suhbati esa yoʻqolmaydi."""
+import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -10,8 +11,10 @@ from src.services.call_analytics import private_calls
 from src.services.call_analytics.private_calls import is_client_lead, is_team_card, is_team_phone, sounds_private
 from src.services.call_analytics.sales_control import PIPELINE_ID, SELLER_FIELD_ID
 from src.services.core.call_analyzer import CallAnalyzer
+from src.services.core.crm.amocrm_pipeline_config import HR_PIPELINE_ID
 
 LEAD, CONTACT = 10, 900
+PIPELINE, STATUS = 11695122, 91454058
 TELEGRAM, TASK, LOG, C360 = (
     "_notify_telegram_call_analysis", "_create_follow_up_task", "_log_call_analysis", "_sync_call_to_customer_360",
 )
@@ -39,6 +42,15 @@ def _note(**extra) -> dict:
     }
 
 
+class FakeDb:
+    def __init__(self):
+        self.con = sqlite3.connect(":memory:")
+        self.con.row_factory = sqlite3.Row
+
+    async def execute(self, sql, params=()):
+        return [dict(row) for row in self.con.execute(sql, params).fetchall()]
+
+
 @pytest.fixture
 def run(monkeypatch):
     """Bitta suhbatni haqiqiy oqimdan oʻtkazadi; faqat tarmoq va AI oʻrniga soxtasi."""
@@ -53,9 +65,9 @@ def run(monkeypatch):
         amocrm.get_lead = AsyncMock(side_effect=lambda lead_id: by_id.get(lead_id))
         amocrm.add_lead_tag = AsyncMock()
         amocrm.update_lead_status = AsyncMock(return_value=True)
-        monkeypatch.setattr(private_calls, "PRIVATE_PIPELINE_ID", 77)
-        monkeypatch.setattr(private_calls, "PRIVATE_STATUS_ID", 78)
-        analyzer = CallAnalyzer(amocrm=amocrm, db=None)
+        del amocrm._authed_request  # karta kontaktlari ham get_lead orqali olinadi
+        monkeypatch.setattr(private_calls, "RETRY_SECONDS", 0)
+        analyzer = CallAnalyzer(amocrm=amocrm, db=FakeDb())
         analyzer.approval_service = SimpleNamespace(send_for_approval=AsyncMock()) if approval else None
         analyzer._fetch_audio_bytes = AsyncMock(return_value=(b"audio", "audio/mpeg"))
         analyzer._transcribe_inline = AsyncMock(return_value="[00:01] Mijoz: maxfiy gap\n[00:05] Menejer: xoʻp")
@@ -72,6 +84,7 @@ def run(monkeypatch):
         analyzer.done = await analyzer._process_single_call_note(
             note or _note(), LEAD, [], "", "", None, True, True, 10, None,
         )
+        analyzer.closed = await analyzer._is_call_processed("555")
         return analyzer
 
     return _run
@@ -80,14 +93,21 @@ def run(monkeypatch):
 def _nothing_leaked(analyzer) -> bool:
     analyzer.amocrm.add_lead_note.assert_not_called()
     analyzer._queue_salescoach_voice.assert_not_called()
-    for name in (TELEGRAM, TASK, C360):
+    for name in (TELEGRAM, TASK, C360, LOG):
         getattr(analyzer, name).assert_not_awaited()
-    return "maxfiy" not in str(getattr(analyzer, LOG).await_args_list)
+    return True
+
+
+def _only_on_the_card(analyzer) -> bool:
+    analyzer._queue_salescoach_voice.assert_not_called()
+    for name in (TELEGRAM, TASK, C360, LOG):
+        getattr(analyzer, name).assert_not_awaited()
+    return analyzer.done and analyzer.closed and analyzer.amocrm.add_lead_note.call_count == 2
 
 
 def _written_as_usual(analyzer) -> bool:
     return analyzer.done and analyzer.amocrm.add_lead_note.call_count == 2 and (
-        getattr(analyzer, TELEGRAM).await_count == 1)
+        getattr(analyzer, TELEGRAM).await_count == 1) and analyzer._queue_salescoach_voice.call_count == 1
 
 
 @pytest.mark.parametrize("category, fit", [
@@ -100,13 +120,27 @@ async def test_owner_private_call_leaves_only_a_tag(run, category, fit, phone_ow
 
     assert not analyzer.done and _nothing_leaked(analyzer)
     analyzer.amocrm.add_lead_tag.assert_awaited_once_with(LEAD, "Shaxsiy")
-    # Bazadagi mazmunsiz qator keyingi skanda qayta tahlil qilinishining oldini oladi.
-    assert getattr(analyzer, LOG).await_args.kwargs["call_id"] == "555"
+    assert analyzer.closed  # keyingi skanda qayta tahlil qilinmaydi
 
 
 async def test_owner_private_card_leaves_the_sales_pipeline(run):
     analyzer = await run("Shaxsiy", phone_owner="admin")
-    analyzer.amocrm.update_lead_status.assert_awaited_once_with(LEAD, 78, pipeline_id=77)
+    analyzer.amocrm.update_lead_status.assert_awaited_once_with(LEAD, STATUS, pipeline_id=PIPELINE)
+
+
+async def test_failed_move_is_repeated(run, monkeypatch):
+    answers = iter([False, RuntimeError("timeout"), True])
+
+    async def update(*_args, **_kwargs):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    lead = {"id": LEAD, "pipeline_id": PIPELINE_ID}
+    monkeypatch.setattr(private_calls, "RETRY_SECONDS", 0)
+    await private_calls._move_out_of_sales(SimpleNamespace(update_lead_status=update), lead)
+    assert next(answers, None) is None
 
 
 @pytest.mark.parametrize("category, card, phone_owner", [
@@ -131,11 +165,7 @@ async def test_new_client_who_calls_the_owner_is_still_written(run, category, fi
 
 @pytest.mark.parametrize("card", CLIENTS.values(), ids=CLIENTS)
 async def test_known_client_stays_on_the_card_but_not_in_the_group(run, card):
-    analyzer = await run("Shaxsiy", leads=(card,), phone_owner="admin")
-
-    assert analyzer.done and analyzer.amocrm.add_lead_note.call_count == 2
-    getattr(analyzer, TELEGRAM).assert_not_awaited()
-    getattr(analyzer, TASK).assert_not_awaited()
+    assert _only_on_the_card(await run("Shaxsiy", leads=(card,), phone_owner="admin", approval=True))
 
 
 async def test_known_client_with_unclear_topic_is_written_as_usual(run):
@@ -156,15 +186,29 @@ async def test_webhook_note_points_to_the_contact_by_element_id(run):
     assert _written_as_usual(await run("Boshqa", leads=(EMPTY_CARD, sold), note=note))
 
 
+async def test_note_on_the_lead_itself_still_finds_the_other_cards(run):
+    card = {**EMPTY_CARD, "_embedded": {**EMPTY_CARD["_embedded"], "contacts": [{"id": CONTACT}]}}
+    sold = {**CLIENTS["price"], "id": 11}
+    assert _only_on_the_card(await run("Shaxsiy", leads=(card, sold), phone_owner="admin", note=_note(entity_id=LEAD)))
+
+
+async def test_webhook_note_without_the_phone_account_waits_for_the_scan(run):
+    note = {"element_type": "1", "element_id": str(CONTACT), "note_type": "10", "uniq": "555", "duration": "94",
+            "link": "https://cdn.example.com/a.mp3"}
+    analyzer = await run("Shaxsiy", note=note)
+    assert not analyzer.done and not analyzer.closed and _nothing_leaked(analyzer)
+    analyzer.amocrm.add_lead_tag.assert_not_awaited()
+
+
 async def test_employee_call_is_not_touched(run):
     assert _written_as_usual(await run("Shaxsiy", phone_owner="seller"))
 
 
 async def test_unreadable_card_leaves_the_call_for_the_next_scan(run):
-    analyzer = await run("Shaxsiy", leads=(EMPTY_CARD, None))
-    assert not analyzer.done and _nothing_leaked(analyzer)
-    getattr(analyzer, LOG).assert_not_awaited()
-    analyzer.amocrm.add_lead_tag.assert_not_awaited()
+    for leads, category in (((EMPTY_CARD, None), "Shaxsiy"), ((None,), "Mijoz")):
+        analyzer = await run(category, leads=leads)
+        assert not analyzer.done and not analyzer.closed and _nothing_leaked(analyzer)
+        analyzer.amocrm.add_lead_tag.assert_not_awaited()
 
 
 async def test_phone_lookup_failure_keeps_the_call_private(run, monkeypatch):
@@ -181,29 +225,24 @@ def _tagged(*names, **extra) -> dict:
 TEAM_CARD = _tagged("Mijoz", "Jamoa", "Hamkor/Jamoa")
 
 
-@pytest.mark.parametrize("category", ["Jamoa", "Mijoz", "Boshqa"])
 @pytest.mark.parametrize("phone_owner", [None, "admin", "seller"])
 @pytest.mark.parametrize("approval", [False, True])
-async def test_call_with_a_team_member_is_written_nowhere(run, category, phone_owner, approval):
+async def test_call_with_a_team_member_is_written_nowhere(run, phone_owner, approval):
     """1-yanvar: egasi va moliyachi suhbati sotuv guruhiga "eʼtiroz" boʻlib chiqqan edi."""
-    analyzer = await run(category, "Biznesga mos", leads=(TEAM_CARD,), phone_owner=phone_owner, approval=approval)
-    analyzer.amocrm.add_lead_note.assert_not_called()
-    for name in (TELEGRAM, TASK, C360):
-        getattr(analyzer, name).assert_not_awaited()
-    assert not analyzer.done and "maxfiy" not in str(getattr(analyzer, LOG).await_args_list)
-    assert getattr(analyzer, LOG).await_args.kwargs["category"] == "Jamoa"
+    analyzer = await run("Mijoz", "Biznesga mos", leads=(TEAM_CARD,), phone_owner=phone_owner, approval=approval)
+    assert not analyzer.done and analyzer.closed and _nothing_leaked(analyzer)
+    analyzer._transcribe_inline.assert_not_awaited()
 
 
-async def test_owner_team_talk_without_tags_stays_on_the_card_only(run):
-    analyzer = await run("Jamoa", "Biznesga mos", phone_owner="admin")
-    assert analyzer.done and analyzer.amocrm.add_lead_note.call_count == 2
-    getattr(analyzer, TELEGRAM).assert_not_awaited()
-    getattr(analyzer, TASK).assert_not_awaited()
-    analyzer._queue_salescoach_voice.assert_not_called()
+@pytest.mark.parametrize("approval", [False, True])
+async def test_owner_team_talk_without_tags_stays_on_the_card_only(run, approval):
+    assert _only_on_the_card(await run("Jamoa", "Biznesga mos", phone_owner="admin", approval=approval))
 
 
 async def test_job_candidate_and_seller_team_talk_are_written_as_usual(run):
-    assert _written_as_usual(await run("Jamoa", leads=(TEAM_CARD,), phone_owner="admin", hr_nomzod=True))
+    hr_card = {**TEAM_CARD, "pipeline_id": HR_PIPELINE_ID}
+    assert _written_as_usual(await run("Jamoa", leads=(hr_card,), phone_owner="admin", hr_nomzod=True))
+    assert _written_as_usual(await run("Jamoa", phone_owner="admin", hr_nomzod=True))
     assert _written_as_usual(await run("Jamoa", phone_owner="seller"))
 
 
