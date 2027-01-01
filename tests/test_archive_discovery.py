@@ -118,3 +118,49 @@ def test_direct_cli_retries_the_same_index_page(poll, monkeypatch):
     asyncio.run(sync.main())
     pause.assert_awaited_once_with(65)
     automation.stage_lead.assert_awaited_once_with(1)
+
+
+def files(*items, more=False):
+    return Mock(status_code=200, json=lambda: {
+        "_embedded": {"files": list(items)},
+        "_links": {"next": {"href": "unused"}} if more else {},
+    })
+
+
+def test_only_live_originals_reach_fresh_receipt_and_hash_gate(poll, monkeypatch):
+    from src.services.core.crm import drive_delete_approvals as approvals
+
+    amo, automation = poll
+    monkeypatch.setattr(sys, "argv", ["sync", "--recent", "100", "--stage-existing", "--auto-delete-verified"])
+    amo._request_with_auth.side_effect = [
+        page([{"id": 4, "entity_id": 1, "note_type": "attachment"}]),
+        Mock(status_code=200, json=lambda: {"drive_url": "https://drive.example.amocrm.ru"}),
+        files({"uuid": "trashed", "is_trashed": True}, more=True),
+        files({"uuid": "live", "is_trashed": False}),
+    ]
+    automation.stage_lead.return_value.update(skipped=3)
+    records = [SimpleNamespace(file_id=uid, note_id=42, size=3) for uid in ("gone", "trashed", "live")]
+    monkeypatch.setattr(approvals, "verified_records", AsyncMock(return_value=records))
+    automation.delete_verified_original = AsyncMock(return_value=True)
+    asyncio.run(sync.main())
+    automation.delete_verified_original.assert_awaited_once_with(records[-1])
+
+
+def test_incomplete_inventory_does_not_authorize_deletion(poll, monkeypatch):
+    from src.services.core.crm import drive_delete_approvals as approvals
+
+    amo, automation = poll
+    monkeypatch.setattr(sys, "argv", ["sync", "--recent", "100", "--stage-existing", "--auto-delete-verified"])
+    amo._request_with_auth.side_effect = [
+        page([{"id": 4, "entity_id": 1, "note_type": "attachment"}]),
+        Mock(status_code=200, json=lambda: {"drive_url": "https://drive.example.amocrm.ru"}),
+        files({"uuid": "live", "is_trashed": False}, more=True),
+        Mock(status_code=503),
+    ]
+    automation.stage_lead.return_value.update(skipped=1)
+    record = SimpleNamespace(file_id="live", note_id=42, size=3)
+    monkeypatch.setattr(approvals, "verified_records", AsyncMock(return_value=[record]))
+    automation.delete_verified_original = AsyncMock(return_value=True)
+    with pytest.raises(SystemExit):
+        asyncio.run(sync.main())
+    automation.delete_verified_original.assert_not_awaited()
