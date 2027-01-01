@@ -196,7 +196,10 @@ async def init_aiogram_bot_head(
     from src.handlers.name_check_digest_reply import register_name_check_reply_handlers
 
     # Kappanboy ertalabki nom tekshiruvlari roʻyxatiga raqam bilan reply qiladi.
-    register_name_check_reply_handlers(dispatcher, is_admin=access_manager.is_admin, db=db)
+    register_name_check_reply_handlers(
+        dispatcher, is_admin=access_manager.is_admin, db=db,
+        get_userbot=lambda: getattr(admin_bot, "user_client", None),
+    )
     register_missing_phone_reply_handlers(
         dispatcher,
         get_amocrm_client=_get_amocrm_client,

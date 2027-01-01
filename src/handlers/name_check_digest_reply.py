@@ -1,12 +1,13 @@
 """Kappanboy ertalabki nom tekshiruvlari roʻyxatiga raqam yozib reply qiladi -> belgilanadi.
 
 Faqat Oisha yuborgan va saqlangan roʻyxat xabariga qilingan reply qabul qilinadi.
-Belgilangan nom keyingi kunlardagi roʻyxatda chiqmaydi.
+Belgilangan nom keyingi kunlardagi roʻyxatda chiqmaydi. Raqamsiz javobda Oisha raqam soʻramaydi:
+qaysi nomga javob berilganini Telegramdan oʻzi tekshirib aytadi (egasi, 2027-01-01).
 """
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Optional
+from typing import Any, Callable, List, Optional
 
 from src.handlers.missing_phone_reply import _is_authorized_staff, _msg_text
 from src.services.core.name_checks import digest as nd
@@ -22,7 +23,37 @@ def _reply_ref(message: Any) -> Optional[tuple]:
     return int(getattr(chat, "id", 0) or 0), int(getattr(reply, "message_id", 0) or 0)
 
 
-async def handle_name_check_reply(message: Any, *, db: Any, is_admin: Callable[[int], bool]) -> str:
+def self_check_text(found: List[int], total: int) -> str:
+    missing = [n for n in range(1, total + 1) if n not in found]
+    lines = ["Oʻzim tekshirib chiqdim."]
+    if found:
+        lines.append(f"✅ Javob berilgan: {', '.join(map(str, found))}")
+    if missing:
+        lines.append(f"⏳ Javobi topilmadi: {', '.join(map(str, missing))}")
+        lines.append("Bulardan javob berilgani boʻlsa, raqamini yozing.")
+    return "\n".join(lines)
+
+
+async def _self_check(message: Any, db: Any, keys: List[str], userbot: Any) -> str:
+    from src import time_utils
+    from src.services.core.name_checks.job import recheck
+
+    try:
+        found = await recheck(db, keys, time_utils.get_local_now(), userbot)
+    except Exception:
+        logger.warning("[NAME_CHECK_REPLY] self check failed", exc_info=True)
+        await message.reply(
+            "Hozir Telegramni oʻqiy olmadim. Javob berilganlarining raqamini yozing, masalan: 1, 3.", parse_mode=None,
+        )
+        return "check_failed"
+    await message.reply(self_check_text(found, len(keys)), parse_mode=None)
+    logger.info("[NAME_CHECK_REPLY] self check: %d of %d answered", len(found), len(keys))
+    return "self_checked"
+
+
+async def handle_name_check_reply(
+    message: Any, *, db: Any, is_admin: Callable[[int], bool], get_userbot: Callable[[], Any] = lambda: None,
+) -> str:
     """Natija kodi testlar uchun qaytariladi."""
     ref = _reply_ref(message)
     if not ref:
@@ -36,8 +67,7 @@ async def handle_name_check_reply(message: Any, *, db: Any, is_admin: Callable[[
     keys = list(state["keys"])
     numbers = nd.parse_done_numbers(_msg_text(message), len(keys))
     if not numbers:
-        await message.reply("Raqamini yozing, masalan: 1, 3. Shunda oʻsha nomlarni belgilayman.", parse_mode=None)
-        return "no_numbers"
+        return await _self_check(message, db, keys, get_userbot())
     from src.time_utils import get_local_now
 
     actor = getattr(user, "first_name", None) or getattr(user, "username", None) or "Xodim"
@@ -48,7 +78,9 @@ async def handle_name_check_reply(message: Any, *, db: Any, is_admin: Callable[[
     return "marked"
 
 
-def register_name_check_reply_handlers(dispatcher: Any, *, is_admin: Callable[[int], bool], db: Any) -> None:
+def register_name_check_reply_handlers(
+    dispatcher: Any, *, is_admin: Callable[[int], bool], db: Any, get_userbot: Callable[[], Any] = lambda: None,
+) -> None:
     msg_router = getattr(dispatcher, "message", None)
     if msg_router is None:
         return
@@ -63,7 +95,7 @@ def register_name_check_reply_handlers(dispatcher: Any, *, is_admin: Callable[[i
 
     async def _handle(message: Any) -> None:
         try:
-            await handle_name_check_reply(message, db=db, is_admin=is_admin)
+            await handle_name_check_reply(message, db=db, is_admin=is_admin, get_userbot=get_userbot)
         except Exception:
             logger.error("[NAME_CHECK_REPLY] Javobni qayta ishlashda xato.", exc_info=True)
 
