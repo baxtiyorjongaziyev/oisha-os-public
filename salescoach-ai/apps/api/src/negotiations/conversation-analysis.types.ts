@@ -104,7 +104,8 @@ function clientIntent(value: unknown): ClientIntent {
 }
 
 function dealRisk(value: unknown): DealRisk {
-  return value === 'low' || value === 'high' ? value : 'medium';
+  const risk = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return risk === 'low' || risk === 'high' ? risk : 'medium';
 }
 
 function recommendedTasks(
