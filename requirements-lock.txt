@@ -23,7 +23,7 @@ annotated-doc==0.0.7
     # via
     #   fastapi
     #   typer
-annotated-types==0.8.0
+annotated-types==0.9.0
     # via pydantic
 anthropic==1.17.0
     # via -r requirements.txt
@@ -83,7 +83,7 @@ docutils==0.23.2
     # via sphinx
 dotenv==0.9.9
     # via telegram-mcp
-fastapi==0.168.4
+fastapi==0.170.1
     # via -r requirements.txt
 fonttools==4.69.1
     # via fpdf2
@@ -145,7 +145,7 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httpcore2==2.18.2
+httpcore2==2.18.4
     # via httpx2
 httplib2==0.32.1
     # via
@@ -160,7 +160,7 @@ httpx==0.28.1
     #   telegram-mcp
 httpx-sse==0.4.3
     # via mcp
-httpx2==2.18.2
+httpx2==2.18.4
     # via
     #   anthropic
     #   openai
@@ -171,7 +171,7 @@ idna==3.22
     #   httpx2
     #   requests
     #   yarl
-imagesize==2.0.1
+imagesize==2.0.2
     # via sphinx
 instagrapi==3.2.26
     # via -r requirements.txt
@@ -301,7 +301,7 @@ pymsgbox==2.0.1
     # via pyautogui
 pyparsing==3.3.4
     # via httplib2
-pypdfium2==5.16.0
+pypdfium2==5.16.1
     # via -r requirements.txt
 pyperclip==1.11.0
     # via
@@ -313,7 +313,7 @@ pyscreeze==1.0.1
     # via pyautogui
 pysocks==1.7.1
     # via instagrapi
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via
     #   -r requirements.txt
     #   dotenv
@@ -357,7 +357,7 @@ rich==15.0.0
     # via typer
 roman-numerals==4.1.0
     # via sphinx
-rpds-py==2026.9.1
+rpds-py==2026.12.2
     # via
     #   jsonschema
     #   referencing
@@ -407,7 +407,7 @@ telethon==1.46.0
     # via
     #   -r requirements.txt
     #   telegram-mcp
-tenacity==9.1.4
+tenacity==9.2.1
     # via
     #   -r requirements.txt
     #   google-genai
@@ -415,7 +415,7 @@ truststore==0.10.5
     # via
     #   httpcore2
     #   httpx2
-typer==0.29.5
+typer==0.30.3
     # via mcp
 typing-extensions==4.16.0
     # via
