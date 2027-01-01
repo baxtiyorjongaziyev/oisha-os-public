@@ -28,7 +28,7 @@ def _row(chat, number):
 
 @pytest.mark.parametrize("rule", [
     {"chat_ids": ["restricted"]}, {"chat_names": ["example"]}, {"contact_ids": [41]},
-    {"lead_ids": [51]}, {"phones": ["+1 202 555 0132"]}, None,
+    {"lead_ids": [51]}, None,
 ])
 def test_both_crm_paths_filter_before_storage(policy, rule):
     if rule is not None:
@@ -39,6 +39,21 @@ def test_both_crm_paths_filter_before_storage(policy, rule):
     assert not direct_events.pending()
     with crm_inbox._db() as db:
         assert db.execute("SELECT count(*) FROM ig_crm_messages").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("request_text", [
+    "Yozmang +1 202 555 0141\n+1 202 555 0132", "Narx https://wa.me/12025550132", "Logo +1 202 555 0132",
+])
+def test_hidden_phone_keeps_request_without_digits(policy, request_text):
+    policy.write_text(json.dumps({"phones": ["12025550132"]}), encoding="utf-8")
+    data = {"message": {"add": [_row("sales", request_text)]}}
+    direct_events.record_crm(data)
+    crm_inbox.record(data)
+    assert not direct_events.pending()
+    with crm_inbox._db() as db:
+        text, = db.execute("SELECT text FROM ig_crm_messages").fetchone()
+    assert text.startswith(request_text.split()[0])
+    assert not any(c.isdigit() for c in text)
 
 
 def test_mixed_batch_keeps_allowed_multiple_numbers(policy):
