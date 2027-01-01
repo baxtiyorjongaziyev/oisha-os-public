@@ -77,6 +77,11 @@ def test_failure_sends_one_plain_message(monkeypatch):
     assert len(sent) == 1 and "zaxira nusxasi olinmadi" in sent[0] and "joy kam" in sent[0]
 
 
+@pytest.fixture(autouse=True)
+def isolated_upload_locks(tmp_path, monkeypatch):
+    monkeypatch.setenv("OISHA_DB_BACKUP_DIR", str(tmp_path / "backup-work"))
+
+
 class _Exec:
     def __init__(self, value):
         self.value = value

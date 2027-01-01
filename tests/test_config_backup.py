@@ -9,12 +9,25 @@ import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import pkcs7
 from cryptography.x509.oid import NameOID
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from scripts import config_backup, db_backup
+from scripts import backup_auth, config_backup, db_backup
 from tests.test_db_backup import FakeDrive, _live
+
+
+def unseal(envelope, name):
+    public = backup_auth.signing_key().public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return backup_auth.verify(envelope, public, name)
+
+
+@pytest.fixture(autouse=True)
+def isolated_backup_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("OISHA_DB_BACKUP_DIR", str(tmp_path / "backup-work"))
+
 
 SAMPLE = b"DEMO_NAME=qiymat\r\nDEMO_OTHER=o\xca\xbbzbek\n"
 
@@ -30,6 +43,9 @@ def pair(tmp_path, monkeypatch):
     path = tmp_path / "cert.pem"
     path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     monkeypatch.setattr(config_backup, "CERT_PATH", path)
+    signing = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(backup_auth, "signing_key", lambda: signing)
+    monkeypatch.setenv("OISHA_BACKUP_WRITERS_LOCKED", "1")
     return cert, key
 
 
@@ -40,7 +56,7 @@ def test_sealed_copy_opens_only_with_private_key(tmp_path, pair):
     name = config_backup.send(lambda p: seen.update({p.name: p.read_bytes()}), source, tmp_path, clock=lambda: 0)
     assert name == "oisha-config-1970-01-01.p7m"
     assert b"DEMO_NAME" not in seen[name] and b"qiymat" not in seen[name]
-    assert pkcs7.pkcs7_decrypt_der(seen[name], *pair, []) == SAMPLE
+    assert pkcs7.pkcs7_decrypt_der(unseal(seen[name], name), *pair, []) == SAMPLE
     assert not list(tmp_path.rglob("*.p7m"))
 
 
@@ -66,6 +82,7 @@ def test_drive_keeps_database_and_config_copies_apart(tmp_path):
             (tmp_path / name).write_bytes(name.encode())
             db_backup.drive_upload(drive, tmp_path / name, "ROOT", keep=2)
     assert _live(drive) == [
+        "oisha-config-2026-12-01.p7m", "oisha-config-2026-12-02.p7m",
         "oisha-config-2026-12-03.p7m", "oisha-config-2026-12-04.p7m",
         "oisha-db-2026-12-03.sqlite.gz", "oisha-db-2026-12-04.sqlite.gz",
     ]
@@ -91,15 +108,15 @@ def test_config_copy_still_runs_when_database_copy_fails(monkeypatch):
 def test_private_folder_is_sealed_as_one_archive(tmp_path, pair):
     source = tmp_path / "private"
     source.mkdir()
-    (source / "a.json").write_bytes(b'{"demo": 1}')
-    (source / "b.json").write_bytes(b"[]")
+    (source / "a.conf").write_bytes(b'{"demo": 1}')
+    (source / "b.env").write_bytes(b"[]")
     seen = {}
     name = config_backup.send_private(
         lambda p: seen.update({p.name: p.read_bytes()}), source, tmp_path, clock=lambda: 0)
     assert name == "oisha-private-1970-01-01.p7m"
-    plain = pkcs7.pkcs7_decrypt_der(seen[name], *pair, [])
+    plain = pkcs7.pkcs7_decrypt_der(unseal(seen[name], name), *pair, [])
     with tarfile.open(fileobj=io.BytesIO(plain)) as archive:
-        assert {m.name: archive.extractfile(m).read() for m in archive} == {"a.json": b'{"demo": 1}', "b.json": b"[]"}
+        assert {m.name: archive.extractfile(m).read() for m in archive} == {"a.conf": b'{"demo": 1}', "b.env": b"[]"}
 
 
 def test_missing_private_folder_is_an_error(tmp_path, pair):

@@ -1,43 +1,103 @@
 # Server sozlamalarining shifrlangan zaxirasi
 
-`oisha-db-backup.timer` har kecha 03:30 da (Toshkent) baza nusxasidan keyin server sozlamalari faylini ham
-shifrlab, Google Drive'dagi "Oisha baza zaxirasi" papkasiga yuklaydi: `oisha-config-YYYY-MM-DD.p7m`.
-Maxfiy papka (`/home/deploy/.secrets/oisha-private`) ham xuddi shunday boradi: `oisha-private-YYYY-MM-DD.p7m`.
-Har turdan oxirgi 30 ta nusxa saqlanadi. Xato boʻlsa, egasiga Telegram xabari keladi.
+`oisha-db-backup.timer` — mavjud yagona tungi zaxira yoʻli, Toshkent vaqti bilan 03:30.
+Yangi parallel zaxira tizimi ochilmaydi. Baza nusxasidan keyin server sozlamalari va maxfiy
+fayllar Google Driveʼdagi "Oisha baza zaxirasi" papkasiga yuboriladi.
 
-- Shifrlash: `deploy/keys/config-backup-cert.pem` (ochiq sertifikat, maxfiy emas).
-- Ochish: yopiq kalit faqat egasida. U serverga, repoga yoki Google Drive'ga qoʻyilmaydi.
-  Kalit yoʻqolsa, eski nusxalarni hech kim ocha olmaydi.
+## Qamrov va format
 
-## Tiklash
+| Nusxa | Manba | Arxivdagi yoʻl |
+|---|---|---|
+| `oisha-config-YYYY-MM-DD.p7m` | Loyiha ildizidagi `.env` | Tiklashda `settings.env` |
+| `oisha-private-YYYY-MM-DD.p7m` | `/home/deploy/.secrets/*.conf`, `*.env` | Ildizdagi fayl nomi, jumladan `claude_oauth.env` |
+| Shu maxfiy nusxa | `/home/deploy/.secrets/oisha-private/` | `oisha-private/` va barcha ichki yoʻllar |
 
-Drive'dan kerakli `.p7m` faylni oling va yopiq kalit bor kompyuterda ishga tushiring:
+Yashirin fayllar va boʻsh ichki papkalar ham kiradi. Boshqa ildiz fayllari kirmaydi.
+Symlink, hardlink, maxsus fayl va symlink orqali kelgan ota papka nusxani xato bilan toʻxtatadi.
+Chegara: 2048 ta yozuv va 64 MiB fayl mazmuni. Oʻqishdan oldin/keyin inode, hajm, vaqt va
+papka tarkibi tekshiriladi; oʻzgarish aniqlansa, hech narsa yuklanmaydi.
+`DEPLOYMENT.md` dagi `/etc` yoki loyiha `data/` fayllari bu maxfiy arxiv qamroviga kirmaydi.
+
+Yangi `.p7m` fayl — `oisha-backup-v1` JSON konteyner: CMS ciphertext base64 shaklida,
+fayl nomi, versiya va Ed25519 imzo. U bevosita `openssl cms` kirishi emas.
+CMS AES-256 shifrlashi va mavjud ochiq `deploy/keys/config-backup-cert.pem` saqlanadi.
+Shifrlanmagan arxiv faqat xotirada yigʻiladi va xotirada qayta ochib tekshiriladi.
+
+## Alohida ishonch va ishga tushirish shartlari
+
+- Ochadigan yopiq kalit faqat egasida. Uni soʻramang, oʻqimang, repo, server yoki Driveʼga
+  koʻchirmang. Kalit yoʻqolsa, eski nusxalarni ochish imkoni yoʻq.
+- Imzolash uchun **alohida** Ed25519 kalit kerak: `OISHA_BACKUP_SIGNING_KEY_FILE`.
+  U server hisobiga tegishli, oddiy fayl va `600` huquqli boʻlishi kerak. Tiklash kalitini
+  imzolashga ishlatmang. Imzo kalitini arxivga kiradigan manbalar ichiga joylamang.
+- Imzoning ochiq tekshirish kalitini egasining oflayn kompyuteriga Driveʼdan mustaqil ishonchli
+  kanal bilan oldindan mahkamlang. Arxiv ichidan yoki oʻsha Drive papkasidan olingan kalitga
+  ishonmang. Bu himoya Drive yozish ruxsati bor tomonning soxta nusxasini rad etadi;
+  server va imzolash kaliti buzilishidan himoya bermaydi.
+- Barcha `.secrets` yozuvchilari (deploy, rotatsiya, qoʻlda yangilash) bir xil
+  `/home/deploy/oisha-backups/db/.private-snapshot.lock` uchun eksklyuziv `flock` olishi kerak.
+  Qulf butun koʻp-faylli yangilanish davomida ushlanadi. Zaxira shu qulfni umumiy rejimda oladi.
+  Qulf papkasi `700`, qulf fayli `600` va egasi bir xil server hisobi boʻlishi kerak.
+  Qulf papkasi barcha jarayonlarda bir xil `OISHA_DB_BACKUP_DIR` orqali belgilanadi.
+  Barcha yozuvchilar moslashtirilgandan keyingina `OISHA_BACKUP_WRITERS_LOCKED=1` beriladi.
+  Metadata tekshiruvi kuzatilgan oʻzgarishni ushlaydi, ammo muvofiqlashmagan yozuvchini
+  toʻliq tranzaksiyaga aylantirmaydi.
+- Imzo sozlanmasa, ikkala shifrlangan nusxa; yozuvchi qulfi tasdiqlanmasa, maxfiy nusxa
+  yuklanmaydi. Baza nusxasi va ikkinchi ish mustaqil bajariladi, xato xabari saqlanadi.
+- Ushbu patch kalit, muhit yoki production sozlamalarini oʻzi oʻzgartirmaydi.
+  Hozirgi sozlamaga shunchaki qoʻllash shifrlangan nusxalarni yuqoridagi shartlar bajarilguncha
+  toʻxtatadi. Ishga tushirish alohida rejalashtiriladi.
+
+## Saqlash va parallel ish
+
+Shifrlangan ikkala tur uchun avtomatik oʻchirish va shu kunning eski nusxasini almashtirish
+**toʻxtatilgan**. Haqiqiy tiklash tekshiruvisiz `30` nusxa limiti qoʻllanmaydi.
+SHA-256 faqat yuklangan baytlarni tekshiradi; bu egadagi kalit bilan tiklash isboti emas.
+Eski nusxalar va Drive savati oʻzgartirilmaydi. Joy sarfi kuzatilishi kerak.
+Faqat yangi nusxa oflayn alohida katalogga muvaffaqiyatli tiklangandan keyin saqlash siyosati
+alohida oʻzgartirilishi mumkin; bu patch avtomatik tozalashni qayta yoqmaydi.
+Baza nusxalarining avvalgi saqlash siyosati davom etadi.
+
+Drive papkasini topish, shu kunning nusxasini tekshirish va yuklash bitta hostdagi
+`.drive-upload.lock` bilan ketma-ket bajariladi. Aynan bir faylni qayta yuborish SHA-256 bilan
+aniqlanadi. Shu nomdagi boshqa ciphertext boʻlsa, eski fayl saqlanadi va xato qaytadi.
+CMS tasodifiy shifrlaydi: qayta hosil qilingan shu kunning arxivi aynan qayta yuborish hisoblanmaydi.
+Oʻsha kun uchun ikkinchi yangi nusxa avtomatik olinmaydi; bu ataylab tanlangan saqlash cheklovi.
+Qulf turli hostlar yoki turli qulf papkalari oʻrtasida ishlamaydi: yozuvchi faqat bitta server.
+
+## Yangi nusxani oflayn tiklash
+
+Egadagi yopiq tiklash kaliti turgan kompyuterda, loyiha ildizidan:
 
 ```bash
 umask 077
-openssl cms -decrypt -binary -inform DER -in oisha-config-YYYY-MM-DD.p7m -inkey oisha-tiklash-kaliti.pem -out tiklangan.env
+python -m scripts.backup_restore \
+  --input oisha-private-YYYY-MM-DD.p7m \
+  --verify-key /ishonchli/oflayn/backup-signing-public.pem \
+  --decrypt-key /egada/oflayn/oisha-tiklash-kaliti.pem \
+  --output ./yangi-izolyatsiyalangan-tiklash
 ```
 
-Natijani serverdagi `/home/deploy/oisha-os/.env` ga `600` huquqi bilan qoʻying, soʻng lokal nusxani oʻchiring.
+Sozlamalar nusxasi uchun `--input` ga `oisha-config-YYYY-MM-DD.p7m` beriladi.
+Imzo, versiya va fayl nomi **ochishdan oldin** tekshiriladi. Keyin CMS ochiladi;
+maxfiy arxivdagi barcha yoʻllar, turlar, takrorlar va hajmlar **yozishdan oldin** tekshiriladi.
+Chiqish katalogi yangi boʻlishi shart; mavjud katalog va fayllar ustidan yozilmaydi.
+Papka huquqi `700`, fayl huquqi `600`. CLI sir yoki OpenSSL xatosidagi mazmunni chiqarmaydi.
+Disk xatosida yangi chiqish katalogi qisman qolishi mumkin; uni muvaffaqiyatli tiklash deb hisoblamang.
 
-Maxfiy papka nusxasi ichida `tar.gz` bor:
+Tiklangan `oisha-private/` tarkibi `.secrets/oisha-private/` ga, ildizdagi `.conf`/`.env`
+fayllari `.secrets/` ga mos keladi. `settings.env` loyiha `.env` fayliga mos keladi.
+Bu vosita serverga koʻchirmaydi va xizmatni qayta ishga tushirmaydi.
+Fayllar roʻyxati va kalitlarni amalda oʻqish mumkinligi alohida tekshiriladi; nusxa sanasi
+va ishonchli katalogdagi kutilgan nom ham tekshiriladi. Imzo oʻzi nusxaning eng yangiligini isbotlamaydi.
 
-```bash
-umask 077
-openssl cms -decrypt -binary -inform DER -in oisha-private-YYYY-MM-DD.p7m -inkey oisha-tiklash-kaliti.pem -out private.tar.gz
-mkdir -p oisha-private && tar -xzf private.tar.gz -C oisha-private
-```
+## Oldingi nusxalar va kalit almashinuvi
 
-Fayllarni serverdagi `/home/deploy/.secrets/oisha-private` ga (papka `700`, fayllar `600`, egasi `deploy`) qoʻying,
-soʻng lokal nusxalarni oʻchiring.
+Eski `.p7m` — imzosiz CMS DER. Yangi vosita uni avtomatik ishonchli deb qabul qilmaydi.
+Oldingi nusxalarni oʻchirmang yoki imzolab qayta ishonchli deb belgilamang. Zaruratda faqat
+oldindan mustaqil saqlangan ishonchli checksum/manba orqali tekshirilgan eski nusxa bilan,
+alohida izolyatsiyalangan muhitda eski tiklash tartibi ishlatiladi.
 
-## Kalitni almashtirish
-
-Buyruq repo ildizida ishlaydi: yopiq kalit repodan tashqariga, sertifikat esa kerakli joyga yoziladi.
-Eski kalitni Drive'da (savati bilan) u bilan shifrlangan bitta ham nusxa qolmaguncha saqlang.
-
-```bash
-umask 077
-mkdir -p ~/oisha-tiklash-kaliti-yangi
-openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 -subj "/CN=oisha-config-backup" -keyout ~/oisha-tiklash-kaliti-yangi/oisha-tiklash-kaliti.pem -out deploy/keys/config-backup-cert.pem
-```
+Tiklash kaliti yoki sertifikatni almashtirish bu patch vazifasiga kirmaydi. Eski yopiq
+kalitni u bilan shifrlangan nusxalar (Drive savati ham) bor ekan saqlang. Imzolash kaliti
+almashsa ham oldingi ochiq tekshirish kalitlarini tegishli nusxalar uchun oflayn saqlang.
