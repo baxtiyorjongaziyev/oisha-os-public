@@ -49,7 +49,12 @@ def test_hidden_phone_keeps_request_without_digits(policy, request_text):
     data = {"message": {"add": [_row("sales", request_text)]}}
     direct_events.record_crm(data)
     crm_inbox.record(data)
-    assert not direct_events.pending()
+    receipts = direct_events.pending()
+    if request_text.startswith("Yozmang"):
+        event, = receipts
+        assert not event.number and not event.extra
+    else:
+        assert not receipts
     with crm_inbox._db() as db:
         text, = db.execute("SELECT text FROM ig_crm_messages").fetchone()
     assert text.startswith(request_text.split()[0])
@@ -87,6 +92,31 @@ def test_opt_out_with_private_number_invalidates_older_evidence(policy):
     receipts = direct_events.pending()
     assert len(receipts) == 2
     assert all(not event.number and not event.extra for event in receipts)
+
+
+@pytest.mark.parametrize("channel", ["instagram", "crm"])
+@pytest.mark.parametrize("delta", [-1, 0, 1])
+def test_protected_opt_out_arrives_before_phone(policy, channel, delta):
+    policy.write_text(json.dumps({"phones": ["12025550132"]}), encoding="utf-8")
+    at = int(time.time()) - 30
+
+    def receive(text, when):
+        if channel == "instagram":
+            direct_events.record_meta("47", text, when)
+        else:
+            row = dict(_row("sales", text), created_at=str(when))
+            direct_events.record_crm({"message": {"add": [row]}})
+
+    stop = "Do not call +1 202 555 0132"
+    receive(stop, at)
+    event, = direct_events.pending()
+    assert (event.number, event.extra, event.received) == ("", (), at)
+    receive("+1 202 555 0141", at + delta)
+    event, = direct_events.pending()
+    expected = ("+12025550141", (), at + delta) if delta > 0 else ("", (), at)
+    assert (event.number, event.extra, event.received) == expected
+    receive(stop, at)
+    assert direct_events.pending() == [event]
 
 
 @pytest.mark.asyncio

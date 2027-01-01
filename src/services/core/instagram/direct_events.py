@@ -57,12 +57,9 @@ def private_number(text):
                for number in phone_candidates(text, for_sales=False))
 
 
-def _cancel_previous(key, when):
-    """Block a pending callback without creating any new row for a private message."""
-    with store._conn() as db:
-        db.execute(_TABLE)
-        db.execute("UPDATE ig_direct_callbacks SET number='',received=? WHERE identity=? AND received<=?",
-                   (when, key, when))
+def _record_opt_out(key, when):
+    """Keep the cancellation time even if the earlier phone webhook is still in transit."""
+    _record(key, "stop", when)
 
 
 def private_direct(sender, text, when=None):
@@ -70,8 +67,8 @@ def private_direct(sender, text, when=None):
         return True
     if not private_number(text):
         return False
-    if enabled() and stopped(text):
-        _cancel_previous(f"direct:ig:{sender}", int(when or time.time()))
+    if enabled() and stopped(text) and re.fullmatch(r"[1-9][0-9]{0,24}", sender):
+        _record_opt_out(f"direct:ig:{sender}", int(time.time() if when is None else when))
     return True
 
 
@@ -124,8 +121,8 @@ def record_crm(data):
             if private_crm(chat, str(author.get("name") or "")[:120], cid, lead_of(row)):
                 continue
             if private_number(row.get("text")):
-                if stopped(row["text"]) and time.time() - _RETENTION < int(ts) < time.time() + 60:
-                    _cancel_previous(f"direct:chat:{cid}:{chat}", int(ts))
+                if stopped(row["text"]):
+                    _record_opt_out(f"direct:chat:{cid}:{chat}", int(ts))
                 continue
             _record(f"direct:chat:{cid}:{chat}", row.get("text"), int(ts))
 
