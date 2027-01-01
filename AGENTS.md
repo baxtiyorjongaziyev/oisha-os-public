@@ -66,10 +66,6 @@
 - ⚠️ **Userbot sessiyasi Hetzner VPS'ga tegishli.** Lokal `src/main.py` / userbot ishga tushirish →
   prod sessiya `AuthKeyDuplicatedError` bilan o'ladi. `ALLOW_LOCAL_RUN=0`.
 - `.env`, session fayllar, sirlarni o'qish/yozish taqiqlanadi.
-- **Zaxira (2027-01-01):** `oisha-db-backup.timer` har kecha 03:30 da baza, server sozlamalari va `oisha-private` nusxasini
-  Google Driveʼga yuboradi (oxirgi ikkitasi shifrlangan). Yangi zaxira yoʻli ochmang, shuni kengaytiring.
-  Ochadigan yopiq kalit faqat egasida: uni soʻramang, oʻqimang, repo, server yoki Driveʼga koʻchirmang.
-  Tiklash va kalit almashtirish: `docs/CONFIG_BACKUP.md`.
 - `git push --force`, `main` ga push, `git reset --hard`, `rm -rf` — bloklangan.
 - Telegram MCP portlari (8765/8766) public qilinmaydi; mutatsiyalar faqat owner tasdig'i bilan.
 - `src/services/debug/` production'da import qilinmaydi.

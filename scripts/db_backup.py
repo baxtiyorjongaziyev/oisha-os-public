@@ -12,6 +12,7 @@ zaxirasi" papkasiga ham yuklanadi (Oishaʼning mavjud Drive ulanishi orqali),
 SHA-256 bilan tekshiriladi va Driveʼda oxirgi ``OISHA_DB_BACKUP_DRIVE_KEEP``
 (standart 30) nusxa qoladi; eskilari Drive savatiga tushadi.
 Server sozlamalari ham shifrlanib oʻsha papkaga boradi (``config_backup.py``).
+Shifrlangan nusxalar avtomatik oʻchirilmaydi; tiklash: ``docs/CONFIG_BACKUP.md``.
 
 Muhit: OISHA_SHARED_SQLITE_PATH (yoki /etc/oisha/primary-sqlite.path),
 OISHA_DB_BACKUP_DIR, GDRIVE_OFFLOAD_FOLDER_ID
@@ -21,7 +22,6 @@ BOT_TOKEN va CRM_MIRROR_REPORT_CHAT_ID yoki OWNER_ID.
 """
 from __future__ import annotations
 
-from contextlib import closing
 import gzip
 import hashlib
 import os
@@ -29,6 +29,7 @@ import shutil
 import sqlite3
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -166,11 +167,11 @@ def _connect_turso():
 
 def _local_snapshot(path: Path, raw: Path) -> None:
     """Read committed pages including WAL without racing the live writers."""
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as src:
-        with closing(sqlite3.connect(raw)) as dst:
-            src.backup(dst, pages=128, sleep=0.1)
-            if dst.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
-                raise RuntimeError("SQLite snapshot requires external files")
+    with (closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as src,
+          closing(sqlite3.connect(raw)) as dst):
+        src.backup(dst, pages=128, sleep=0.1)
+        if dst.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
+            raise RuntimeError("SQLite snapshot requires external files")
     with closing(sqlite3.connect(raw.as_uri() + "?mode=ro", uri=True)) as check:
         if check.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise RuntimeError("SQLite snapshot failed integrity check")
@@ -270,40 +271,10 @@ def drive_folder(service, root: str) -> str:
 
 
 def drive_upload(service, path: Path, root: str, keep: int | None = None) -> str:
-    """Nusxani Drive papkasiga yuklaydi, SHA-256 ni tekshiradi, eskilarini savatga oladi."""
-    from googleapiclient.http import MediaFileUpload
+    """Serialize uploads and preserve every unverified encrypted snapshot."""
+    from scripts.backup_drive import upload
 
-    prefix, suffix = next(kind for kind in COPY_KINDS if path.name.startswith(kind[0]))
-    folder = drive_folder(service, root)
-    local_sum, local_size = _sha256(path), path.stat().st_size
-    same = _list(service, f"'{folder}' in parents and name = '{_q(path.name)}' and trashed = false")
-    match = next((f for f in same if _same(f, local_sum, local_size)), None)
-    if match:
-        file_id = match["id"]
-    else:
-        made = service.files().create(
-            body={"name": path.name, "parents": [folder]},
-            media_body=MediaFileUpload(str(path), mimetype="application/octet-stream", resumable=True),
-            fields="id, size, sha256Checksum", supportsAllDrives=True,
-        ).execute()
-        if not made.get("sha256Checksum"):
-            made = service.files().get(fileId=made["id"], fields="id, size, sha256Checksum",
-                                       supportsAllDrives=True).execute()
-        if not _same(made, local_sum, local_size):
-            raise RuntimeError("Driveʼga yuklangan nusxa serverdagisiga mos kelmadi")
-        file_id = made["id"]
-        for old in same:
-            service.files().update(fileId=old["id"], body={"trashed": True},
-                                   supportsAllDrives=True).execute()
-    copies = sorted(
-        (f for f in _list(service, f"'{folder}' in parents and trashed = false")
-         if f["name"].startswith(prefix) and f["name"].endswith(suffix)),
-        key=lambda f: f["name"], reverse=True,
-    )
-    for old in copies[keep or drive_keep():]:
-        service.files().update(fileId=old["id"], body={"trashed": True},
-                               supportsAllDrives=True).execute()
-    return file_id
+    return upload(service, path, root, keep)
 
 
 def drive_service():

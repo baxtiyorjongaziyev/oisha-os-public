@@ -8,10 +8,9 @@ Tiklash: ``docs/CONFIG_BACKUP.md``.
 """
 from __future__ import annotations
 
-import io
 import os
-import tarfile
 import time
+import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -22,7 +21,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, pkcs7
 ROOT = Path(__file__).resolve().parent.parent
 CERT_PATH = ROOT / "deploy" / "keys" / "config-backup-cert.pem"
 SOURCE_PATH = ROOT / ".env"
-PRIVATE_DIR = Path("/home/deploy/.secrets/oisha-private")
+PRIVATE_DIR = Path("/home/deploy/.secrets")
 PREFIX = "oisha-config-"
 PRIVATE_PREFIX = "oisha-private-"
 SUFFIX = ".p7m"
@@ -38,21 +37,43 @@ def encrypt(data: bytes, cert_pem: bytes) -> bytes:
     )
 
 
+def generation_id() -> str:
+    return uuid.uuid4().hex
+
+
 def _seal(upload, prefix: str, data: bytes, folder: Path | None, clock) -> str:
     """Shifrlangan nusxani ``upload(path)`` ga beradi va fayl nomini qaytaradi."""
     day = time.strftime("%Y-%m-%d", time.gmtime(clock() + 5 * 3600))
-    sealed = encrypt(data, CERT_PATH.read_bytes())
+    from scripts import backup_auth
+
+    name = f"{prefix}{day}-{generation_id()}{SUFFIX}"
+    sealed = backup_auth.sign(encrypt(data, CERT_PATH.read_bytes()), name)
     with TemporaryDirectory(dir=folder or os.environ.get("OISHA_DB_BACKUP_DIR")) as scratch:
-        path = Path(scratch) / f"{prefix}{day}{SUFFIX}"
+        path = Path(scratch) / name
+        # Scratch is 0700; the envelope itself is private as well.
         path.write_bytes(sealed)
+        path.chmod(0o600)
         upload(path)
     return path.name
 
 
 def send(upload, source: Path | None = None, folder: Path | None = None, clock=time.time) -> str:
     """Sozlamalar faylini yuboradi."""
+    from scripts.backup_archive import MAX_BYTES
+
     source = source or SOURCE_PATH
-    data = source.read_bytes() if source.is_file() else b""
+    data = b""
+    if source.is_file():
+        with source.open("rb") as handle:
+            before = os.fstat(handle.fileno())
+            data = handle.read(MAX_BYTES + 1)
+            after = os.fstat(handle.fileno())
+        from scripts.backup_archive import _fingerprint
+
+        if _fingerprint(before) != _fingerprint(after) or _fingerprint(after) != _fingerprint(source.stat()):
+            raise RuntimeError("settings changed during snapshot")
+    if len(data) > MAX_BYTES:
+        raise RuntimeError("settings backup is too large")
     if not data.strip():
         raise RuntimeError("sozlamalar fayli topilmadi yoki boʻsh")
     return _seal(upload, PREFIX, data, folder, clock)
@@ -60,15 +81,14 @@ def send(upload, source: Path | None = None, folder: Path | None = None, clock=t
 
 def send_private(upload, source: Path | None = None, folder: Path | None = None, clock=time.time) -> str:
     """Maxfiy papkadagi fayllarni xotirada bitta ``tar.gz`` qilib yuboradi."""
-    source = source or PRIVATE_DIR
-    files = sorted(p for p in source.glob("*") if p.is_file() and not p.is_symlink())
-    if not files:
-        raise RuntimeError("maxfiy papka topilmadi yoki boʻsh")
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-        for path in files:
-            archive.add(path, arcname=path.name)
-    return _seal(upload, PRIVATE_PREFIX, buffer.getvalue(), folder, clock)
+    from scripts.backup_archive import build
+    from scripts.backup_lock import locked
+
+    if os.environ.get("OISHA_BACKUP_WRITERS_LOCKED") != "1":
+        raise RuntimeError("private snapshot writer coordination is not configured")
+    with locked(".private-snapshot.lock", shared=True):
+        data = build(source or PRIVATE_DIR)
+    return _seal(upload, PRIVATE_PREFIX, data, folder, clock)
 
 
 def send_all(upload) -> str:
