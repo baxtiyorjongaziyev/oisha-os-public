@@ -25,6 +25,7 @@ export interface RecommendedConversationTask {
 }
 
 export interface ConversationAnalysis {
+  normalizationVersion: number;
   overallScore: number;
   scores: ConversationScores;
   strengths: string[];
@@ -104,7 +105,7 @@ function clientIntent(value: unknown): ClientIntent {
 }
 
 function dealRisk(value: unknown): DealRisk {
-  const risk = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const risk = stringValue(value).toLowerCase();
   return risk === 'low' || risk === 'high' ? risk : 'medium';
 }
 
@@ -169,6 +170,7 @@ export function normalizeConversationAnalysis(
   );
 
   return {
+    normalizationVersion: 2,
     overallScore,
     scores,
     strengths: stringArray(data.strengths),

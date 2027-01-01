@@ -66,7 +66,8 @@ MESSAGES = [
 async def test_analyze_conversation_posts_structured_payload():
     sync = SalesCoachSync()
     sync.enabled = True
-    fake = FakeAsyncClient(payload={"overallScore": 78, "confidence": 0.9})
+    payload = {"overallScore": 78, "confidence": 0.9, "dealRisk": "high", "normalizationVersion": 2}
+    fake = FakeAsyncClient(payload=payload)
     sync._client = fake
 
     result = await sync.analyze_conversation(
@@ -76,7 +77,7 @@ async def test_analyze_conversation_posts_structured_payload():
         messages=MESSAGES,
     )
 
-    assert result == {"overallScore": 78, "confidence": 0.9}
+    assert result == payload
     assert fake.last_path == "/v1/negotiations/analyze-conversation"
     assert fake.last_json == {
         "leadId": 42,

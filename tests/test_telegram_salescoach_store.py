@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import sqlite3
+from dataclasses import replace
 
 import pytest
 import pytest_asyncio
@@ -13,8 +15,8 @@ from src.services.core.telegram_salescoach_store import (
 
 
 class FakeDatabase:
-    def __init__(self):
-        self.connection = sqlite3.connect(":memory:")
+    def __init__(self, path=":memory:"):
+        self.connection = sqlite3.connect(path)
         self.connection.row_factory = sqlite3.Row
 
     async def get_connection(self):
@@ -216,3 +218,95 @@ async def test_analysis_failure_queue_keeps_only_hashes(store):
     assert conn.execute(
         "SELECT COUNT(*) FROM salescoach_analysis_retry_queue"
     ).fetchone()[0] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("risk", ["high", "low", "medium"])
+@pytest.mark.parametrize("legacy_last", [True, False])
+async def test_rollout_preserves_versioned_risk(store, risk, legacy_last):
+    """Synthetic old/new API responses for the same conversation fingerprint."""
+    base = pending_record()
+    legacy = replace(base, analysis={"dealRisk": "medium"})
+    current = replace(base, analysis={"dealRisk": risk, "normalizationVersion": 2})
+    first, second = (current, legacy) if legacy_last else (legacy, current)
+    analysis_id = await store.save_analysis(first)
+    assert await store.save_analysis(second) == analysis_id
+    saved = await store.get_analysis(analysis_id)
+    assert saved["analysis"] == dict(current.analysis)
+    assert await store.fingerprint_exists(base.fingerprint)
+    assert len(await store.list_recent()) == 1
+
+
+@pytest.mark.asyncio
+async def test_database_guard_blocks_unpatched_writer_after_restart(tmp_path):
+    """An already-open legacy connection must obey the persisted DB trigger."""
+    path = tmp_path / "synthetic-rollout.sqlite"
+    legacy_connection = sqlite3.connect(path)
+    legacy_connection.row_factory = sqlite3.Row
+    db = FakeDatabase(path)
+    store = TelegramSalesCoachStore(db)
+    await store.initialize()
+    current = replace(
+        pending_record(), analysis={"dealRisk": "high", "normalizationVersion": 2}
+    )
+    analysis_id = await store.save_analysis(current)
+    await store.update_analysis_status(analysis_id, "approved")
+    # Restart the upgraded store; the old writer retains its separate connection.
+    db.connection.close()
+    db = FakeDatabase(path)
+    store = TelegramSalesCoachStore(db)
+    await store.initialize()
+    conn = legacy_connection
+    before = dict(conn.execute("SELECT * FROM conversation_analyses").fetchone())
+    incoming = {
+        **before,
+        "analysis_json": json.dumps({"dealRisk": "medium"}),
+        "status": "pending",
+        "updated_at": "synthetic-late-response",
+    }
+    columns = ", ".join(incoming)
+    placeholders = ", ".join("?" for _ in incoming)
+    conn.execute(
+        f"INSERT INTO conversation_analyses ({columns}) VALUES ({placeholders}) "
+        "ON CONFLICT(fingerprint) DO UPDATE SET analysis_json = excluded.analysis_json, "
+        "status = excluded.status, updated_at = excluded.updated_at",
+        tuple(incoming.values()),
+    )
+    conn.commit()
+    after = dict(conn.execute("SELECT * FROM conversation_analyses").fetchone())
+    assert after == before
+    legacy_connection.close()
+    db.connection.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw", ["{", '{"normalizationVersion":"1"}', '{"normalizationVersion":"99"}'])
+async def test_current_result_repairs_invalid_legacy_metadata(store, raw):
+    record = pending_record()
+    analysis_id = await store.save_analysis(record)
+    conn = await store.db.get_connection()
+    conn.execute(
+        "UPDATE conversation_analyses SET analysis_json = ? WHERE id = ?",
+        (raw, analysis_id),
+    )
+    conn.commit()
+    corrected = {"dealRisk": "high", "normalizationVersion": 2}
+    assert await store.save_analysis(replace(record, analysis=corrected)) == analysis_id
+    conn.execute(
+        "UPDATE conversation_analyses SET analysis_json = ? WHERE id = ?",
+        (raw, analysis_id),
+    )
+    conn.commit()
+    assert (await store.get_analysis(analysis_id))["analysis"] == corrected
+
+
+@pytest.mark.asyncio
+async def test_same_normalization_version_can_update_risk(store):
+    base = replace(
+        pending_record(), analysis={"dealRisk": "high", "normalizationVersion": 2}
+    )
+    analysis_id = await store.save_analysis(base)
+    await store.save_analysis(
+        replace(base, analysis={"dealRisk": "low", "normalizationVersion": 2})
+    )
+    assert (await store.get_analysis(analysis_id))["analysis"]["dealRisk"] == "low"

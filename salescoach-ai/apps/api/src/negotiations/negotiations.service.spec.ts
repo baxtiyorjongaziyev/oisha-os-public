@@ -14,6 +14,25 @@ const zeroScores = {
 };
 
 describe('normalizeConversationAnalysis', () => {
+  // Synthetic inputs; exercise the exported normalizer through ts-jest on Node >=20.
+  it.each([
+    [' High ', 'high'], ['\tLOW\n', 'low'], [' MeDiUm ', 'medium'],
+    ['high', 'high'], ['low', 'low'], ['medium', 'medium'],
+    ['', 'medium'], ['extreme', 'medium'], [null, 'medium'],
+    [undefined, 'medium'], [42, 'medium'], [{}, 'medium'], [[], 'medium'],
+  ])('normalizes dealRisk %p to %s', (value, expected) => {
+    const result = normalizeConversationAnalysis({ dealRisk: value }, new Set());
+    expect(result.dealRisk).toBe(expected);
+    expect(result).toHaveProperty('normalizationVersion', 2);
+  });
+
+  it('sets the normalization version independently of model output', () => {
+    const result = normalizeConversationAnalysis(
+      { dealRisk: ' High ', normalizationVersion: 999 }, new Set(),
+    );
+    expect(result).toHaveProperty('normalizationVersion', 2);
+  });
+
   it('recalculates overall score from the weighted category scores', () => {
     const result = normalizeConversationAnalysis(
       {
