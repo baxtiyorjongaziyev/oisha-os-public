@@ -35,7 +35,7 @@ def detect_task_type(text: str) -> int:
 
 
 def estimate_due_hours(text: str) -> int:
-    text_lower = text.lower().replace("hozircha", "").replace("hozirgi", "").replace("hozirgacha", "")
+    text_lower = text.lower().replace("hozircha", "").replace("hozirgi", "").replace("hozirgacha", "").replace("tez-tez", "")
     words = "".join(char if char.isalnum() else " " for char in text_lower).split()
     if any(word in text_lower for word in ["hozir", "darhol", "bugun", "today"]) or any(
         word.startswith("tez") and not word.startswith(("tezis", "tezlig")) for word in words
