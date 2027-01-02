@@ -131,12 +131,22 @@ def _esc(text: str) -> str:
     return html.escape(text, quote=False)
 
 
-def _step(row, uid: int, last_note: str) -> str:
+def needs_new_due(row, now: datetime) -> bool:
+    return row["state"] in {"olindi", "aniqlandi"} and row["due"] <= now.strftime(FMT)
+
+
+def _step(row, uid: int, last_note: str, now: datetime) -> str:
     i, state = row["id"], row["state"]
+    if needs_new_due(row, now):
+        if uid == row["boss"]:
+            return f"👉 Yangi muddatni kelishing: <code>/v {i} muddat YYYY-MM-DD HH:MM</code>"
+        return f"👉 Sabab va yangi muddatni yozing: <code>/v {i} savol sabab va sana</code>"
     if uid == row["boss"]:
         step = _BOSS_STEP.get(state)
         if not step:
-            return f"👉 {_esc(row['name'] or 'Xodim')} hali javob bermadi."
+            if state == "yangi":
+                return f"👉 Qabul tasdigʻi yoʻq. <code>/v {i}</code>"
+            return f"👉 Holat: {_esc(state)}. <code>/v {i}</code>"
     else:
         step = _WORKER_STEP.get(state)
         if not step:
@@ -171,16 +181,30 @@ def plain_note(note: str) -> str:
 
 def item(row, uid: int, now: datetime, last_note: str = "") -> str:
     return (f"{title(row, uid == row['boss'])}\n⏰ Muddat: {human_due(row['due'], now)}\n"
-            f"{_step(row, uid, plain_note(last_note))}")
+            f"{_step(row, uid, plain_note(last_note), now)}")
 
 
-def digest(uid: int, entries: list, now: datetime) -> str:
+def delivery_warning(missing) -> str:
+    if not missing:
+        return ""
+    ids = ", ".join(f"№{job}" for job in missing[:MAX_ITEMS])
+    return (f"⚠️ Xodimga yuborish tasdiqlanmadi ({len(missing)} ta): {ids}. "
+            "Botda /start va /nazorat ni ochishlarini tekshiring.")
+
+
+def digest(uid: int, entries: list, now: datetime, failed=()) -> str:
     """Bir kishiga bitta xabar. ``entries`` — (row, oxirgi izoh) juftlari."""
     entries = sorted(entries, key=lambda e: (e[0]["due"], e[0]["id"]))
     shown = entries[:MAX_ITEMS]
     count = len(entries)
     head = "Bugun eslatadigan 1 ta ish bor:" if count == 1 else f"Bugun eslatadigan {count} ta ish bor:"
     lines = [head]
+    waiting = [r for r, _ in entries if uid == r["boss"] and r["state"] == "yangi"]
+    if waiting:
+        lines.append(f"Qabul tasdigʻi kutilmoqda: {len(waiting)} ta. Xodimdan «Oldim» tugmasini bosishni soʻrang.")
+    warning = delivery_warning([r["id"] for r in waiting if r["id"] in failed])
+    if warning:
+        lines.append(warning)
     for n, (row, note) in enumerate(shown, 1):
         lines.append(f"\n{n}. {item(row, uid, now, note)}")
     if count > len(shown):

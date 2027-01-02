@@ -50,7 +50,7 @@ export default function AdminDashboardPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h2 className="text-3xl font-bold">Surgical Operations Dashboard</h2>
+          <h2 className="text-3xl font-bold">Sales Operations Dashboard</h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '.875rem', marginTop: '4px' }}>
             Real-time operational intelligence
             {stats?.updated_at && ` · Updated ${new Date(stats.updated_at).toLocaleTimeString()}`}

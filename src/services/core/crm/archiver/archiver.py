@@ -270,7 +270,7 @@ class CRMArchiver:
                 None,
                 lambda: self.amocrm.add_lead_note(
                     lead_id,
-                    "Oisha-OS: Bitim Turso bazasiga xavfsiz arxivlandi va faol limitsiz holatga (Closed Lost) o'tkazildi.",
+                    "Oisha-OS: Bitim mahalliy bazaga xavfsiz arxivlandi va faol limitsiz holatga (Closed Lost) oʻtkazildi.",
                 ),
             )
 

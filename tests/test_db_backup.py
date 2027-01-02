@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts import db_backup
 
 
+@pytest.fixture(autouse=True)
+def _no_config_copy(monkeypatch):
+    """Bu fayl faqat baza nusxasini tekshiradi; sozlamalar nusxasi alohida testda."""
+    monkeypatch.setattr(db_backup, "backup_config", lambda: True)
+
+
 def make_source(path: Path, rows: int = 2500) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE leads (id INTEGER PRIMARY KEY, name TEXT, note TEXT)")
@@ -256,3 +262,11 @@ def test_missing_or_empty_local_source_preserves_previous_snapshot(tmp_path, loc
         db_backup.run(folder=folder, clock=lambda: 1_765_000_000)
     assert list(folder.iterdir()) == [final]
     assert final.read_bytes() == previous
+
+
+def test_missing_shared_path_and_turso_env_raises_clear_error(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "src.local_storage", SimpleNamespace(shared_path=lambda: None))
+    monkeypatch.delenv("TURSO_DATABASE_URL", raising=False)
+    monkeypatch.delenv("TURSO_AUTH_TOKEN", raising=False)
+    with pytest.raises(RuntimeError, match="Mahalliy SQLite bazasi sozlanmagan"):
+        db_backup.run(folder=tmp_path / "bak", clock=lambda: 1_765_000_000)

@@ -1,16 +1,14 @@
 """Ertalabki roʻyxat: matn, yuborish (kuniga bir marta) va bajarilganlarni saqlash."""
 from __future__ import annotations
 
+import asyncio
 import html
-import logging
 import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from src.private_identity import real_text
 from src.services.core.name_checks.models import EXPERT, NameCheck
-
-logger = logging.getLogger("NameCheckDigest")
 
 KAPPANBOY_TOPIC_ID = 17141  # Sotuv guruhi, "Kappanboy leads" topici
 SEND_HOUR, SEND_MINUTE = 9, 30
@@ -19,6 +17,7 @@ SENT_PREFIX = "name_check_digest_sent:"
 MSG_PREFIX = "name_check_digest_msg:"
 MAX_ITEMS = 30  # Telegram xabari 4096 belgidan oshmasin
 ACTIVITY_ITEMS = 15  # roʻyxat bundan uzun boʻlsa, faoliyat yozilmaydi (sigʻishi uchun)
+_done_lock = asyncio.Lock()  # belgilash oʻqib-yozadi: ikkitasi bir vaqtda ketsa, biri yoʻqolardi
 _KIND_TITLES = {EXPERT: "🔎 Ekspert tekshiruvi (pullik)", "umumiy": "📝 Umumiy tekshiruv"}
 
 
@@ -74,20 +73,23 @@ def parse_done_numbers(text: str, total: int) -> List[int]:
 
 
 async def get_done(db: Any) -> Dict[str, Any]:
-    try:
-        value = await db.get_state(DONE_KEY)
-    except Exception:
-        logger.warning("[NAME_CHECK] done state read failed", exc_info=True)
+    """Only a missing record is empty. The job retries a failed read without posting."""
+    value = await db.get_state(DONE_KEY)
+    if value is None:
         return {}
-    return value if isinstance(value, dict) else {}
+    if not isinstance(value, dict):
+        raise TypeError("Invalid name-check completion state")
+    return value
 
 
 async def mark_done(db: Any, keys: List[str], actor: str, now: datetime) -> None:
-    done = await get_done(db)
-    for key in keys:
-        for part in key.split("|"):  # birlashtirilgan nusxalar (tekshiruv_group.merge_unique)
-            done[part] = {"by": actor, "at": now.isoformat()}
-    await db.set_state(DONE_KEY, done)
+    """Belgilarni qoʻshadi. Baza oʻqilmasa xato koʻtaradi: aks holda eski belgilar oʻchib ketardi."""
+    async with _done_lock:
+        done = dict(await get_done(db))
+        for key in keys:
+            for part in key.split("|"):  # birlashtirilgan nusxalar (tekshiruv_group.merge_unique)
+                done[part] = {"by": actor, "at": now.isoformat()}
+        await db.set_state(DONE_KEY, done)
 
 
 async def remember_message(db: Any, chat_id: int, message_id: int, keys: List[str]) -> None:

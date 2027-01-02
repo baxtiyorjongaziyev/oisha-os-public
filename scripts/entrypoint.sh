@@ -1,19 +1,16 @@
 #!/bin/sh
 set -e
 
-# Oisha-OS Cloud Run entrypoint
-# ------------------------------
-# GCS Fuse bloki olib tashlandi (commit b490c77: Cloud Run managed gcsfuse'ni
-# qo'llab-quvvatlamaydi). Persistent storage endi Turso'da (src/database.py
-# TursoAdapter orqali). TURSO_DATABASE_URL + TURSO_AUTH_TOKEN env'lari
-# deploy.yml'da bind qilingan.
+# Oisha-OS entrypoint — local SQLite primary (Hetzner VPS / persistent volume)
 
 echo "Oisha-OS: boot sequence starting..."
 
-if [ -n "$TURSO_DATABASE_URL" ]; then
-    echo "[persistence] Turso cloud DB detected (restart-safe)."
+if [ -n "$OISHA_SHARED_SQLITE_PATH" ] || [ -f /etc/oisha/primary-sqlite.path ]; then
+    echo "[persistence] Local primary SQLite detected (restart-safe)."
+elif [ -n "$TURSO_DATABASE_URL" ]; then
+    echo "[persistence] Legacy remote libSQL URL detected."
 else
-    echo "[persistence] WARNING: TURSO_DATABASE_URL not set — using ephemeral SQLite. Data lost on restart."
+    echo "[persistence] Local SQLite mode (data/bot.db)."
 fi
 
 echo "Oisha-OS: igniting agents..."

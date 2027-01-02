@@ -164,12 +164,25 @@ ACC_P2P_UZS = "recNtlN2Sj7LDtkMG"
 ACC_NAQD_UZS = "recTZ8GgVFBdZGf8s"
 ACC_NAQD_USD = "recseGjV7hF4L1vl7"
 
+# Roʻyxatda yoʻq oy uchun yozuv bogʻlanmasdan yaratiladi, uni Airtable avtomatikasi oyga bogʻlaydi.
 PNL_MONTHS = {
     "2026-08": "rec39HclAkO7cg6lt",
     "2026-09": "rececZCdTUNko7Ftc",
     "2026-10": "reciGDbC427qobT65",
     "2026-11": "recPwyeGcWFQSZDZj",
     "2026-12": "recENsluVaOmq8Gbj",
+    "2027-01": "recjyEe5ecq7Wxb87",
+    "2027-02": "rech48oRxauXObKMQ",
+    "2027-03": "rec6QDm0IPWPIrdTr",
+    "2027-04": "recdWsNH1J7szYXVO",
+    "2027-05": "recHhgTRC0EXhFSJc",
+    "2027-06": "recty6vfU8o1AbysJ",
+    "2027-07": "recHTO6YkOYwjVvIs",
+    "2027-08": "rechqCmwj5x7FwFU8",
+    "2027-09": "rec6uGK9BFN11dgta",
+    "2027-10": "rec4bBJGhVshPwTfL",
+    "2027-11": "recNvhXhmGHDMjhhb",
+    "2027-12": "rec2q2ajUcJBIi1Aj",
 }
 
 

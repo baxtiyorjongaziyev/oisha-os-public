@@ -1,8 +1,8 @@
 """Har kecha Oisha bazasining alohida nusxasi serverga.
 
-Mahalliy bazadan SQLite orqali yaxlit nusxa olinadi. Turso ishlatilsa,
-jadvallar birma-bir koʻchiriladi. Tekshirilgan fayl ``.sqlite.gz`` shaklida
-siqiladi va oxirgi ``OISHA_DB_BACKUP_KEEP`` (standart 14) nusxa saqlanadi.
+Mahalliy asosiy SQLite bazasidan (`main.sqlite`) yaxlit nusxa olinadi.
+Tekshirilgan fayl ``.sqlite.gz`` shaklida siqiladi va oxirgi
+``OISHA_DB_BACKUP_KEEP`` (standart 14) nusxa saqlanadi.
 
 Asosiy baza faqat oʻqish uchun ochiladi.
 Muvaffaqiyatda jim; xato boʻlsa egasiga bitta Telegram xabari.
@@ -11,9 +11,11 @@ Serverdagi nusxadan keyin u egasining Google Driveʼidagi "Oisha baza
 zaxirasi" papkasiga ham yuklanadi (Oishaʼning mavjud Drive ulanishi orqali),
 SHA-256 bilan tekshiriladi va Driveʼda oxirgi ``OISHA_DB_BACKUP_DRIVE_KEEP``
 (standart 30) nusxa qoladi; eskilari Drive savatiga tushadi.
+Server sozlamalari ham shifrlanib oʻsha papkaga boradi (``config_backup.py``).
 
-Muhit: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, OISHA_DB_BACKUP_DIR,
-GDRIVE_OFFLOAD_FOLDER_ID (+ GDRIVE_AUTH_MODE/GDRIVE_OAUTH_TOKEN_FILE),
+Muhit: OISHA_SHARED_SQLITE_PATH (yoki /etc/oisha/primary-sqlite.path),
+OISHA_DB_BACKUP_DIR, GDRIVE_OFFLOAD_FOLDER_ID
+(+ GDRIVE_AUTH_MODE/GDRIVE_OAUTH_TOKEN_FILE),
 OISHA_DB_BACKUP_DRIVE=0 Driveʼni oʻchiradi,
 BOT_TOKEN va CRM_MIRROR_REPORT_CHAT_ID yoki OWNER_ID.
 """
@@ -38,6 +40,7 @@ DEFAULT_DIR = "/home/deploy/oisha-backups/db"
 MIN_FREE_BYTES = 1024 ** 3
 DRIVE_FOLDER_NAME = "Oisha baza zaxirasi"
 FOLDER_MIME = "application/vnd.google-apps.folder"
+COPY_KINDS = (("oisha-db-", ".sqlite.gz"), ("oisha-config-", ".p7m"), ("oisha-private-", ".p7m"))
 
 
 def keep_count() -> int:
@@ -185,6 +188,11 @@ def _copy_source(raw: Path, connect_fn) -> None:
         if path is not None:
             _local_snapshot(path, raw)
             return
+        if not os.environ.get("TURSO_DATABASE_URL", "").strip():
+            raise RuntimeError(
+                "Mahalliy SQLite bazasi sozlanmagan "
+                "(/etc/oisha/primary-sqlite.path yoki OISHA_SHARED_SQLITE_PATH)"
+            )
         connect_fn = _connect_turso
     with closing(connect_fn()) as src:
         dump(src, raw)
@@ -265,6 +273,7 @@ def drive_upload(service, path: Path, root: str, keep: int | None = None) -> str
     """Nusxani Drive papkasiga yuklaydi, SHA-256 ni tekshiradi, eskilarini savatga oladi."""
     from googleapiclient.http import MediaFileUpload
 
+    prefix, suffix = next(kind for kind in COPY_KINDS if path.name.startswith(kind[0]))
     folder = drive_folder(service, root)
     local_sum, local_size = _sha256(path), path.stat().st_size
     same = _list(service, f"'{folder}' in parents and name = '{_q(path.name)}' and trashed = false")
@@ -274,7 +283,7 @@ def drive_upload(service, path: Path, root: str, keep: int | None = None) -> str
     else:
         made = service.files().create(
             body={"name": path.name, "parents": [folder]},
-            media_body=MediaFileUpload(str(path), mimetype="application/gzip", resumable=True),
+            media_body=MediaFileUpload(str(path), mimetype="application/octet-stream", resumable=True),
             fields="id, size, sha256Checksum", supportsAllDrives=True,
         ).execute()
         if not made.get("sha256Checksum"):
@@ -288,7 +297,7 @@ def drive_upload(service, path: Path, root: str, keep: int | None = None) -> str
                                    supportsAllDrives=True).execute()
     copies = sorted(
         (f for f in _list(service, f"'{folder}' in parents and trashed = false")
-         if f["name"].startswith("oisha-db-") and f["name"].endswith(".sqlite.gz")),
+         if f["name"].startswith(prefix) and f["name"].endswith(suffix)),
         key=lambda f: f["name"], reverse=True,
     )
     for old in copies[keep or drive_keep():]:
@@ -336,14 +345,36 @@ def notify_drive_failure(reason: str) -> None:
           "Serverdagi nusxa joyida. Ertaga yana urinadi.")
 
 
-def main() -> int:
+def notify_config_failure(reason: str) -> None:
+    _send("⚠️ Server sozlamalari yoki maxfiy papkaning shifrlangan nusxasi Google Driveʼga yuklanmadi\n"
+          f"Sabab: {reason}\n"
+          "Server ishlayapti, oldingi nusxalar joyida. Ertaga yana urinadi.")
+
+
+def backup_config() -> bool:
+    if not drive_enabled():
+        return True
+    try:
+        from scripts import config_backup
+
+        name = config_backup.send_all(send_to_drive)
+    except Exception as exc:  # noqa: BLE001 - one plain alert for any failure
+        reason = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
+        print(f"Config backup failed: {reason}", file=sys.stderr)
+        notify_config_failure(reason)
+        return False
+    print(f"Config backup ok: {name}")
+    return True
+
+
+def backup_database() -> bool:
     try:
         path = run()
     except Exception as exc:  # noqa: BLE001 - one plain alert for any failure
         reason = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
         print(f"DB backup failed: {reason}", file=sys.stderr)
         notify_failure(reason)
-        return 1
+        return False
     print(f"DB backup ok: {path.name} ({path.stat().st_size} bytes)")
     try:
         send_to_drive(path)
@@ -351,8 +382,14 @@ def main() -> int:
         reason = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
         print(f"DB backup Drive upload failed: {reason}", file=sys.stderr)
         notify_drive_failure(reason)
-        return 1
-    return 0
+        return False
+    return True
+
+
+def main() -> int:
+    database_ok = backup_database()
+    config_ok = backup_config()
+    return 0 if database_ok and config_ok else 1
 
 
 if __name__ == "__main__":

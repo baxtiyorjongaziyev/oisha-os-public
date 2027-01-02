@@ -111,7 +111,7 @@ async def cmd_sync_archive(event, **ctx):
             f"❌ **Xatoliklar:** {failed_count} ta\n"
             f"📦 **Qolgan faol bitimlar:** {active_count} / 500 limit\n"
             f"📊 **Yangi bandlik darajasi:** {(active_count / 500) * 100:.1f}%\n"
-            f"💡 *Barcha arxivlangan bitimlar Turso Cloud bazasiga 100% xavfsiz saqlandi va 3 bosqichli Uzbek outreach kampaniyalari generatsiya qilindi!*"
+            f"💡 *Barcha arxivlangan bitimlar Oisha mahalliy bazasiga 100% xavfsiz saqlandi va 3 bosqichli Uzbek outreach kampaniyalari generatsiya qilindi!*"
         )
         await event.respond(report)
     except Exception as e:

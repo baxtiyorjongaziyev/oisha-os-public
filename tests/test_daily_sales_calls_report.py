@@ -3,6 +3,8 @@ import pathlib
 import sys
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 _PATH = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "daily_sales_calls_report.py"
 _spec = importlib.util.spec_from_file_location("daily_sales_calls_report", _PATH)
 rpt = importlib.util.module_from_spec(_spec)
@@ -162,9 +164,19 @@ def test_rop_feedback_below_50_calls():
     assert "kamida 50 ta ko'targan va 3+ daqiqa gaplashilgan" in text
 
 
-def test_send_telegram_retries_on_502():
-    bad = MagicMock(status_code=502, text="Bad Gateway")
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_send_telegram_does_not_repeat_ambiguous_submission(status):
+    with patch.object(rpt.requests, "post", return_value=MagicMock(status_code=status)) as post, \
+         patch.object(rpt.time, "sleep") as sleep, pytest.raises(RuntimeError, match="delivery unknown"):
+        rpt.send_telegram("tok", "-1001", "hi", "115")
+    post.assert_called_once()
+    sleep.assert_not_called()
+
+
+def test_send_telegram_retries_on_429():
+    bad = MagicMock(status_code=429, text="Too Many Requests")
     ok = MagicMock(status_code=200, text="ok")
+    ok.json.return_value = {"ok": True, "result": {"message_id": 1}}
     with patch.object(rpt.requests, "post", side_effect=[bad, ok]) as post, \
          patch.object(rpt.time, "sleep"):
         rpt.send_telegram("tok", "-1001", "hi", "115")

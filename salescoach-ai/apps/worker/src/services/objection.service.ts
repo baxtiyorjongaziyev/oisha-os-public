@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { scoringConfig, type Provider, type ScoringEnvironment } from './scoring-provider';
 
 export type ObjectionType =
   | 'price_high'
@@ -120,24 +121,25 @@ const RESPONSE_SCRIPTS: Record<ObjectionType, { response: string; followUp: stri
  * provides scored handling analysis + scripted response suggestions.
  */
 export class ObjectionService {
-  private client: Anthropic;
-
-  constructor() {
-    this.client = new Anthropic({ apiKey: process.env['ANTHROPIC_API_KEY'] });
-  }
+  constructor(
+    private readonly env: ScoringEnvironment = process.env,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {}
 
   async analyze(
     callId: string,
     transcript: string,
     segments: Array<{ speaker: string; text: string; start: number }>,
     language: 'uz' | 'ru' | 'en' = 'uz',
+    provider: Provider = 'anthropic',
   ): Promise<ObjectionReport> {
     // Fast path: pattern matching on customer segments
     const customerSegments = segments.filter((s) => s.speaker === 'customer');
     const patternObjections = this._detectByPattern(customerSegments);
 
-    // Deep path: LLM analysis for nuanced objections
-    const llmObjections = await this._detectByLLM(transcript, language);
+    // After failover, do not call the failed or unselected primary a second time.
+    const llmObjections = provider === 'anthropic'
+      ? await this._detectByLLM(transcript, language) : [];
 
     // Merge, deduplicate by timestamp proximity
     const allObjections = this._merge(patternObjections, llmObjections);
@@ -176,7 +178,9 @@ export class ObjectionService {
     transcript: string,
     language: string,
   ): Promise<DetectedObjection[]> {
-    if (!process.env['ANTHROPIC_API_KEY']) return [];
+    const apiKey = this.env.ANTHROPIC_API_KEY?.trim();
+    const { providers, timeout } = scoringConfig(this.env);
+    if (!apiKey || !providers.includes('anthropic')) return [];
 
     const prompt = `Analyze this sales call transcript in ${language} language.
 Identify every sales objection raised by the CUSTOMER.
@@ -197,11 +201,15 @@ ${transcript.slice(0, 4000)}
 Return ONLY valid JSON array. Empty array if no objections.`;
 
     try {
-      const resp = await this.client.messages.create({
+      const client = new Anthropic({
+        apiKey, authToken: null, maxRetries: 0, timeout, fetch: this.fetcher,
+        logLevel: 'off', openTelemetry: false, fetchOptions: { redirect: 'error' },
+      });
+      const resp = await client.messages.create({
         model: 'claude-sonnet-4-6',
         max_tokens: 1024,
         messages: [{ role: 'user', content: prompt }],
-      });
+      }, { signal: AbortSignal.timeout(timeout) });
       const block = resp.content[0];
       const text = block?.type === 'text' ? block.text : '[]';
       return JSON.parse(text.match(/\[[\s\S]*\]/)?.[0] ?? '[]');

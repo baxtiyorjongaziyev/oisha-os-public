@@ -28,6 +28,7 @@ from .base import MediaError, find_chat
 MAX_BYTES = 500 * 1024 * 1024
 MAX_INLINE_BYTES = 32 * 1024 * 1024
 KEEP_SECONDS = 3 * 24 * 3600
+DRIVE_MANAGED_MARKER = Path("/etc/oisha-media-drive-managed")
 MAX_REDIRECTS = 5
 _TG_REF = re.compile(r"^tg:(?P<chat>[^/\s]+)/(?P<msg>\d+)$")
 _TG_LINK = re.compile(
@@ -50,12 +51,27 @@ def media_root() -> Path:
     return root
 
 
+def _archive_managed() -> bool:
+    """Only a confirmed missing marker permits age-only cleanup."""
+    try:
+        DRIVE_MANAGED_MARKER.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
 def prune() -> None:
     """Eski nusxalar serverda qolib ketmasin."""
+    if _archive_managed():
+        return  # The host archive job verifies its Drive copy before removing any originals.
     border = time.time() - KEEP_SECONDS
     for item in media_root().rglob("*"):
         try:
             if item.is_file() and not item.is_symlink() and item.stat().st_mtime < border:
+                if _archive_managed():
+                    return
                 item.unlink()
         except OSError:
             continue

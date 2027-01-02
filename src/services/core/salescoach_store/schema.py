@@ -14,6 +14,8 @@ logger = logging.getLogger("TelegramSalesCoachStore")
 class SchemaMixin:
     """Handles table creation, schema migration, and DB execution helpers."""
 
+    normalization_version = 1
+
     async def _connection(self) -> Any:
         return await _maybe_await(self.db.get_connection())
 
@@ -31,6 +33,7 @@ class SchemaMixin:
             await _maybe_await(commit())
 
     async def initialize(self) -> None:
+        self.normalization_version = 1
         connection = await self._connection()
         await self._execute(
             connection,
@@ -52,6 +55,29 @@ class SchemaMixin:
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
+            """,
+        )
+        # Enforce at the DB boundary: old Python writers do not know this version.
+        # Treat missing or invalid metadata as v1, including malformed legacy JSON.
+        await self._execute(
+            connection,
+            """
+            CREATE TRIGGER IF NOT EXISTS prevent_analysis_normalization_downgrade
+            BEFORE UPDATE OF analysis_json ON conversation_analyses
+            WHEN CASE
+                   WHEN NOT json_valid(OLD.analysis_json) THEN 1
+                   WHEN json_type(OLD.analysis_json, '$.normalizationVersion') = 'integer'
+                     THEN max(1, json_extract(OLD.analysis_json, '$.normalizationVersion'))
+                   ELSE 1
+                 END > CASE
+                   WHEN NOT json_valid(NEW.analysis_json) THEN 1
+                   WHEN json_type(NEW.analysis_json, '$.normalizationVersion') = 'integer'
+                     THEN max(1, json_extract(NEW.analysis_json, '$.normalizationVersion'))
+                   ELSE 1
+                 END
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END
             """,
         )
         await self._execute(
@@ -115,3 +141,5 @@ class SchemaMixin:
             """,
         )
         await self._commit(connection)
+        # Only advertise v2 once the shared DB protects even unpatched writers.
+        self.normalization_version = 2

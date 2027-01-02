@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Headers, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ServiceOrJwtAuthGuard } from '../common/guards/service-or-jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -37,8 +37,10 @@ export class NegotiationsController {
     @OrgId() orgId: string,
     @CurrentUser() user: any,
     @Body() dto: AnalyzeConversationDto,
+    @Headers('x-salescoach-normalization-version') version?: string,
   ) {
-    return this.service.analyzeConversation(orgId, user.id, dto);
+    // Legacy writers cannot prevent a delayed result from replacing v2.
+    return this.service.analyzeConversation(orgId, user.id, dto, version === '2' ? 2 : 1);
   }
 
   @Post('realtime')

@@ -7,7 +7,9 @@ bir vaqtda yuborilgan matn yoki reply. Qoidalar:
 - albom va bir vaqtda (5 soniya ichida) ketgan xabarlar doim bitta soʻrov;
 - nomi yoʻq soʻrovga undan oldingi 5 daqiqa va keyingi 1 daqiqadagi egasiz xabar qoʻshiladi,
   ikki soʻrov talashsa, vaqti yaqinrogʻi oladi;
-- boshqa soʻrov hech qachon qoʻshib yuborilmaydi.
+- boshqa soʻrov hech qachon qoʻshib yuborilmaydi;
+- ekspertning xabariga reply qilib, yangi nom yoki rasm bermay uni belgilash oʻsha soʻrovni qayta
+  soʻrash: `again`. Ekspertning gapi hech qachon nom deb olinmaydi.
 """
 from __future__ import annotations
 
@@ -73,7 +75,7 @@ def has_photo(msg: Any) -> bool:
 
 
 def _new(anchor: int, members: Set[int], msg: Any) -> Dict[str, Any]:
-    return {"anchor": anchor, "members": members, "msg": msg, "context": []}
+    return {"anchor": anchor, "members": members, "msg": msg, "again": None, "context": []}
 
 
 def _linked(msg: Any, parent: Any) -> bool:
@@ -95,6 +97,15 @@ def _asked_request(parent: Any, member_of: Dict[int, int]) -> Optional[int]:
     return member_of.get(reply_id(parent) or 0)
 
 
+def _up_to_seller(msg: Any, by_id: Dict[int, Any], is_seller: Callable[[Any], bool]) -> Optional[Any]:
+    """Reply zanjiridagi eng yaqin sotuvchi xabari: ekspert va bot xabarlari ustidan oʻtadi."""
+    for _ in range(8):
+        if msg is None or is_seller(msg):
+            return msg
+        msg = by_id.get(reply_id(msg) or 0)
+    return None
+
+
 def link_replies(
     by_id: Dict[int, Any], is_request: Callable[[Any], bool], is_seller: Callable[[Any], bool],
 ) -> List[Dict[str, Any]]:
@@ -111,9 +122,16 @@ def link_replies(
             continue
         if not is_request(msg):
             continue
+        source = _up_to_seller(parent, by_id, is_seller)
+        asked = member_of.get(source.id) if source is not None and source is not parent else None
+        if asked is not None and not read_request(text_of(msg)).names and not _name_like(msg):
+            requests[asked]["members"].add(msg.id)
+            requests[asked]["again"] = msg
+            member_of[msg.id] = asked
+            continue
         req = _new(parent.id if split else msg.id, {msg.id, parent.id} if split else {msg.id}, msg)
-        if parent is not None and not split:
-            req["context"] = [text_of(parent)]
+        if source is not None and not split:
+            req["context"] = [text_of(source)]
         requests[req["anchor"]] = req
         member_of.update({mid: req["anchor"] for mid in req["members"]})
     return list(requests.values())

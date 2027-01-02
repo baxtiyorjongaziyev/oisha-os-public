@@ -1,0 +1,17 @@
+{% macro password_field(name, autocomplete, minimum=0, maximum=0) %}
+<div class="password">
+  <input id="{{ name }}" name="{{ name }}" type="password" autocomplete="{{ autocomplete }}"
+         {% if minimum %}minlength="{{ minimum }}"{% endif %}
+         {% if maximum %}maxlength="{{ maximum }}"{% endif %}
+         autocapitalize="none" spellcheck="false" required>
+  <button type="button" hidden data-reveal aria-label="Parolni koʻrsatish"
+          aria-controls="{{ name }}" aria-pressed="false">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+      <circle cx="12" cy="12" r="3"/>
+      <path class="slash" d="M3 3l18 18"/>
+    </svg>
+  </button>
+</div>
+{% endmacro %}

@@ -24,7 +24,7 @@ export default async function TasksDashboard() {
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#7c3aed] dark:text-[#c084fc] bg-[#ede9fe] dark:bg-[#4c1d95] px-2.5 py-0.5 rounded-full">
               FROGAGENT INTELLIGENCE
             </span>
-            <span className="text-xs text-[var(--text-secondary)]">• 100% Real Turso DB Vazifalari</span>
+            <span className="text-xs text-[var(--text-secondary)]">• 100% Lokal SQLite Vazifalari</span>
           </div>
           <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
             Vazifalar & Jamoa Yuklamasi
@@ -147,7 +147,7 @@ export default async function TasksDashboard() {
         <div className="border-b border-[var(--border-default)] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-bold text-sm text-[var(--text-primary)]">Barcha Operatsion Vazifalar</h2>
-            <p className="text-xs text-[var(--text-secondary)]">Turso libSQL bazasidagi real topshiriqlar ({tasks.length} ta)</p>
+            <p className="text-xs text-[var(--text-secondary)]">Oisha SQLite bazasidagi real topshiriqlar ({tasks.length} ta)</p>
           </div>
         </div>
 

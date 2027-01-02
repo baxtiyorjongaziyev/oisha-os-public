@@ -46,6 +46,48 @@ class JobsCrmMixin:
         except Exception as exc:
             logger.error("[TASK_NOTIFIER] Error checking due tasks: %s", exc)
 
+    async def _job_owner_panel(self, now: datetime) -> None:
+        """Boshqaruv paneli: Airtable jadvali va asoschi raqamlari (kuniga bir marta)."""
+        try:
+            from src.services.core.owner_panel import PANEL_HOUR, run_panel
+
+            amocrm_client = self._get_amocrm_client()
+            if now.hour >= PANEL_HOUR and amocrm_client and self.bot_client:
+                await run_panel(amocrm_client, self._get_db(), self.bot_client, now)
+        except Exception as exc:
+            logger.error("[PANEL] daily run failed: %s", exc)
+
+    async def _job_sales_previews(self, now: datetime) -> None:
+        """Sotuvchilar reja/fakti va kirim -> amoCRM solishtiruvi: xabar faqat egaga, RNP Airtable jadvali yangilanadi.
+
+        Env da "live" boʻlsa ham shadow ishlaydi: guruhga yozish va amoCRM ni oʻzgartirish
+        egasi natijani koʻrib tasdiqlagandan keyin alohida oʻzgartirish bilan yoqiladi.
+        """
+        from src.services.core.crm import airtable_payment_sync, sales_rnp
+
+        amocrm_client = self._get_amocrm_client()
+        if not (amocrm_client and self.bot_client):
+            return
+        for tag, module, hour, run in (
+            ("RNP", sales_rnp, sales_rnp.RNP_HOUR, sales_rnp.run_rnp),
+            ("PAYMENT_SYNC", airtable_payment_sync, airtable_payment_sync.SYNC_HOUR, airtable_payment_sync.run_payment_sync),
+        ):
+            if now.hour < hour or module.get_mode() == "off":
+                continue
+            try:
+                await run(amocrm_client, self._get_db(), self.bot_client, now, mode="shadow")
+            except Exception as exc:
+                logger.error("[%s] daily preview failed: %s", tag, type(exc).__name__)
+
+    async def _job_group_reports(self, now: datetime) -> None:
+        """Haftalik/oylik CRM hisoboti va sotuvchilar qoʻngʻiroqlari (sotuv guruhi)."""
+        try:
+            from src.schedulers.bg_monitor.group_reports import run_group_reports
+
+            await run_group_reports(now, self.bot_client, self._get_db())
+        except Exception as exc:
+            logger.error("[GROUP_REPORTS] Error: %s", exc)
+
     async def _job_name_check_digest(self, now: datetime) -> None:
         """Kappanboyga javob kutayotgan nom tekshiruvlari roʻyxati (09:30, kuniga bir marta)."""
         try:
@@ -169,6 +211,7 @@ class JobsCrmMixin:
                         report_html = f"📊 <b>KUNLIK HISOBOT</b>\n\n{report}"
                         fin_group = getattr(self.settings, "HISOBCHI_FINANCE_GROUP_ID", None) if self.settings else None
                         pnl_topic = getattr(self.settings, "HISOBCHI_PNL_TOPIC_ID", None) if self.settings else None
+                        delivered = False
                         if fin_group:
                             send_kwargs = {"parse_mode": "html"}
                             if pnl_topic:
@@ -201,6 +244,7 @@ class JobsCrmMixin:
                     if alert:
                         target_group = self.settings.STAGNATION_GROUP_ID if self.settings else None
                         target_topic = self.settings.STAGNATION_TOPIC_ID if self.settings else None
+                        delivered = False
                         if target_group:
                             if self.bot_client:
                                 try:

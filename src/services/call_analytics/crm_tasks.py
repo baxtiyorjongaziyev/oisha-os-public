@@ -10,6 +10,7 @@ from src.services.core.sales_playbook import (
 )
 from src.services.call_analytics.helpers import *
 from src.services.call_analytics.followup_date import infer_followup_due
+from src.services.call_analytics.suppressed_calls import is_suppressed
 
 logger = structlog.get_logger()
 
@@ -18,6 +19,8 @@ class CallCrmTasksMixin:
         """Return True when this AmoCRM call was already analyzed."""
         if not call_id or not self.db:
             return False
+        if await is_suppressed(self.db, call_id):
+            return True
         try:
             conn = await self.db.get_connection()
             execute_result = conn.execute(

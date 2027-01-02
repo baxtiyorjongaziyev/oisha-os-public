@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { validateScoringProviders } from './services/scoring-provider';
 import { TranscriptionWorker } from './jobs/transcription.worker';
 import { ScoringWorker } from './jobs/scoring.worker';
 
@@ -8,7 +9,6 @@ const REQUIRED_ENV = [
   'S3_BUCKET',
   'AWS_ACCESS_KEY_ID',
   'AWS_SECRET_ACCESS_KEY',
-  'ANTHROPIC_API_KEY',
 ] as const;
 
 function validateEnv() {
@@ -22,6 +22,8 @@ function validateEnv() {
 
 async function main() {
   validateEnv();
+  const providers = validateScoringProviders(process.env);
+  console.info('[worker] Configured scoring providers:', providers.join(','));
 
   const transcription = new TranscriptionWorker();
   const scoring = new ScoringWorker();

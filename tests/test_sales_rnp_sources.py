@@ -109,13 +109,18 @@ def _receipt(key="tx1", value=1234000, links=None):
 
 @pytest.mark.parametrize("rows", [
     [], [_receipt(), _receipt()], [_receipt(value=None)], [_receipt(value=True)],
-    [_receipt(value=-1)], [_receipt(value=0.5)], [_receipt(value="123")],
+    [_receipt(value=-1)], [_receipt(value="123")],
     [_receipt(links=["recDbMupPcviBctAd", "rec8fmSHRpZi5Rx9N"])],
     [_receipt(links=["recDbMupPcviBctAd", "unverified"])],
 ])
 def test_incomplete_ambiguous_or_invalid_receipts_cannot_fund_bonus(rows):
     with pytest.raises(r.ReceiptsUnavailable):
         r.fin_revenue_from_records(rows, "2026-12")
+
+
+def test_converted_receipt_drops_tiyin_instead_of_blocking_the_report():
+    rows = [_receipt(value=8227785.27), _receipt("tx2", 100)]
+    assert r.fin_revenue_from_records(rows, "2026-12")["sigmona"] == 8227885
 
 
 def test_two_verified_links_for_same_seller_count_once():

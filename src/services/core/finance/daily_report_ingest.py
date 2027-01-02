@@ -16,8 +16,10 @@ from src.services.core.finance.daily_report_check import (
     DailyReport,
     Ledger,
     balance_errors,
+    bank_written_as_cash,
     check_accounts,
     flow_errors,
+    fmt,
     is_complete,
     ledger_at,
     money,
@@ -185,17 +187,33 @@ async def _process(report: DailyReport, read_records: Reader, read_transactions:
             ledger = ledger_at(rows, report.report_date)
         except (KeyError, TypeError, ValueError, ArithmeticError):
             logger.warning("[DAILY-REPORT] Invalid transaction data for %s", report.report_date)
+    moved = None
+    if ledger is not None and not check_accounts(report, records):
+        moved = bank_written_as_cash(report, records, ledger.later)
+    if moved:
+        report = moved
     reply, alert = build_reconcile_reply(report, records, ledger)
     if ledger is None or check_accounts(report, records):
         return reply + "\nFakt saldo yozilmadi.", True
     # Fakt saldo is the reporter's observation, including discrepancies, never the comparison source.
+    # The only correction is the line: bank money written as cash goes to Bank with the reported amount.
     failed, refreshed = await _save(report, write, read_records)
+    if expected_ids and not failed and not moved:  # the balance rollup may have caught up only now
+        moved = bank_written_as_cash(report, refreshed, ledger.later)
+        if moved:
+            report = moved
+            failed, refreshed = await _save(report, write, read_records)
     if failed:
         warning = "❗ Fakt saldo saqlangani tasdiqlanmadi: " + ", ".join(failed)
         return (reply + "\n" if alert else "") + warning, True
     if not alert or expected_ids:
         # A newly visible receipt can precede the corresponding balance rollup.
-        return build_reconcile_reply(report, refreshed, ledger)
+        reply, alert = build_reconcile_reply(report, refreshed, ledger)
+    if moved:
+        reply += (
+            f"\nℹ️ Bank puli «Naqd UZS» qatorida ekan, «Bank»ka yozdim: {fmt(money(report.balances['Bank']))}. "
+            "Keyingi hisobotda uni «Bank» qatoriga yozing."
+        )
     return reply, alert
 
 

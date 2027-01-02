@@ -277,13 +277,28 @@ def send_telegram(bot_token: str, chat_id: str, text: str, topic_id: Optional[st
     for attempt in range(3):
         try:
             resp = requests.post(f"https://api.telegram.org/bot{bot_token}/sendMessage", json=payload, timeout=30)
-            if resp.status_code == 200:
-                return
-            last_err = f"http={resp.status_code}: {resp.text[:200]}"
-            if resp.status_code not in (429, 500, 502, 503, 504):
-                break
+        except requests.ConnectTimeout:
+            last_err = "connect timeout"
         except requests.RequestException as exc:
-            last_err = str(exc)
+            # A missing response after submission is not proof the message failed.
+            raise RuntimeError(f"Telegram delivery unknown ({type(exc).__name__})") from None
+        else:
+            if resp.status_code == 200:
+                try:
+                    response = resp.json()
+                except ValueError:
+                    raise RuntimeError("Telegram did not confirm message delivery") from None
+                message = response.get("result") if isinstance(response, dict) else None
+                message_id = message.get("message_id") if isinstance(message, dict) else None
+                if type(message_id) is not int or message_id <= 0 or response.get("ok") is not True:
+                    raise RuntimeError("Telegram did not confirm message delivery")
+                return
+            last_err = f"http={resp.status_code}"
+            # A proxy can return 5xx after Telegram has accepted the message.
+            if 500 <= resp.status_code < 600:
+                raise RuntimeError(f"Telegram delivery unknown ({last_err})")
+            if resp.status_code != 429:
+                break
         if attempt < 2:
             time.sleep(2 * (attempt + 1))
     raise RuntimeError(f"Telegram sendMessage {last_err}")
