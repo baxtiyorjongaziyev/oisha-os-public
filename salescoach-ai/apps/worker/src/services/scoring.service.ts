@@ -1,5 +1,8 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { LLMScorecardOutput, LLMScorecardOutputSchema } from '@salescoach/shared-types';
+import { LLMScorecardOutput, LLMScorecardOutputSchema } from '../../../../packages/shared-types/src/scorecard';
+import {
+  InvalidScoringResponse, scoringConfig, scoringFailure, ScoringProvider,
+  ScoringUnavailableError, type ScoringEnvironment, type Provider,
+} from './scoring-provider';
 
 const SYSTEM_PROMPT = `You are SalesCoach AI — an expert sales call analyst specializing in
 Central Asian markets (Uzbekistan, Russia, CIS). You understand Uzbek and Russian sales culture:
@@ -21,7 +24,7 @@ const buildUserPrompt = (
   }[language];
 
   return `Language: ${language.toUpperCase()} | Market context: ${langHint}
-Duration: ${durationSec ? `${Math.round(durationSec / 60)}min` : 'unknown'}
+Duration: ${durationSec === undefined ? 'unknown' : `${Math.round(durationSec / 60)}min`}
 
 TRANSCRIPT:
 ${transcript}
@@ -38,9 +41,8 @@ Return JSON exactly matching this schema:
     { "stage": "rapport_building", "score": number, "reasoning": "..." }
   ],
   "voiceAnalytics": {
-    "tone": "confident" | "hesitant" | "neutral" | "aggressive" | "empathetic",
-    "energy": "high" | "medium" | "low",
-    "listenRatio": number (0-1, estimated customer vs manager talk)
+    "tone": "confident" | "hesitant" | "neutral",
+    "energy": "high" | "medium" | "low"
   },
   "summary": "2-3 sentence summary of what happened in the call",
   "goodPoints": [
@@ -67,32 +69,48 @@ Return JSON exactly matching this schema:
 };
 
 export class ScoringService {
-  private client: Anthropic;
-
-  constructor() {
-    this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
+  constructor(
+    private readonly env: ScoringEnvironment = process.env,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {}
 
   async score(
     transcript: string,
     language: 'uz' | 'ru' | 'en',
     durationSec?: number,
   ): Promise<LLMScorecardOutput> {
-    const message = await this.client.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 4096,
-      system: SYSTEM_PROMPT,
-      messages: [
-        {
-          role: 'user',
-          content: buildUserPrompt(transcript, language, durationSec),
-        },
-      ],
-    });
+    return (await this.scoreWithProvider(transcript, language, durationSec)).result;
+  }
 
-    const text = message.content.find((b) => b.type === 'text')?.text ?? '';
-    const clean = text.replace(/^```(?:json)?\s*/m, '').replace(/\s*```$/m, '');
-    const parsed = JSON.parse(clean);
-    return LLMScorecardOutputSchema.parse(parsed);
+  async scoreWithProvider(
+    transcript: string,
+    language: 'uz' | 'ru' | 'en',
+    durationSec?: number,
+  ): Promise<{ provider: Provider; result: LLMScorecardOutput }> {
+    const { providers, timeout } = scoringConfig(this.env);
+    const adapter = new ScoringProvider(this.env, this.fetcher, timeout);
+    const prompt = buildUserPrompt(transcript, language, durationSec);
+    const failures: string[] = [];
+    for (const provider of providers) {
+      try {
+        const text = await adapter.generate(provider, SYSTEM_PROMPT, prompt);
+        return { provider, result: parseScorecard(text) };
+      } catch (error) {
+        const code = scoringFailure(error);
+        failures.push(`${provider}:${code}`);
+        if (code === 'request_rejected') break;
+      }
+    }
+    // Worker persists err.message and logs it: never attach SDK payloads or Zod input.
+    throw new ScoringUnavailableError(failures);
+  }
+}
+
+function parseScorecard(text: string): LLMScorecardOutput {
+  const clean = text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+  try {
+    return LLMScorecardOutputSchema.parse(JSON.parse(clean));
+  } catch {
+    throw new InvalidScoringResponse();
   }
 }

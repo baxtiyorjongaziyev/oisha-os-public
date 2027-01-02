@@ -45,7 +45,10 @@ export class ScoringWorker {
         .join('\n');
 
       const language = (call.language?.toLowerCase() ?? 'uz') as 'uz' | 'ru' | 'en';
-      const result = await this.scorer.score(transcript, language, call.durationSec ?? undefined);
+      const { provider, result } = await this.scorer.scoreWithProvider(
+        transcript, language, call.durationSec ?? undefined,
+      );
+      console.info(`[scoring] Scorecard validated by ${provider}`);
 
       const managerSegs = segments.filter((s: TranscriptSegment) => s.speaker === 'manager');
       const customerSegs = segments.filter((s: TranscriptSegment) => s.speaker === 'customer');
@@ -72,6 +75,7 @@ export class ScoringWorker {
           transcript,
           segments.map((s: TranscriptSegment) => ({ speaker: s.speaker, text: s.text, start: s.start })),
           language,
+          provider,
         )
         .catch((err) => {
           console.error(`[scoring] Objection analysis failed for ${callId}:`, err.message);
@@ -117,7 +121,7 @@ export class ScoringWorker {
         },
       });
 
-      await prisma.call.update({ where: { id: callId }, data: { status: 'DONE' } });
+      await prisma.call.update({ where: { id: callId }, data: { status: 'DONE', errorMessage: null } });
 
       // Deliver coaching card to manager via Telegram (fire-and-forget)
       this.coaching.deliver(callId).catch((err) => {

@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "rootDir": "../..",
+    "noEmit": true,
+    "esModuleInterop": true
+  },
+  "include": [
+    "src/services/scoring.service.ts",
+    "src/services/scoring-provider.ts",
+    "test/**/*.ts"
+  ]
+}
