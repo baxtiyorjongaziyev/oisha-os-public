@@ -25,6 +25,7 @@ export interface RecommendedConversationTask {
 }
 
 export interface ConversationAnalysis {
+  normalizationVersion: 1 | 2;
   overallScore: number;
   scores: ConversationScores;
   strengths: string[];
@@ -103,8 +104,9 @@ function clientIntent(value: unknown): ClientIntent {
   return intent === 'warm' || intent === 'hot' ? intent : 'cold';
 }
 
-function dealRisk(value: unknown): DealRisk {
-  return value === 'low' || value === 'high' ? value : 'medium';
+function dealRisk(value: unknown, version: 1 | 2): DealRisk {
+  const risk = version === 2 ? stringValue(value).toLowerCase() : value;
+  return risk === 'low' || risk === 'high' ? risk : 'medium';
 }
 
 function recommendedTasks(
@@ -133,6 +135,7 @@ function recommendedTasks(
 export function normalizeConversationAnalysis(
   raw: unknown,
   allowedMessageIds: Set<number>,
+  normalizationVersion: 1 | 2 = 2,
 ): ConversationAnalysis {
   const data = isRecord(raw) ? raw : {};
   const rawScores = isRecord(data.scores) ? data.scores : {};
@@ -168,6 +171,7 @@ export function normalizeConversationAnalysis(
   );
 
   return {
+    normalizationVersion,
     overallScore,
     scores,
     strengths: stringArray(data.strengths),
@@ -175,7 +179,7 @@ export function normalizeConversationAnalysis(
     missedQuestions: stringArray(data.missedQuestions),
     clientIntent: clientIntent(data.clientIntent),
     objections: stringArray(data.objections),
-    dealRisk: dealRisk(data.dealRisk),
+    dealRisk: dealRisk(data.dealRisk, normalizationVersion),
     nextBestAction: stringValue(data.nextBestAction),
     recommendedReply: stringValue(data.recommendedReply),
     recommendedTasks: recommendedTasks(data.recommendedTasks, allowedMessageIds),

@@ -71,7 +71,12 @@ describe('AnalyzeConversationDto', () => {
 });
 
 describe('NegotiationsController conversation analysis', () => {
-  it('forwards the authenticated organization, actor and DTO to the service', async () => {
+  it.each([
+    [undefined, 1],
+    ['1', 1],
+    ['2', 2],
+    ['unexpected', 1],
+  ] as const)('forwards organization, actor, DTO and storage capability %p', async (header, version) => {
     const service = {
       analyzeConversation: jest.fn().mockResolvedValue(validAnalysis),
     };
@@ -95,9 +100,9 @@ describe('NegotiationsController conversation analysis', () => {
       ],
     });
 
-    const result = await controller.analyzeConversation('org-1', { id: 'actor-9' }, dto);
+    const result = await controller.analyzeConversation('org-1', { id: 'actor-9' }, dto, header);
 
-    expect(service.analyzeConversation).toHaveBeenCalledWith('org-1', 'actor-9', dto);
+    expect(service.analyzeConversation).toHaveBeenCalledWith('org-1', 'actor-9', dto, version);
     expect(result).toEqual(validAnalysis);
   });
 });

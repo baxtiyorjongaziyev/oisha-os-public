@@ -246,6 +246,7 @@ class TelegramSalesCoach:
             manager_id=str(match.responsible_user_id),
             crm_status=match.crm_status,
             messages=payload_messages,
+            normalization_version=getattr(self.store, "normalization_version", 1),
         )
         if not isinstance(analysis, Mapping):
             recorder = getattr(self.store, "record_analysis_failure", None)

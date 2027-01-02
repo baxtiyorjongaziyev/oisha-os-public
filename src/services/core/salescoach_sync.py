@@ -127,6 +127,7 @@ class SalesCoachSync:
         manager_id: str,
         messages: List[Dict[str, Any]],
         crm_status: str = "",
+        normalization_version: int = 1,
     ) -> Optional[Dict[str, Any]]:
         """Send a bounded Telegram business-dialog batch for structured scoring."""
         if not self.enabled:
@@ -148,11 +149,14 @@ class SalesCoachSync:
             "crmStatus": crm_status,
             "messages": bounded_messages,
         }
+        # Keep the body compatible with older APIs that reject unknown DTO fields.
+        headers = {"X-SalesCoach-Normalization-Version": "2"} if normalization_version == 2 else {}
         for attempt in range(5):
             try:
                 response = await self.client.post(
                     "/v1/negotiations/analyze-conversation",
                     json=payload,
+                    headers=headers,
                     timeout=30.0,
                 )
                 response.raise_for_status()
