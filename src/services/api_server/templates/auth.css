@@ -1,0 +1,127 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #0a1120;
+  color: #f6f8ff;
+  --muted: #a6b5ce;
+  --blue: #87baff;
+  --line: #35455f;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  padding: 32px 18px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse 68% 78% at 50% 5%, #16294a88, transparent);
+}
+main {
+  width: 100%;
+  max-width: 416px;
+  min-width: 0;
+  padding: 35px 32px 22px;
+  background: #152136;
+  border: 1px solid #2a3b55;
+  border-radius: 22px;
+  box-shadow: 0 20px 62px #02081555;
+}
+header { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 30px; }
+.brand {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #4278fc, #1966e8 50%, #16a1ed);
+  width: 40px;
+  height: 40px;
+  color: white;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 1px #ffffff4a;
+}
+h1 { margin: 0; font-size: 25px; font-weight: 680; letter-spacing: -.7px; line-height: 1.2; }
+label { display: block; font-size: 14px; font-weight: 550; color: #e1e9f6; }
+input, button { font: inherit; }
+input {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  border-radius: 11px;
+  background: #0d172a;
+  color: #fff;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+}
+input::placeholder { color: #8e9db6; }
+input:focus { outline: 3px solid #3987ff38; border-color: #68a6ff; }
+button, summary, .btn { cursor: pointer; }
+a { color: var(--blue); text-decoration: none; }
+a:not(.btn):hover { text-decoration: underline; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+form > label, .row { margin: 18px 0 7px; }
+form > label:first-of-type { margin-top: 0; }
+.row, .inline { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.row a { font-weight: 500; font-size: 13px; }
+.password { position: relative; }
+.password input { padding-right: 50px; }
+.password button {
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  display: grid;
+  width: 44px;
+  place-items: center;
+  color: var(--muted);
+}
+.password button:hover, summary:hover { color: white; }
+[aria-pressed="false"] .slash { display: none; }
+.btn {
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 9px;
+  padding: 11px 14px;
+}
+.primary { color: white; background: #2265e0; border: 1px solid #417ef0; }
+.primary:hover { background: #165ad8; }
+form > .primary { margin-top: 23px; }
+.secondary { color: #e5efff; border: 1px solid #3e516e; background: #1a2941; }
+.secondary svg { color: #55bbff; }
+.secondary:hover { background: #253955; }
+.inline button { width: auto; }
+.divider { display: flex; align-items: center; gap: 13px; color: var(--muted); font-size: 13px; margin: 18px 0; }
+.divider::before, .divider::after { content: ""; border-top: 1px solid #2d3e59; flex: 1; }
+details { margin-top: 12px; }
+summary { list-style: none; padding: 10px 0; text-align: center; font-size: 13px; color: var(--muted); }
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 10px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-3px) rotate(45deg);
+}
+details[open] > summary::after { transform: rotate(225deg); }
+details form { margin-top: 10px; }
+details label { font-size: 13px; font-weight: 400; }
+p, .back { font-size: 14px; text-align: center; margin: 12px 0; color: var(--muted); overflow-wrap: anywhere; }
+.back { display: block; color: var(--blue); margin-bottom: 5px; }
+.intro { margin: -8px 0 22px; }
+[role="alert"] { color: #ffb6b6; text-align: left; }
+small { color: var(--muted); font-size: 13px; }
+@media (max-width: 440px) {
+  body { padding: 18px 12px; }
+  main { padding: 28px 20px 15px; border-radius: 18px; }
+  header { margin-bottom: 24px; }
+  h1 { font-size: 23px; }
+}

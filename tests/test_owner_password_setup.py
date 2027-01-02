@@ -98,6 +98,36 @@ def test_telegram_login_returns_to_setup_page():
     assert _safe_redirect_target(SETUP) == SETUP
 
 
+def test_recovery_does_not_offer_password_or_token_and_otp_returns_to_setup(client):
+    page = client.get(client.get(SETUP).headers["location"])
+    assert 'action="/api/auth/email/login"' not in page.text
+    assert 'action="/api/auth/token/login"' not in page.text
+    assert "start=login_" in page.text and "Parolni" in page.text
+    assert f'name="next" value="{SETUP}"' in page.text
+    code = store.issue_tg_otp_code(user_id=OWNER_ID, username="boss", first_name="Test",
+                                   role="owner", next_url="/api/marketing/capi/console")
+    signed = client.post("/api/auth/telegram/otp", data={"otp": code, "next": SETUP})
+    assert signed.status_code == 303 and signed.headers["location"] == SETUP
+    assert 'autocomplete="new-password"' in client.get(SETUP).text
+
+
+def test_recovery_code_error_keeps_recovery_open(client):
+    bad = client.post("/api/auth/telegram/otp", data={"otp": "wrong", "next": SETUP})
+    assert bad.status_code == 400 and 'role="alert"' in bad.text
+    assert 'action="/api/auth/email/login"' not in bad.text
+    assert f'name="next" value="{SETUP}"' in bad.text
+
+
+def test_recovery_telegram_approval_goes_back_to_setup(client):
+    import re
+    page = client.get(client.get(SETUP).headers["location"])
+    state = re.search(r"start=login_([a-zA-Z0-9_-]+)", page.text).group(1)
+    store.approve_tg_login_state(state, user_id=OWNER_ID, username="owner", first_name="Test", role="owner")
+    approved = client.get("/api/auth/telegram/poll", params={"state": state})
+    assert approved.json()["redirect_url"] == SETUP
+    assert 'name="confirm"' in client.get(SETUP).text
+
+
 def test_only_telegram_owner_sees_form(client):
     assert _as(client, user_id=123, role="seller").get(SETUP).status_code == 403
     assert _as(client, user_id=123, role="owner").get(SETUP).status_code == 403
