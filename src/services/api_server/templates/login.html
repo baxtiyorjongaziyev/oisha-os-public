@@ -1,0 +1,122 @@
+{% extends "auth_base.html" %}
+{% from "auth_fields.html" import password_field %}
+{% block title %}{% if recovery %}Parolni tiklash{% else %}Kirish{% endif %}{% endblock %}
+{% block heading %}{% if recovery %}Parolni tiklash{% elif target.startswith("/api/crm/") %}Oisha CRM{% else %}Oisha{% endif %}{% endblock %}
+{% block body %}
+  {% if recovery %}
+    <p class="intro">Yangi parol oʻrnatish uchun hisob egasi Telegram orqali shaxsini tasdiqlashi kerak.</p>
+  {% else %}
+    <form method="post" action="/api/auth/email/login" id="signIn">
+      <input type="hidden" name="next" value="{{ target }}">
+      <label for="email">Login (email)</label>
+      <input id="email" type="email" name="email" value="{{ email }}" autocomplete="username"
+             inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"
+             placeholder="Email manzilingiz" required>
+      <div class="row">
+        <label for="password">Parol</label>
+        <a href="{{ setup_path }}">Parolni unutdingizmi?</a>
+      </div>
+      {{ password_field("password", "current-password") }}
+      {% if error and error_field == "password" %}
+        <p role="alert">{{ error }}</p>
+      {% endif %}
+      <button class="btn primary" type="submit">Kirish</button>
+    </form>
+    <div class="divider">yoki</div>
+  {% endif %}
+
+  <a class="btn {{ 'primary' if recovery else 'secondary' }}" id="btnTg"
+     href="https://t.me/{{ bot }}?start=login_{{ state }}" target="_blank" rel="noopener noreferrer"
+     data-auth-url="/api/auth/telegram/callback{% if target %}?next={{ target }}{% endif %}"
+     data-state="{{ state }}">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M21.8 3.9c.1-.9-.6-1.3-1.5-.9L2.4 9.9c-1.2.5-1.2 1.2-.2 1.5l4.6 1.5L17.6 6c.5-.3.9-.1.5.2L9.4 14l-.3 4.7c.5 0 .7-.2 1-.5l2.2-2.1 4.7 3.5c.8.5 1.4.3 1.6-.7Z"/>
+    </svg>
+    {{ "Telegramda tasdiqlash" if recovery else "Telegram orqali kirish" }}
+  </a>
+  <p id="pollStatus" role="status" hidden></p>
+  <noscript><p>Botdan /login orqali kod olib, quyida kiriting.</p></noscript>
+
+  <details id="alternatives"{% if error and error_field == "otp" %} open{% endif %}>
+    <summary>{{ "Kod bilan tasdiqlash" if recovery else "Boshqa kirish usullari" }}</summary>
+    <form method="post" action="/api/auth/telegram/otp">
+      <input type="hidden" name="next" value="{{ target }}">
+      <label for="otp">Telegram botiga <b>/login</b> deb yozib, kodni oling.</label>
+      <div class="inline">
+        <input id="otp" type="text" name="otp" inputmode="numeric" autocomplete="one-time-code"
+               placeholder="6 xonali kod" maxlength="10" pattern="[0-9 \-]{6,10}" required>
+        <button class="btn secondary" type="submit">Tasdiqlash</button>
+      </div>
+      {% if error and error_field == "otp" %}
+        <p role="alert">{{ error }}</p>
+      {% endif %}
+    </form>
+    {% if not recovery %}
+      <details>
+        <summary>Administrator kaliti</summary>
+        <form method="post" action="/api/auth/token/login" autocomplete="off">
+          <input type="hidden" name="next" value="{{ target }}">
+          <label for="key">Kirish kaliti</label>
+          <div class="inline">
+            <input id="key" type="password" name="token" autocomplete="off" required>
+            <button class="btn secondary" type="submit">Kirish</button>
+          </div>
+        </form>
+      </details>
+    {% endif %}
+  </details>
+  {% if recovery %}
+    <a class="back" href="/api/auth/telegram/login?next={{ board }}">Kirishga qaytish</a>
+  {% endif %}
+{% endblock %}
+
+{% block script %}
+  const telegram = document.getElementById("btnTg");
+  const message = document.getElementById("pollStatus");
+  let waiting = false;
+  let failures = 0;
+  let timer;
+  function stopPolling() {
+    clearTimeout(timer);
+    waiting = false;
+  }
+  async function checkState() {
+    if (!waiting) return;
+    try {
+      const result = await fetch("/api/auth/telegram/poll?state=" + encodeURIComponent(telegram.dataset.state),
+                                 {cache: "no-store", signal: AbortSignal.timeout(10000)});
+      if (!result.ok) throw new Error();
+      const data = await result.json();
+      if (!waiting) return;
+      if (data.status === "approved") {
+        stopPolling();
+        message.textContent = "Tasdiqlandi. Sahifa ochilmoqda…";
+        location.replace(data.redirect_url);
+        return;
+      }
+      if (data.status !== "pending") {
+        stopPolling();
+        message.textContent = "Havola muddati tugadi. Sahifani yangilang.";
+        return;
+      }
+      failures = 0;
+    } catch {
+      if (++failures >= 3) {
+        stopPolling();
+        message.textContent = "Ulanib boʻlmadi. Internetni tekshirib, qayta urinib koʻring.";
+        return;
+      }
+    }
+    if (waiting) timer = setTimeout(checkState, 2000);
+  }
+  telegram.addEventListener("click", () => {
+    if (waiting) return;
+    waiting = true;
+    failures = 0;
+    message.hidden = false;
+    message.textContent = "Telegramda tasdiqlang va shu sahifaga qayting.";
+    timer = setTimeout(checkState, 1500);
+  });
+  document.addEventListener("submit", stopPolling);
+  window.addEventListener("pagehide", stopPolling);
+{% endblock %}

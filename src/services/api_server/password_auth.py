@@ -12,11 +12,12 @@ import logging
 import time
 from typing import Optional
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.background import BackgroundTask
 
 from src.api import owner_password as op
+from src.services.api_server.login_page import login_response, wants_html
 from src.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,22 @@ def _lockout_text(email: str, ip: str) -> Optional[str]:
     return None
 
 
+def _login_failure(request, status, email, target, background=None):
+    # Preserve the existing API messages for non-browser clients.
+    detail = (
+        "Juda koʼp urinish. 15 daqiqadan keyin qayta urinib koʼring"
+        if status == 429 else "Email yoki parol notoʼgʼri"
+    )
+    if wants_html(request):
+        from src.services.api_server.telegram_seamless_auth import render_telegram_login_response
+
+        return render_telegram_login_response(
+            target, error=detail.replace("ʼ", "ʻ") + ".", status_code=status, email=email, error_field="password",
+            background=background,
+        )
+    return JSONResponse({"detail": detail}, status_code=status, background=background)
+
+
 @router.post("/api/auth/email/login")
 async def email_login(
     request: Request,
@@ -73,14 +90,14 @@ async def email_login(
     clean_email = (email or "").strip().lower()[:254]
     ip = _client_ip(request)
     if web_auth_store.login_throttled(clean_email, ip):
-        raise HTTPException(status_code=429, detail="Juda koʼp urinish. 15 daqiqadan keyin qayta urinib koʼring")
+        return _login_failure(request, 429, clean_email, next)
 
     user = web_auth_store.authenticate_email(clean_email, password or "")
     jwt_secret = _session_secret()
     if not user or not jwt_secret:
         web_auth_store.record_login_failure(clean_email, ip)
-        return JSONResponse(
-            {"detail": "Email yoki parol notoʼgʼri"}, status_code=401,
+        return _login_failure(
+            request, 401, clean_email, next,
             background=_alert(_lockout_text(clean_email, ip)),
         )
 
@@ -135,12 +152,11 @@ def _guard(request: Request):
     if kind == "anon":
         return RedirectResponse(LOGIN_URL, status_code=303, headers={"Cache-Control": "no-store"})
     if kind == "pwd":
-        body = (
-            "Parolni almashtirish uchun Telegram orqali kiring. "
-            f'<a href="{html.escape(LOGIN_URL)}">Telegram orqali kirish</a>'
+        return login_response(
+            "password_setup.html", status=403, mode="reauth",
+            title="Telegram bilan tasdiqlang", login_url=LOGIN_URL,
         )
-        return _page("Telegram bilan tasdiqlang", body, status=403)
-    return _page("Ruxsat yoʻq", "Bu sahifa faqat Oisha egasi uchun.", status=403)
+    return login_response("password_setup.html", status=403, mode="denied", title="Ruxsat yoʻq")
 
 
 @router.get(op.SETUP_PATH)
@@ -177,36 +193,17 @@ async def password_setup_submit(
         logger.warning("[PANEL-PAROL] Parol saqlanmadi", exc_info=True)
         return _form(op.issue_setup_token(), email=email, error="Parolni saqlab boʻlmadi. Qaytadan urinib koʻring.")
     logger.info("[PANEL-PAROL] Egasi paroli %s", "oʻrnatildi" if result["created"] else "yangilandi")
-    body = (
-        f"Endi <b>{html.escape(result['email'])}</b> va yangi parol bilan kira olasiz.<br><br>"
-        '<a class="btn" href="/api/crm/parallel/console">Panelga oʻtish</a>'
+    return login_response(
+        "password_setup.html", mode="saved", title="Parol saqlandi", email=result["email"],
+        background=_alert(op.setup_alert_text(result["email"], result["created"])),
     )
-    return _page("Parol saqlandi ✅", body, background=_alert(op.setup_alert_text(result["email"], result["created"])))
 
 
 def _form(token: str, email: str = "", error: str = "") -> HTMLResponse:
-    err = f'<div class="err">{html.escape(error)}</div>' if error else ""
-    current = op.current_owner_email()
-    note = (
-        f"Hozirgi email: <b>{html.escape(current)}</b>. Yangi parol eskisining oʻrnini oladi."
-        if current else "Hali parol oʻrnatilmagan."
+    return login_response(
+        "password_setup.html", mode="edit", title="Yangi parol", token=token,
+        email=email, error=error, setup_path=op.SETUP_PATH, minimum=op.MIN_LENGTH, maximum=op.MAX_LENGTH,
     )
-    body = f"""<p class="sub">{note}</p>{err}
-<form method="POST" action="{op.SETUP_PATH}" autocomplete="on">
-  <input type="hidden" name="token" value="{html.escape(token, quote=True)}">
-  <label>Email</label>
-  <input class="inp" type="email" name="email" required maxlength="254" autocomplete="username"
-         value="{html.escape(email or '', quote=True)}">
-  <label>Yangi parol (kamida {op.MIN_LENGTH} belgi)</label>
-  <input class="inp" type="password" name="password" required minlength="{op.MIN_LENGTH}"
-         maxlength="{op.MAX_LENGTH}" autocomplete="new-password">
-  <label>Parolni takrorlang</label>
-  <input class="inp" type="password" name="confirm" required minlength="{op.MIN_LENGTH}"
-         maxlength="{op.MAX_LENGTH}" autocomplete="new-password">
-  <button class="btn" type="submit">Saqlash</button>
-</form>
-<p class="sub small">Forma 15 daqiqa amal qiladi va bir marta ishlaydi.</p>"""
-    return _page("Panel uchun parol", body)
 
 
 def _page(title: str, body: str, status: int = 200, background=None) -> HTMLResponse:
